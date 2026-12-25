@@ -8,8 +8,8 @@ const ease = k => k * k * (3 - 2 * k);
 const turnTo = (from, to, step) => { const d = Math.atan2(Math.sin(to - from), Math.cos(to - from)); return from + clamp(d, -step, step); };
 
 // Bends a model in the graphics chip while it moves. `code` may change `transformed`, a point of the model in its own space.
-// Call it after belong().
-function bend(object, name, uniforms, code) {
+// paint: { declare, colour, rough } may change `diffuseColor` and `roughnessFactor` at vP, the same point at rest. Call it after belong().
+function bend(object, name, uniforms, code, paint = null) {
   object.traverse(o => {
     if (!o.isMesh) return;
     const m = o.material, before = m.onBeforeCompile;
@@ -20,6 +20,13 @@ function bend(object, name, uniforms, code) {
       s.vertexShader = s.vertexShader
         .replace('#include <common>', '#include <common>\n' + Object.keys(uniforms).map(u => `uniform float ${u};`).join(' '))
         .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + code);
+      if (!paint) return;
+      Object.assign(s.uniforms, paint.uniforms);
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = position;');
+      s.fragmentShader = s.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vP; ' + paint.declare)
+        .replace('#include <map_fragment>', '#include <map_fragment>\n' + paint.colour)
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + paint.rough);
     };
   });
 }
@@ -100,32 +107,48 @@ export function createParrot(engine, { sit, fly, sound }) {
 
 // ---------- the monkey ----------
 // It never walks: it hops, squashes a little as it lands, and sits again.
-export function createMonkey(engine, { sit, sound }) {
-  const seat = belong(sit, engine.U, { radius: .30 }), group = new THREE.Group();
+//   sit, run: two models that look along +z; `run`, stretched out in a leap, may be missing
+//   hat: something it can put on its head, for example a turban; may be missing
+const HEAD = { sit: [.012, .432, -.012, -.10], run: [0, .335, .205, .35] }; // where a hat belongs on each model: x, y, z, and how far it leans
+export function createMonkey(engine, { sit, run, hat, sound }) {
+  const seat = belong(sit, engine.U, { radius: .30 }), runSeat = run && belong(run, engine.U, { radius: .30 }), group = new THREE.Group();
   group.add(sit, seat.shade);
+  if (run) { group.add(run); run.visible = false; run.rotation.order = 'YXZ'; }
+  if (hat) { belong(hat, engine.U, { radius: .1 }); hat.scale.setScalar(.78); hat.visible = false; sit.add(hat); }
   group.visible = false;
   sit.rotation.order = 'YXZ';
   const at = new THREE.Vector3(), from = new THREE.Vector3(), to = new THREE.Vector3(), path = [];
-  let time = 0, air = -1, lasts = 1, squash = 0, turn = 0, facing = null, lean = 0, wantedLean = 0, glance = 0, nextGlance = 2, done = null, wait = 0;
+  let time = 0, air = -1, lasts = 1, squash = 0, turn = 0, facing = null, lean = 0, wantedLean = 0, glance = 0, nextGlance = 2, done = null, wait = 0, quick = 1, tall = 0, wantedTall = 0;
 
   function next() {
     const p = path.shift();
-    if (!p) { done?.(); done = null; return; }
+    if (!p) { const then = done; done = null; then?.(); return; } // `then` may send it on
     from.copy(at);
     to.set(...p);
-    lasts = clamp(from.distanceTo(to) / 3.4, .34, .8);
+    lasts = clamp(from.distanceTo(to) / (3.4 * quick), .34, .8);
     air = 0;
   }
+  function wear(on) { // the same hat on whichever of the two models is showing
+    if (!hat) return;
+    const [x, y, z, tip] = HEAD[on];
+    (on === 'run' ? run : sit).add(hat);
+    hat.position.set(x, y, z);
+    hat.rotation.x = tip;
+  }
+  if (hat) wear('sit');
   return {
     group, at,
     get busy() { return air >= 0 || path.length > 0; },
     appear(x, y, z) { at.set(x, y, z); group.visible = true; seat.place(x, y, z, turn); },
-    vanish() { group.visible = false; path.length = 0; air = -1; done = null; },
-    // hops from point to point; `then` runs at the last one
-    hop(points, then) { path.push(...points); done = then ?? null; if (air < 0) next(); },
+    vanish() { group.visible = false; path.length = 0; air = -1; done = null; if (run) run.visible = false; sit.visible = true; if (hat) { hat.visible = false; wear('sit'); } },
+    // hops from point to point; `then` runs at the last one. speed: 1 is usual
+    hop(points, then, speed = 1) { path.push(...points); done = then ?? null; quick = speed; if (air < 0) next(); },
     face(x, z) { facing = [x, z]; },
+    watch() { facing = null; }, // looks at the player again
     bow(to) { wantedLean = to; }, // leans forward by this many radians, for example to sniff at something
+    stretch(to) { wantedTall = to; }, // sits up very straight, 0 to 1
     chatter() { sound.play('monkey', .6); squash = .5; },
+    hat(on) { if (hat) hat.visible = on; },
     update(dt, eye) {
       if (!group.visible) return;
       time += dt;
@@ -134,7 +157,7 @@ export function createMonkey(engine, { sit, sound }) {
         at.lerpVectors(from, to, air);
         at.y += Math.sin(air * Math.PI) * (.18 + .13 * from.distanceTo(to));
         turn = turnTo(turn, Math.atan2(to.x - from.x, to.z - from.z), dt * 12);
-        if (air === 1) { air = -1; squash = 1; wait = .10 + Math.random() * .12; }
+        if (air === 1) { air = -1; squash = 1; wait = (.10 + Math.random() * .12) / quick; }
       } else if (wait > 0 && (wait -= dt) <= 0 && (path.length || done)) next();
       else {
         nextGlance -= dt;
@@ -142,13 +165,20 @@ export function createMonkey(engine, { sit, sound }) {
         const [x, z] = facing ?? [eye.x, eye.z];
         turn = turnTo(turn, Math.atan2(x - at.x, z - at.z) + glance * (facing ? 0 : 1), dt * 5);
       }
+      const leap = !!run && air > .10 && air < .90 && from.distanceTo(to) > .7; // stretched out in the middle of a long leap
+      if (run && leap !== run.visible) { run.visible = leap; sit.visible = !leap; wear(leap ? 'run' : 'sit'); }
       squash *= Math.exp(-dt * 9);
       lean += (wantedLean - lean) * (1 - Math.exp(-dt * 6));
-      const flat = air >= 0 ? -.10 * Math.sin(air * Math.PI) : .20 * squash * Math.cos((1 - squash) * 9) + .012 * Math.sin(time * 2.1); // breathes
+      tall += (wantedTall - tall) * (1 - Math.exp(-dt * 5));
+      const flat = air >= 0 ? -.10 * Math.sin(air * Math.PI) : .20 * squash * Math.cos((1 - squash) * 9) + .012 * Math.sin(time * 2.1) - .13 * tall; // breathes
       seat.place(at.x, at.y, at.z, turn);
       seat.shade.visible = air < 0;
       sit.rotation.x = lean + (air >= 0 ? .35 * Math.cos(air * Math.PI) : 0);
       sit.scale.set(1 + flat * .5, 1 - flat, 1 + flat * .5);
+      if (leap) {
+        runSeat.place(at.x, at.y + .06, at.z, turn);
+        run.rotation.x = -.75 * Math.cos(air * Math.PI); // climbs, then dives
+      }
     },
   };
 }
@@ -160,8 +190,9 @@ export function createMonkey(engine, { sit, sound }) {
 //   belly: below this everything is leg      knee: height where they bend      neck: [height, z] where the neck begins
 //   tail: z where the tail begins      rest: how far the head is turned already in the model, in radians
 //   swing: how far the legs swing, in radians      pace: metres walked in one round of four steps
+const EASY = .92; // metres a second
 export function createDeer(engine, { stand, shape }) {
-  const u = { uStep: { value: 0 }, uWalk: { value: 0 }, uTurnHead: { value: 0 }, uNod: { value: 0 }, uBreath: { value: 0 }, uTail: { value: 0 } };
+  const u = { uStep: { value: 0 }, uWalk: { value: 0 }, uTurnHead: { value: 0 }, uNod: { value: 0 }, uBreath: { value: 0 }, uTail: { value: 0 }, uSink: { value: 0 } };
   const seat = belong(stand, engine.U, { radius: .50 }), group = new THREE.Group(), f = n => n.toFixed(4);
   group.add(stand, seat.shade);
   group.visible = false;
@@ -179,16 +210,27 @@ export function createDeer(engine, { stand, shape }) {
       vec3 o = vec3(${f(shape.mid)}, ${f(shape.neck[0])}, ${f(shape.neck[1])}), r = p - o; float h = uTurnHead * neck, d = uNod * neck;
       r = vec3(r.x * cos(h) + r.z * sin(h), r.y, r.z * cos(h) - r.x * sin(h)); r = vec3(r.x, r.y * cos(d) - r.z * sin(d), r.z * cos(d) + r.y * sin(d)); p = r + o;
       p.x += uTail * .05 * smoothstep(${f(shape.tail)}, ${f(shape.tail - .05)}, transformed.z);
+      // her legs fold under her and she goes down
+      float under = max(0., ${f(shape.belly)} - p.y); p.z -= uSink * under * .75; p.y = p.y - uSink * (min(p.y, ${f(shape.belly)}) * .80);
       transformed = p; }`);
 
   const at = new THREE.Vector3(), path = [];
-  let time = 0, turn = 0, speed = 0, step = 0, head = 0, nod = 0, wantedNod = 0, flick = 0, done = null, watch = true;
+  let time = 0, turn = 0, speed = 0, step = 0, head = 0, nod = 0, wantedNod = 0, pull = 0, wantedPull = 0, low = 0, flick = 0, done = null, watch = true, pace = EASY, eats = 0, alone = 0;
+  const ahead = [0, 0];
   return {
     group, at,
-    appear(x, y, z, facing) { at.set(x, y, z); turn = facing; speed = 0; path.length = 0; group.visible = true; },
+    get speed() { return speed; },
+    appear(x, y, z, facing) { at.set(x, y, z); turn = facing; speed = eats = alone = pull = wantedPull = low = 0; u.uSink.value = 0; watch = true; path.length = 0; group.visible = true; },
     vanish() { group.visible = false; path.length = 0; done = null; },
-    // walks along these [x, z] points at an easy pace; `then` runs at the last one
-    walk(points, then) { path.push(...points); done = then ?? null; watch = false; },
+    struggle(much) { wantedPull = much; }, // something holds her: 0 she stands still, 1 she pulls with all her strength
+    lower(much) { low = much; },           // lowers her head to somebody, 0 to 1
+    sink(much) { u.uSink.value = much; },  // 0 stands, 1 lies on her folded legs
+    get turn() { return turn; },
+    // walks along these [x, z] points; `then` runs at the last one. how fast: metres a second
+    walk(points, then, fast = EASY) { path.push(...points); done = then ?? null; watch = false; pace = fast; },
+    // the same towards one point that may move from frame to frame
+    go(x, z, fast) { ahead[0] = x; ahead[1] = z; path.length = 1; path[0] = ahead; watch = false; pace = fast; },
+    stop() { if (!path.length) return; path.length = 0; watch = true; alone = 0; },
     watchPlayer(yes) { watch = yes; },
     update(dt, eye, floorAt) {
       if (!group.visible) return;
@@ -198,27 +240,236 @@ export function createDeer(engine, { stand, shape }) {
       if (goal) {
         const dx = goal[0] - at.x, dz = goal[1] - at.z, d = Math.hypot(dx, dz), heading = Math.atan2(dx, dz);
         const off = Math.abs(Math.atan2(Math.sin(heading - turn), Math.cos(heading - turn)));
-        turn = turnTo(turn, heading, dt * 1.9);
-        wanted = off > 1 ? .30 : .92;
+        turn = turnTo(turn, heading, dt * (1.9 + .5 * speed));
+        wanted = off > 1 ? .30 : pace;
         if (d < .25) { path.shift(); if (!path.length) { const then = done; done = null; then?.(); } }
       }
       speed += (wanted - speed) * (1 - Math.exp(-dt * 3));
       at.x += Math.sin(turn) * speed * dt;
       at.z += Math.cos(turn) * speed * dt;
       at.y = floorAt(at.x, at.z);
-      step = (step + speed * dt / shape.pace) % 1; // the feet keep up with the ground
+      const long = 1 + .42 * Math.max(0, speed - EASY); // longer steps when she hurries
+      step = (step + speed * dt / (shape.pace * long)) % 1; // the feet keep up with the ground
       u.uStep.value = step;
-      u.uWalk.value = Math.min(1, speed / .8);
+      u.uWalk.value = Math.min(1, speed / .8) * Math.min(1.45, 1 + .30 * Math.max(0, speed - EASY));
+      // left standing for a while she lowers her head to the leaves, and now and then looks up again
+      alone = speed < .1 ? alone + dt : 0;
+      pull += (wantedPull - pull) * (1 - Math.exp(-dt * 5));
+      if (pull > .02) { // short, hard steps that lead nowhere
+        const jerk = Math.max(0, Math.sin(time * 5.3) + .6 * Math.sin(time * 8.9)) * pull;
+        step = (step + dt * (.6 + 1.6 * jerk) * pull) % 1;
+        u.uStep.value = step;
+        u.uWalk.value = .75 * pull * Math.min(1, .3 + jerk);
+      }
+      if (low || u.uSink.value || wantedPull) alone = 0;
+      if (alone > 7 && Math.random() < dt * .3) eats = eats ? 0 : 1;
+      if (alone < 1) eats = 0;
       const towards = Math.atan2(eye.x - at.x, eye.z - at.z) - turn, side = Math.atan2(Math.sin(towards), Math.cos(towards));
-      head += ((watch ? clamp(side - shape.rest, -1.3, .9) : -shape.rest) - head) * (1 - Math.exp(-dt * 2.6));
+      head += ((watch && !eats ? clamp(side - shape.rest, -1.3, .9) : -shape.rest) - head) * (1 - Math.exp(-dt * 2.6));
       if (Math.random() < dt * .35) wantedNod = Math.random() < .5 ? 0 : (Math.random() - .3) * .16;
-      nod += (wantedNod - nod) * (1 - Math.exp(-dt * 4));
+      nod += ((eats ? 1.15 + .06 * Math.sin(time * 7) : low ? low * .85 : wantedNod) - nod) * (1 - Math.exp(-dt * (eats ? 2 : low ? 1.6 : 4)));
       if (Math.random() < dt * .5) flick = 1;
       flick *= Math.exp(-dt * 3.2);
       u.uTurnHead.value = head;
       u.uNod.value = nod + .03 * Math.sin(step * Math.PI * 4) * u.uWalk.value;
       u.uTail.value = flick * Math.sin(time * 26);
       u.uBreath.value = .012 * Math.sin(time * 2.4);
+      const sway = .035 * pull * Math.sin(time * 5.3);
+      seat.place(at.x + sway * Math.cos(turn), at.y, at.z - sway * Math.sin(turn), turn + .06 * pull * Math.sin(time * 4.1));
+    },
+  };
+}
+
+// ---------- the deer, lying down ----------
+// Her second model. She breathes, turns her head, lowers it on her leg and closes her eyes.
+// `shape`, in metres in the model's own space, with her back along z and her chest at +z:
+//   neck: [x, y, z] where it leaves the body      gaze: which way her head looks in the model, in radians from +z
+//   eyes: two points      leg: [from, to] the part of her stretched leg that is hurt
+// cloth: a shape made of a long band, wound around that leg, that appears from one end to the other
+export function createLyingDeer(engine, { rest, cloth, shape }) {
+  const v3 = p => new THREE.Vector3(...p), f = n => n.toFixed(4), [nx, ny, nz] = shape.neck;
+  const u = { uNod: { value: 0 }, uTurnHead: { value: 0 }, uBreath: { value: 0 }, uFlick: { value: 0 } };
+  const uLids = { value: 0 }, uMuddy = { value: 0 }, uPaste = { value: 0 }, uEyes = { value: shape.eyes.map(v3) }, uLeg = { value: shape.leg.map(v3) };
+  const seat = belong(rest, engine.U, { radius: .56 }), group = new THREE.Group();
+  group.add(rest, seat.shade);
+  group.visible = false;
+  rest.rotation.order = 'YXZ';
+  rest.traverse(o => { o.frustumCulled = false; });
+  bend(rest, 'lying deer', u, `
+    { vec3 p = transformed; float neck = smoothstep(${f(ny + .03)}, ${f(ny + .17)}, p.y) * max(smoothstep(${f(nz - .17)}, ${f(nz - .09)}, p.z), smoothstep(${f(ny + .11)}, ${f(ny + .16)}, p.y)); // whatever is higher than her back is head
+      float body = smoothstep(.02, .20, p.y) * (1. - neck); p.x += (p.x - ${f(nx)}) * uBreath * body * smoothstep(-.45, -.10, p.z); p.y += uBreath * .10 * body;
+      float ear = smoothstep(.515, .60, transformed.y); p.y += uFlick * .02 * ear; ear *= clamp(uNod * .7, 0., 1.); p.xz = mix(p.xz, vec2(-.015, .285), ear * .42); p.y -= ear * .035; // asleep, her ears hang
+      vec3 o = vec3(${f(nx)}, ${f(ny)}, ${f(nz)}), r = p - o; float h = uTurnHead * neck, d = uNod * neck;
+      r = vec3(r.x * cos(h) + r.z * sin(h), r.y, r.z * cos(h) - r.x * sin(h)); r = vec3(r.x, r.y * cos(d) - r.z * sin(d), r.z * cos(d) + r.y * sin(d)); transformed = r + o; }`, {
+    uniforms: { uLids, uMuddy, uPaste, uEyes, uLeg },
+    declare: 'uniform float uLids, uMuddy, uPaste; uniform vec3 uEyes[2], uLeg[2];',
+    colour: `for (int i = 0; i < 2; i++) { // the lids come down over the eyes
+        vec3 q = vP - uEyes[i]; float inside = smoothstep(.021, .015, length(q * vec3(1., 1.25, 1.))), edge = mix(.018, -.013, uLids), down = smoothstep(edge - .003, edge + .001, q.y);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.010, .006, .004), vec3(.17, .085, .036), smoothstep(.001, .006, q.y - edge)), inside * down * step(.02, uLids)); }
+      { vec3 a = uLeg[1] - uLeg[0]; float t = clamp(dot(vP - uLeg[0], a) / dot(a, a), 0., 1.), d = distance(vP, uLeg[0] + a * t), n = nz(vP.xz * 3.1 + vP.y * 2.3).r, m = nz(vP.xy * 7.7 + vP.z * 5.).g;
+        float on = smoothstep(.050, .028, d + (n - .5) * .02) * smoothstep(-.02, .12, t + (m - .5) * .2) * smoothstep(1.02, .88, t + (n - .5) * .2);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.030, .017, .010), vec3(.085, .030, .018), smoothstep(.45, .65, m)), on * uMuddy * .75 * smoothstep(.38, .62, n * .5 + m * .6));
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.16, .17, .03), vec3(.42, .27, .03), m), on * smoothstep(0., .25, uPaste * 1.25 - m * .6)); }`,
+    rough: '',
+  });
+
+  // the band is part of the model, so that it goes wherever she is carried
+  const clothSeat = belong(cloth, engine.U, { radius: .1 });
+  const band = [];
+  cloth.traverse(o => { if (o.isMesh) { o.frustumCulled = false; band.push([o.geometry, o.geometry.index.count]); } });
+  rest.add(cloth);
+  const at = new THREE.Vector3(), wound = new THREE.Vector3(), middle = v3(shape.leg[0]).add(v3(shape.leg[1])).multiplyScalar(.5);
+  let time = 0, head = 0, nod = 0, lids = 0, flick = 0, sleep = 0, tired = 0, blink = 0, fast = 1, wantedNod = 0, watch = true, indoors = false;
+  const lying = {
+    group, at, muddy: uMuddy, paste: uPaste,
+    vanish() { group.visible = false; },
+    // lean, roll: tilted in his arms; shade: false while she is carried
+    place(x, y, z, turn, lean = 0, roll = 0, shade = true) {
+      at.set(x, y, z);
+      group.visible = true;
+      seat.place(x, y, z, turn);
+      seat.shade.visible = shade;
+      rest.rotation.x = lean;
+      rest.rotation.z = roll;
+    },
+    // In his arms, low in the view. step: -1 to 1, the swing of his walk. k: from 0, where she lay (`was`: x, y, z, turn), to 1, lifted up
+    carry(camera, yaw, pitch, step, k = 1, was = null) {
+      const ahead = .60, tip = clamp(pitch, -.5, .25) * .55, x = camera.position.x - .02 * Math.cos(yaw) - ahead * Math.sin(yaw), z = camera.position.z + .02 * Math.sin(yaw) - ahead * Math.cos(yaw); // she moves with his body, and only half as much with his eyes
+      const y = camera.position.y - .70 + ahead * Math.tan(tip) + .010 * step, facing = yaw - Math.PI * .5 - .45; // across his arms, her head to the left, where no buttons are
+      if (!was || k >= 1) { lying.place(x, y, z, facing, 0, .06 + .015 * step, false); return; }
+      lying.place(was.x + (x - was.x) * k, was.y + (y - was.y) * k, was.z + (z - was.z) * k, was.turn + Math.atan2(Math.sin(facing - was.turn), Math.cos(facing - was.turn)) * k, 0, .06 * k, k < .05);
+    },
+    indoors(yes) { if (yes !== indoors) { seat.setIndoors(indoors = yes); clothSeat.setIndoors(yes); } },
+    bandage(share) { cloth.visible = share > 0; for (const [g, n] of band) g.setDrawRange(0, Math.floor(share * n / 3) * 3); },
+    sleep(much) { sleep = much; },      // 0 awake, 1 fast asleep
+    tired(much) { tired = much; },      // how low she lets her head hang
+    breathe(quick) { fast = quick; },   // 1 calm, 2 afraid
+    watchPlayer(yes) { watch = yes; },
+    stir() { flick = 1; },
+    get wound() { rest.updateMatrixWorld(); return wound.copy(middle).applyMatrix4(rest.matrixWorld); },
+    reset() { sleep = tired = head = nod = lids = 0; fast = 1; watch = true; uMuddy.value = 1; uPaste.value = 0; lying.bandage(0); group.visible = false; lying.indoors(false); },
+    update(dt, eye) {
+      if (!group.visible) return;
+      time += dt;
+      const towards = Math.atan2(eye.x - at.x, eye.z - at.z) - rest.rotation.y - shape.gaze, side = Math.atan2(Math.sin(towards), Math.cos(towards));
+      head += ((watch && sleep < .3 ? clamp(side, -1.25, .55) * (1 - .8 * tired) : -.35 * sleep) - head) * (1 - Math.exp(-dt * 1.8));
+      if (Math.random() < dt * .3) wantedNod = (Math.random() - .3) * .10;
+      nod += (wantedNod * (1 - sleep) + .45 * tired * (1 - sleep) + 1.48 * ease(sleep) - nod) * (1 - Math.exp(-dt * 1.5));
+      if (Math.random() < dt * .28) blink = .22;
+      blink = Math.max(0, blink - dt);
+      lids += (Math.max(blink > 0 ? 1 : 0, ease(clamp(sleep * 1.6 - .1, 0, 1)), .35 * tired) - lids) * (1 - Math.exp(-dt * (blink > 0 ? 26 : 9)));
+      if (Math.random() < dt * .4 * (1 - sleep)) flick = 1;
+      flick *= Math.exp(-dt * 5);
+      u.uTurnHead.value = head;
+      u.uNod.value = nod;
+      uLids.value = lids;
+      u.uFlick.value = flick * Math.sin(time * 30);
+      u.uBreath.value = .035 * Math.sin(time * (1.5 + 2.6 * (fast - 1))) * (1 + .4 * (fast - 1));
+    },
+  };
+  return lying;
+}
+
+// ---------- the baby elephant ----------
+// Bent in the graphics chip like the deer. `shape` in metres, in the model's own space, looking along +z:
+//   mid, fore, hind, hip, belly, knee, swing, pace: as for the deer
+//   trunk: [x, y, z, length] where it leaves the face, hanging straight down      ear: how far from the middle the ears begin
+//   neck: z where the head begins to turn      mud: five points [x, y, z] on the skin with patches of mud
+const PATCH = .265; // radius of a patch of mud
+export function createElephant(engine, { stand, shape, sound }) {
+  const f = n => n.toFixed(4), number = names => Object.fromEntries(names.map(n => [n, { value: 0 }]));
+  const u = number(['uStep', 'uWalk', 'uLook', 'uLift', 'uSwing', 'uFlap', 'uTail', 'uBreath', 'uShift']);
+  const uMud = { value: [1, 1, 1, 1, 1] }, uSoaked = { value: 0 }, uMudAt = { value: shape.mud.map(p => new THREE.Vector3(...p)) };
+  const seat = belong(stand, engine.U, { radius: .85 }), group = new THREE.Group(), [tx, ty, tz, long] = shape.trunk;
+  group.add(stand, seat.shade);
+  group.visible = false;
+  stand.traverse(o => { o.frustumCulled = false; });
+  bend(stand, 'elephant', u, `
+    { vec3 p = transformed; float front = step(-.15, p.z), left = step(${f(shape.mid)}, p.x), z0 = mix(${f(shape.hind)}, ${f(shape.fore)}, front);
+      // the trunk is bent into an arc: uLift is how far its tip turns up, in radians
+      float s = ${f(ty)} - p.y, trunk = smoothstep(${f(tz - .15)}, ${f(tz - .07)}, p.z) * step(0., s);
+      if (trunk > 0.) { float th = uLift * s / ${f(long)}, e = p.z - ${f(tz)}, r = abs(uLift) < .01 ? s : sin(th) / uLift * ${f(long)}, o = abs(uLift) < .01 ? 0. : (1. - cos(th)) / uLift * ${f(long)};
+        p.yz = mix(p.yz, vec2(${f(ty)} - r + e * sin(th), ${f(tz)} + o + e * cos(th)), trunk); p.x += uSwing * s * s / ${f(long)} * trunk; }
+      // four legs, as with the deer: never more than one in the air
+      float near = 1. - smoothstep(.12, .24, abs(transformed.z - z0)), leg = mix(1., near, smoothstep(${f(shape.belly - .08)}, ${f(shape.belly + .02)}, transformed.y)) * (1. - smoothstep(${f(shape.belly - .04)}, ${f(shape.hip + .04)}, transformed.y)) * (1. - step(${f(shape.neck)}, transformed.z));
+      float phase = fract(uStep + .5 * left + .25 * front), swing = phase < .68 ? mix(1., -1., phase / .68) : mix(-1., 1., smoothstep(0., 1., (phase - .68) / .32)), lift = phase < .68 ? 0. : sin((phase - .68) / .32 * 3.14159);
+      float a = -swing * ${f(shape.swing)} * uWalk * leg, c = cos(a), n = sin(a); vec2 q = vec2(p.y - ${f(shape.hip)}, p.z - z0); p.y = mix(p.y, ${f(shape.hip)} + q.x * c - q.y * n, leg); p.z = mix(p.z, z0 + q.x * n + q.y * c, leg);
+      p.y += leg * lift * uWalk * .05 * (1. - smoothstep(${f(shape.knee)}, ${f(shape.belly)}, transformed.y));
+      // breath, weight from side to side, ears, tail, and the head that turns
+      float up = smoothstep(${f(shape.belly - .1)}, ${f(shape.hip + .2)}, transformed.y), side = transformed.x - ${f(shape.mid)};
+      p.x += side * uBreath * up * smoothstep(.4, 0., abs(transformed.z)) + uShift * up; p.y += uWalk * .010 * sin(uStep * 12.566) * up;
+      p.x += sign(side) * uFlap * .12 * smoothstep(${f(shape.ear)}, ${f(shape.ear + .11)}, abs(side)) * smoothstep(.13, .25, transformed.z) * smoothstep(.50, .38, transformed.z) * smoothstep(.80, .90, transformed.y);
+      p.x += uTail * .10 * smoothstep(-.70, -.80, transformed.z) * smoothstep(.85, .35, transformed.y);
+      float w = uLook * smoothstep(${f(shape.neck)}, ${f(shape.neck + .22)}, transformed.z), k = cos(w), l = sin(w); vec2 h = vec2(p.x - ${f(shape.mid)}, p.z - ${f(shape.neck)}); if (transformed.z > ${f(shape.neck)}) p.xz = vec2(${f(shape.mid)} + h.x * k + h.y * l, ${f(shape.neck)} + h.y * k - h.x * l);
+      transformed = p; }`, {
+    uniforms: { uMud, uSoaked, uMudAt },
+    declare: 'uniform float uMud[5], uSoaked; uniform vec3 uMudAt[5]; float mud = 0.;',
+    // the mud goes in blotches, not all at once
+    colour: `{ float a = nz(vP.xy * .62 + vP.z * .47).r, b = nz(vP.zy * 1.7 + vP.x * 1.3).g, c = nz(vP.xz * 4.3 + vP.y * 3.1).b, crust = 0.;
+      for (int i = 0; i < 5; i++) { float edge = distance(vP, uMudAt[i]) + (a - .5) * .26 + (b - .5) * .16 + (c - .5) * .05, left = uMud[i] * 1.25 - b * .62 - c * .40; mud = max(mud, smoothstep(${f(PATCH + .012)}, ${f(PATCH - .012)}, edge) * smoothstep(0., .07, left)); crust = max(crust, smoothstep(${f(PATCH - .10)}, ${f(PATCH)}, edge)); }
+      vec3 dried = mix(vec3(.020, .010, .005), vec3(.072, .037, .017), clamp(c * .75 + b * .35 - .1, 0., 1.)) * mix(1.25, .8, crust); diffuseColor.rgb = mix(diffuseColor.rgb * (1. - .40 * uSoaked), dried * (1. - .45 * uSoaked), mud); }`,
+    rough: 'roughnessFactor = mix(mix(roughnessFactor, .30, uSoaked * .8), mix(.95, .5, uSoaked), mud);',
+  });
+
+  const at = new THREE.Vector3(), path = [], tip = new THREE.Vector3();
+  let time = 0, turn = 0, speed = 0, step = 0, look = 0, lift = 0, wantedLift = 0, spraying = -1, ear = 0, wantedEar = 0, tail = 0, done = null, busy = null, joy = 0;
+  const local = (x, y, z, out) => out.set(at.x + x * Math.cos(turn) + z * Math.sin(turn), at.y + y, at.z - x * Math.sin(turn) + z * Math.cos(turn));
+  return {
+    group, at, mud: uMud.value, wet: uSoaked,
+    get turn() { return turn; },
+    get spraying() { return spraying >= 0; },
+    appear(x, y, z, facing) { at.set(x, y, z); turn = facing; speed = joy = 0; spraying = -1; path.length = 0; group.visible = true; },
+    vanish() { group.visible = false; path.length = 0; done = null; },
+    walk(points, then) { path.push(...points); done = then ?? null; },
+    // where patch i is in the world, and the tip of the trunk
+    patch(i, out) { return local(...shape.mud[i], out); },
+    trunkTip(out = tip) { const th = lift, r = Math.abs(th) < .01 ? long : Math.sin(th) / th * long, o = Math.abs(th) < .01 ? 0 : (1 - Math.cos(th)) / th * long; return local(tx + Math.sin(look) * (tz + o - shape.neck), ty - r, shape.neck + Math.cos(look) * (tz + o - shape.neck), out); },
+    flap() { wantedEar = 1; ear = .4; },
+    rejoice(seconds) { joy = seconds; }, // swings her trunk and flaps, quite pleased with herself
+    // raises her trunk; `then` runs when the water comes out
+    spray(then) { if (spraying < 0) { spraying = 0; busy = then ?? null; } },
+    update(dt, eye, floorAt) {
+      if (!group.visible) return;
+      time += dt;
+      let wanted = 0;
+      const goal = path[0], towards = Math.atan2(eye.x - at.x, eye.z - at.z);
+      if (goal) {
+        const dx = goal[0] - at.x, dz = goal[1] - at.z, heading = Math.atan2(dx, dz), off = Math.abs(Math.atan2(Math.sin(heading - turn), Math.cos(heading - turn)));
+        turn = turnTo(turn, heading, dt * 1.1);
+        wanted = off > .9 ? .15 : .75;
+        if (Math.hypot(dx, dz) < .25) { path.shift(); if (!path.length) { const then = done; done = null; then?.(); } }
+      } else if (spraying >= 0) turn = turnTo(turn, towards, dt * .9);
+      speed += (wanted - speed) * (1 - Math.exp(-dt * 2.5));
+      at.x += Math.sin(turn) * speed * dt;
+      at.z += Math.cos(turn) * speed * dt;
+      at.y = floorAt(at.x, at.z);
+      step = (step + speed * dt / shape.pace) % 1;
+      const side = Math.atan2(Math.sin(towards - turn), Math.cos(towards - turn));
+      look += (clamp(goal ? 0 : side, -.62, .62) - look) * (1 - Math.exp(-dt * 2.2));
+      joy = Math.max(0, joy - dt);
+      wantedLift = joy > 0 ? 1.1 + .9 * Math.sin(time * 5) : .22 + .16 * Math.sin(time * .7);
+      if (spraying >= 0) { // draws breath, throws the trunk up, and blows
+        const before = spraying;
+        spraying += dt;
+        wantedLift = spraying < .35 ? -.35 : 2.35;
+        if (before < .62 && spraying >= .62) { sound.play('spray', .9); busy?.(); busy = null; }
+        if (spraying > 1.5) spraying = -1;
+      }
+      lift += (wantedLift - lift) * (1 - Math.exp(-dt * (spraying >= 0 ? 11 : 4)));
+      if (Math.random() < dt * (joy > 0 ? 3 : .45)) wantedEar = 1;
+      ear += (wantedEar - ear) * (1 - Math.exp(-dt * 10));
+      if (ear > .9) wantedEar = 0;
+      if (Math.random() < dt * .4) tail = 1;
+      tail *= Math.exp(-dt * 1.4);
+      u.uStep.value = step;
+      u.uWalk.value = Math.min(1, speed / .6);
+      u.uLook.value = look;
+      u.uLift.value = lift;
+      u.uSwing.value = .22 * Math.sin(time * 1.1) * (1 - Math.min(1, Math.abs(lift - .2)));
+      u.uFlap.value = ear;
+      u.uTail.value = tail * Math.sin(time * 9);
+      u.uBreath.value = .010 * Math.sin(time * 1.9);
+      u.uShift.value = .018 * Math.sin(time * .55) * (1 - u.uWalk.value);
       seat.place(at.x, at.y, at.z, turn);
     },
   };

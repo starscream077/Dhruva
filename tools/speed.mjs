@@ -1,6 +1,6 @@
 // How much work is one picture for the graphics chip? Run it when a place is new, or after adding something to it.
 //   npm run speed                       every view of the camp, in the full and in the light version
-//   npm run speed -- --scene river      another scene, by its name in src/story.js
+//   npm run speed -- --scene storm      another scene, by its name in src/story.js
 //   npm run speed -- --things arrive    what each step and each kind of thing costs in this view
 // It draws for a phone's screen (2400 x 1080) with this PC's graphics chip, in a hidden Chrome. Takes about a minute; close other games and videos first.
 // The limits are in docs/WORLD.md, section 8. The views are the ones in tools/views.mjs.
@@ -11,9 +11,10 @@ import { sceneById } from '../src/story.js';
 
 const option = (name, fallback) => { const i = process.argv.indexOf('--' + name); return i > 0 ? process.argv[i + 1] : fallback; };
 const scene = sceneById(option('scene', 'camp')), only = option('things');
-if (!scene?.built || !VIEWS[scene.place]) { console.log('There is no such scene yet, or it has no views in tools/views.mjs.'); process.exit(1); }
-const views = Object.entries(VIEWS[scene.place]).filter(([name]) => !only || name === only);
-if (!views.length) { console.log(`Known views: ${Object.keys(VIEWS[scene.place]).join(', ')}`); process.exit(1); }
+const known = VIEWS[scene?.id] ?? VIEWS[scene?.place];
+if (!scene?.built || !known) { console.log('There is no such scene yet, or it has no views in tools/views.mjs.'); process.exit(1); }
+const views = Object.entries(known).filter(([name]) => !only || name === only);
+if (!views.length) { console.log(`Known views: ${Object.keys(known).join(', ')}`); process.exit(1); }
 
 const server = await createServer({ server: { port: 5197 }, logLevel: 'error' });
 await server.listen();

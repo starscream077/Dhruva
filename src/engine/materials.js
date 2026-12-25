@@ -22,7 +22,7 @@ void main() {
   #ifdef STATIC
     int id = gl_VertexID + uBase; ivec2 cc = ivec2(id % 512, id / 512);
     vec3 ba = texelFetch(uBakeS, cc, 0).rgb, bb = texelFetch(uBakeS, cc + ivec2(0, uRows), 0).rgb;
-    vBk = vec4(ba.x * ba.x * 2., ba.y * ba.y * .35, ba.z, bb.x * bb.x * 1.2); vPo = bb.y * bb.y * 4.;
+    vBk = vec4(ba.x * ba.x * 2., ba.y * ba.y * .35, mix(ba.z, 1., uRoams), bb.x * bb.x * 1.2 * (1. - uRoams)); vPo = bb.y * bb.y * 4.;
   #else
     vec2 toL = normalize(uLampP.xz - org.xz) * uTall; vec4 b = bakeAt(org.xz + toL, po); float hh = vW.y - org.y;
     b.x = mix(b.x, 1.05, smoothstep(-1., 13., hh)); b.z *= smoothstep(6.5, 2.2, hh - length(org.xz - uCentre) * .28);
@@ -67,7 +67,7 @@ void main() {
   // 1.10, 1.07 and 1.25 make the nine numbers of skylight() match that picture to within two percent.
   vec3 R = normalize(mix(reflect(-V, N2), N2, rr)), mirror = 1.10 * RECIPROCAL_PI * skylight(R * 1.25);
   #ifdef GLOSS
-    if (rough < .66) mirror = mix(textureCubeUV(uGloss, R, rough).rgb * uGlossy, mirror, smoothstep(.52, .66, rough));
+    if (rough < .66 && uWet < .02) mirror = mix(textureCubeUV(uGloss, R, rough).rgb * uGlossy, mirror, smoothstep(.52, .66, rough));
   #endif
   vec3 sum = uSkyC * (D * (1. - back) * 1.10 * skylight(N2 * 1.07) * sky + mirror * back * smoothstep(.02, .7, sky));
 
@@ -82,7 +82,7 @@ void main() {
   #endif
 
   // the lamp or the fire
-  if (uLit.x > 0.) {
+  if (lampReaches(vW)) {
     vec3 L = uLampP - vW; float d2 = dot(L, L); L /= sqrt(d2);
     sum += LAMPC * uLit.x * bk.z * (1. / max(d2, .10) + uLampFar / (d2 + 9.)) * max(dot(N2, L), 0.) * (D + shine(N2, V, L, nv, rr));
   }
@@ -123,7 +123,8 @@ const SUN_LINE = 'getDirectionalLightInfo( directionalLight, directLight );';
 const sunlight = extra => THREE.ShaderChunk.lights_fragment_begin.replace(SUN_LINE, `${SUN_LINE} directLight.color *= ${extra};`);
 
 // Old brass, polished in places and dark in others. Stands inside the lamp's room.
-export function brass(engine) {
+// at: where it stands, x and z; the pattern of its patina starts there
+export function brass(engine, [atX, , atZ] = engine.U.uLampP.value.toArray()) {
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 1, roughness: .4, side: THREE.DoubleSide });
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, engine.U);
@@ -133,7 +134,7 @@ export function brass(engine) {
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vW, vN;')
       .replace('void main() {', LIB + 'void main() {')
-      .replace('#include <map_fragment>', `vec3 sq = vW - vec3(uLampP.x, 0., uLampP.z);
+      .replace('#include <map_fragment>', `vec3 sq = vW - vec3(${atX.toFixed(3)}, 0., ${atZ.toFixed(3)});
         float pa = nz(vec2(sq.x * .9 + vW.y * .55, sq.z * .9 - vW.y * .8)).r, pb = nz(vec2(sq.x * 3.1 - vW.y * 1.9, sq.z * 3.3 + vW.y * 2.3)).g, cr = smoothstep(.40, .66, pa * .62 + pb * .42);
         diffuseColor.rgb = mix(vec3(.50, .33, .13), vec3(.075, .070, .045), cr); float cav = 1., sunShade = 0.; vec4 vBk = uIndoor; float vPo = 0.;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(.30 + .3 * pb, .9, cr);')

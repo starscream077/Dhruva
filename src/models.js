@@ -54,8 +54,8 @@ export async function loadModel(name) {
 // For models without a skeleton that our own code moves or bends: the same model, but turned to look along +z, with its
 // origin where it stands, and with every point stored in plain metres.
 //   turn: radians to turn it by      foot: the point it stands on, in the model as it was made      size: 1 keeps its size
-//   bright: below 1 it gets duller than it was made      metal: how much of its shine is metal
-export async function loadShape(name, { turn = 0, foot = [0, 0, 0], size = 1, bright = .75, metal = 1 } = {}) {
+//   bright: below 1 it gets darker than it was made      metal: how much of its shine is metal      dull: true takes its shine away, for old stone
+export async function loadShape(name, { turn = 0, foot = [0, 0, 0], size = 1, bright = .75, metal = 1, dull = false } = {}) {
   const { object } = await loadModel(name), group = new THREE.Group();
   const place = new THREE.Matrix4().makeScale(size, size, size).multiply(new THREE.Matrix4().makeRotationY(turn)).multiply(new THREE.Matrix4().makeTranslation(-foot[0], -foot[1], -foot[2])), m = new THREE.Matrix4();
   object.updateMatrixWorld(true);
@@ -72,6 +72,7 @@ export async function loadShape(name, { turn = 0, foot = [0, 0, 0], size = 1, br
     const material = o.material.clone();
     material.color.multiplyScalar(bright);
     material.metalness *= metal;
+    if (dull) { material.roughnessMap = null; material.roughness = .95; }
     group.add(new THREE.Mesh(g, material));
   });
   return group;

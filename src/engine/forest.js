@@ -4,7 +4,7 @@ import { dress, toGeometry } from './materials.js';
 
 // kinds: the shapes of the trees, see TREES in world.js
 // world: { trees: a list of [x, y, z, size, turn, lean] for each kind,
-//          inst: { fern, broad, tuft, leaf, creeper }: lists of [x, y, z, size, turn, chance]; creeper may be missing }
+//          inst: { fern, broad, tuft, leaf, creeper, pebble }: lists of [x, y, z, size, turn, chance]; the last two may be missing }
 export function plantForest(flocks, engine, tex, kinds, world) {
   const part = (shape, material, cast, order) => ({ geometry: toGeometry(shape), material, cast, order });
   // every kind of leaf in two versions: a full one for near plants, a cheaper one for far ones
@@ -55,4 +55,12 @@ export function plantForest(flocks, engine, tex, kinds, world) {
     turn.set(.5 * (chance - .5), angle, .6 * W.noise(x * 7, z * 7));
     size.set(.075, .075, .085).multiplyScalar(.7 + .7 * chance);
   }, [part(W.makeLeaflet(), leaf({ fallen: true })[1], false, 3)], null, { vanish: 13 });
+  if (world.inst.pebble) {
+    const stone = [6, 3].map(rows => part(W.makePebble(rows, rows === 6 ? 9 : 6), dress(engine, 'stone', { a: tex.stone, n: tex.stone_n, dry: .5 }), false, 2));
+    flocks.add(world.inst.pebble, ([x, y, z, scale, angle, chance], position, turn, size) => {
+      position.set(x, y, z);
+      turn.set((chance - .5) * .7, angle, (chance * 7 % 1 - .5) * .7);
+      size.set(scale * (.9 + .5 * (chance * 13 % 1)), scale, scale);
+    }, [stone[0]], [stone[1]], { simplify: 4, vanish: 16 });
+  }
 }

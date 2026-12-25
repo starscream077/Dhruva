@@ -131,6 +131,40 @@ export function tube(m, pts, N = 7, row = 0, [around, along] = [1, 1]) {
   for (let j = 0; j < pts.length - 1; j++) for (let i = 0; i < N; i++) { const q = b + j * (N + 1) + i, r = q + N + 1; m.i.push(q, r, q + 1, q + 1, r, r + 1); }
 }
 
+// ---------- rocks for any place ----------
+// A rounded boulder standing at [x, y, z], sunk a little into the ground. r: radius, h: height.
+// o: sides and rows make it finer; flat: worn level at this height, to sit or stand on
+export function boulder(m, at, r, h, seed, o = {}) {
+  turn(m, smoothProfile(t => r * Math.sin(Math.PI * clamp(t * .93 + .07) ** .8) ** .62 + .002, o.rows ?? 7, -h * .35, h).map(([a, y]) => [a, y, 0, 0]), at, o.sides ?? 22, {
+    wear: .6, ds: .2,
+    tilt: ([a, y, c]) => {
+      const k = 1 + .34 * fbm(a * 1.1 + seed, y * 1.1, c * 1.1 + seed, 3) + .07 * noise(a * 4 + seed, y * 4, c * 4);
+      let up = y * (1 + .22 * noise(a * 1.7 + seed, c * 1.7));
+      if (o.flat) up = Math.min(up, o.flat + .12 * (up - o.flat));
+      return [a * k, up, c * k];
+    },
+  });
+}
+// a flat stone whose top is at [x, y, z]
+export function flatStone(m, at, r, seed, thick = .22) {
+  turn(m, [[.01, -thick, 0], [r * .8, -thick, 0], [r * 1.02, -thick * .5, 0], [r, -.035, 0], [r * .90, -.004, 0], [r * .5, .004, 0], [.01, 0, 0]], at, 20, {
+    wear: .25, ds: .16, tilt: ([a, y, c]) => { const w = Math.atan2(c, a), k = 1 + .16 * Math.sin(w * 2 + seed) + .10 * Math.sin(w * 3 + seed * 2.3) + .05 * Math.sin(w * 7 + seed); return [a * k, y + .02 * noise(a * 3 + seed, c * 3), c * k]; },
+  });
+}
+// a pebble: a squashed ball with few corners, uneven through the way it is turned
+export function makePebble(rows, sides) {
+  const m = new Mesh();
+  for (let j = 0; j <= rows; j++) for (let i = 0; i <= sides; i++) {
+    const a = j / rows * Math.PI, b = i / sides * Math.PI * 2, x = Math.sin(a) * Math.cos(b), y = Math.cos(a), z = Math.sin(a) * Math.sin(b), r = 1 + .16 * noise(x * 1.7, y * 1.7, z * 1.7);
+    m.p.push(x * r, y * r * .62, z * r * .8);
+    m.n.push(x, y, z);
+    m.uv.push(0, 0);
+    m.k.push(0);
+  }
+  for (let j = 0; j < rows; j++) for (let i = 0; i < sides; i++) { const q = j * (sides + 1) + i, r = q + sides + 1; m.i.push(q, q + 1, r, q + 1, r + 1, r); }
+  return m;
+}
+
 // ---------- the temple ----------
 const SZ = -5.75, SH = 2.75, WALL = 4.75, TOP = 11.9;                     // sanctum centre, half-width, wall top, tower top
 const towerScale = y => { const t = clamp((y - WALL) / (TOP - WALL)); return 1 - .13 * t - .47 * Math.pow(t, 2.4); };
@@ -310,11 +344,11 @@ export function makeTree(seed, o, lite = false) {
       for (let i = 0; i < many; i++) {
         const f = level === 0 ? i / many + R() / many : R(), kid = kids[Math.min(kids.length - 1, Math.floor(f * kids.length))];
         if (!kid) continue;
-        const a = i * 2.4 + R() * .8, e = level === 0 ? lerp(.15, .95, f) : -.1 + .8 * R();
+        const a = i * 2.4 + R() * .8, e = level === 0 ? lerp(...o.rise ?? [.15, .95], f) : (o.rise ? -.12 + .3 * R() : -.1 + .8 * R());
         let d = [Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e)];
         if (level) d = d.map((x, k) => x * .8 + kid[1][k] * .7);
         const l = Math.hypot(...d);
-        branch(kid[0], d.map(x => x / l), level === 0 ? o.reach * lerp(1, .55, f) * (.75 + .5 * R()) : len * (.35 + .25 * R()), kid[3] * (level === 0 ? .5 : .55), level + 1);
+        branch(kid[0], d.map(x => x / l), level === 0 ? o.reach * lerp(1, o.top ?? .55, f) * (.75 + .5 * R()) : len * (.35 + .25 * R()), kid[3] * (level === 0 ? .5 : .55), level + 1);
       }
     }
     if (level < 2 && !(level === 1 && o.twigs < 3)) return;
@@ -341,6 +375,7 @@ export function makeTree(seed, o, lite = false) {
 }
 // h, r: height and thickness of the trunk    tile: how often the bark goes around it    bare: share of the trunk without limbs
 // limbs, twigs, cards: how many of each on the one before    reach: length of the limbs    card: size of a leafy piece, all in metres
+// rise: how steeply the limbs climb, in radians, from the lowest to the highest; top: how long the highest are, as a share of `reach`
 // sal, the giant of these forests; jamun; young trees; and the peepal that grows out of old temples
 export const TREES = [
   { h: 21, r: .62, tile: 2, bare: .50, limbs: 12, twigs: 8, reach: 6.5, cards: 4, card: 1.60, leaves: LEAVES.sal, buttress: 1.0, lean: .06, sides: 22 },
@@ -467,9 +502,17 @@ export function buildWorld() {
   }
   return { stone, roots, liana, lamp: buildLamp(), trees, trunks, inst, nTemple };
 }
-// ground surface, finer near the path
-export function buildGround() {
-  const G = GROUND, m = new Mesh(), n = G.n, w = t => { const c = t * 2 - 1; return .5 + .5 * Math.sign(c) * (.45 * Math.abs(c) + .55 * Math.abs(c) ** 2.2); };
-  for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) { const x = G.x0 + G.size * w(i / n), z = G.z0 + G.size * w(j / n), y = groundH(x, z), e = .08; m.p.push(x, y, z); const nx = groundH(x - e, z) - groundH(x + e, z), nz = groundH(x, z - e) - groundH(x, z + e), l = Math.hypot(nx, 2 * e, nz); m.n.push(nx / l, 2 * e / l, nz / l); m.uv.push((x - G.x0) / G.size, (z - G.z0) / G.size); }
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const q = j * (n + 1) + i, r = q + n + 1; m.i.push(q, r, q + 1, q + 1, r, r + 1); } return m;
+// The ground of any place, finer near its middle. G: a corner, the size, and the number of squares; height(x, z) is how high it is there.
+export function makeGround(G, height) {
+  const m = new Mesh(), n = G.n, w = t => { const c = t * 2 - 1; return .5 + .5 * Math.sign(c) * (.45 * Math.abs(c) + .55 * Math.abs(c) ** 2.2); };
+  for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
+    const x = G.x0 + G.size * w(i / n), z = G.z0 + G.size * w(j / n), e = .08;
+    const nx = height(x - e, z) - height(x + e, z), nz = height(x, z - e) - height(x, z + e), l = Math.hypot(nx, 2 * e, nz);
+    m.p.push(x, height(x, z), z);
+    m.n.push(nx / l, 2 * e / l, nz / l);
+    m.uv.push((x - G.x0) / G.size, (z - G.z0) / G.size);
+  }
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const q = j * (n + 1) + i, r = q + n + 1; m.i.push(q, r, q + 1, q + 1, r, r + 1); }
+  return m;
 }
+export const buildGround = () => makeGround(GROUND, groundH);

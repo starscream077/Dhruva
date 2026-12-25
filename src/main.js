@@ -19,9 +19,11 @@ import { save, onSetting, startOver } from './save.js';
 import { SCENES, sceneById, sceneAfter, savedScene, askedScene, reach, createSay } from './story.js';
 import { fillScreen, keepAwake, letSleep, toggleFullScreen, whenScreenShrinks, isPhone, isApple, isInstalled } from './screen.js';
 import camp from './places/camp.js';
+import hill from './places/hill.js';
+import river from './places/river.js';
 import temple from './places/temple.js';
 
-const PLACES = { camp, temple }; // every built place, by the name that story.js uses
+const PLACES = { camp, river, temple, hill }; // every built place, by the name that story.js uses
 
 const $ = id => document.getElementById(id), page = document.body.classList;
 const still = !!window.__still; // set by "npm run shot": hold still for a picture
@@ -30,7 +32,11 @@ const phone = isPhone || still;
 const settings = save.settings;
 const TO_REAL = 2;              // seconds for the paint to become real
 const MIST_CLOSES = 1.5;        // seconds for the mist to hide a change of place
+const BED = { forest: .9, tanpura: .22 }; // what one hears at the start of a scene, unless the place has its own `bed`
 
+// where a scene happens; the scroll ends in the place of the scene after it
+const playedIn = scene => scene.place ? scene : sceneAfter(scene.id);
+const placeOf = scene => PLACES[playedIn(scene).place];
 const rest = () => new Promise(r => setTimeout(r, 0)); // lets the loading bar move
 function progress(share, text) {
   $('bar').style.setProperty('--f', share);
@@ -58,8 +64,10 @@ async function start() {
   const scroll = createScroll({ engine, sound, hud, say, calm });
   const ctx = { engine, pipeline, sound, player, things, hud, input, settings, say, phone, calm, progress, rest, goTo, film };
   const asked = askedScene();
-  // the place where the player will go on, or the forest behind the title; test pictures may ask for another one
-  let place = PLACES[still ? window.__place : (asked.scene ?? savedScene())?.place] ?? PLACES[sceneAfter('scroll').place];
+  // the place where the player will go on, or the forest behind the title; test pictures ask for another one, by the name of a scene or of a place
+  const wish = still && window.__place, first = playedIn((still ? sceneById(wish) ?? SCENES.find(s => s.place === wish) : asked.scene ?? savedScene()) ?? SCENES[0]);
+  let place = placeOf(first);
+  let openFor = null; // the scene that `place` was built for: the camp is used twice, and looks different the second time
   let mist = null; // a change of place that is under way: { to, thick, closing, waiting }
 
   function draw(time, everything) {
@@ -71,9 +79,10 @@ async function start() {
     pipeline.draw(time);
   }
 
-  await open(place);
-  // Builds a place and gets the graphics card ready for it.
-  async function open(next) {
+  await open(place, first);
+  // Builds a place for a scene and gets the graphics card ready for it. The place finds the name of the scene in ctx.scene.
+  async function open(next, played) {
+    openFor = ctx.scene = playedIn(played).id;
     await next.build(ctx);
     if (!pipeline.ready) pipeline.resize();
     progress(.95);
@@ -84,6 +93,21 @@ async function start() {
     await renderer.compileAsync(scene, camera);
     place = next;
     await rehearse();
+    engine.sweep(); // what the place before has left behind and this one did not need
+  }
+
+  const stands = scene => placeOf(scene) === place && openFor === playedIn(scene).id; // is it ready for this scene?
+
+  // Fetches the files of the next place while this one is played, one by one and without hurry. The browser keeps them.
+  const fetched = new Set();
+  async function fetchAhead(scene) {
+    const next = sceneAfter(scene.id), there = next && placeOf(next);
+    if (!there?.files || fetched.has(next)) return;
+    fetched.add(next);
+    for (const file of typeof there.files === 'function' ? there.files(next.id) : there.files) {
+      while (paused || mist) await new Promise(r => setTimeout(r, 2000));
+      try { await (await fetch(file, { priority: 'low' })).arrayBuffer(); } catch { fetched.delete(next); return; } // no connection just now: it is loaded later, when it is needed
+    }
   }
 
   // Draws the main views once, lamp lit and firefly out, and waits for the graphics card to finish each one.
@@ -117,12 +141,14 @@ async function start() {
   //   title    the menu            scroll   the painted scroll
   //   arrive   the camera walks in           play     the player walks
   //   film     the place moves the camera, for example while he falls asleep
+  //   travel   from the title to a scene that happens somewhere else
   let mode = 'title', paused = false, redraw = false;
   let clock = 0, modeTime = 0; // seconds; they stop while paused
   let paint = 0;               // how much of the picture is still painted, 1 to 0
   let paper = null;            // the painted picture while it is becoming real
   let current = null;          // the scene that is being played
   let filmStep = null;         // moves the camera in a film: (seconds) => true when it is over
+  let filmThen = null;         // what follows a film in the middle of a scene; null: the scene is over
 
   // Must run straight from the tap: full screen, sound and hiding the mouse are refused otherwise.
   function begin(scene, fresh) {
@@ -133,7 +159,8 @@ async function start() {
     sound.start();
     if (fresh) startOver();
     page.add('begun');
-    enterScene(scene);
+    if (stands(scene)) enterScene(scene);
+    else { mode = 'travel'; mist = { to: scene, thick: 0, closing: true, waiting: false }; }
     // Whoever goes on from a saved scene does not see the scroll: give its memory back.
     if (scene.id !== 'scroll') scroll.load().then(() => { if (current === scene && mode !== 'title') scroll.free(); }, () => {});
   }
@@ -147,12 +174,15 @@ async function start() {
       mode = 'scroll';
       page.add('painted');
       page.remove('playing');
+      mist = null;
+      U.uThick.value = 0;
       sound.only({ tanpura: .16 }, 2);
       scroll.load().catch(e => { console.error(e); scrollEnds(); }); // without its pictures, go straight into the forest
       scroll.begin();
       return;
     }
-    sound.only({ forest: .9, tanpura: .22 }, 4);
+    sound.only(place.bed ?? BED, 4);
+    hud.setVoice(scene.voice ?? 'Command', true);
     pipeline.look.fade.value = 1;
     place.enter(ctx);
     play();
@@ -165,7 +195,8 @@ async function start() {
     reach(next.id);
     current = next;
     page.remove('painted', 'skippable');
-    sound.only({ forest: .9, tanpura: .22 }, 3);
+    hud.setVoice(next.voice ?? 'Command', true);
+    sound.only(BED, 3);
     mode = 'arrive';
     modeTime = 0;
     place.cameraJumped();
@@ -184,8 +215,10 @@ async function start() {
     scroll.free();
   }
 
+  let taught = false; // walking and looking are explained once
   function play() {
     mode = 'play';
+    setTimeout(() => { if (mode === 'play') fetchAhead(current); }, 20000);
     place.cameraJumped();
     input.release();
     input.on = !paused;
@@ -193,22 +226,35 @@ async function start() {
     const from = { x: player.x, z: player.z };
     const [walkingThumb, lookingThumb] = settings.leftHanded ? ['Right', 'Left'] : ['Left', 'Right'];
     let turned = 0;
-    hud.teach([
+    const basics = [
       { text: phone ? `${walkingThumb} thumb to walk` : 'W A S D to walk', done: () => player.used && Math.hypot(player.x - from.x, player.z - from.z) > 1 },
       { text: phone ? `${lookingThumb} thumb to look` : input.locked ? 'Mouse to look' : 'Drag to look', done: () => (turned += Math.abs(input.turnYaw)) > .5 },
-      ...place.lessons?.(ctx) ?? [],
-    ]);
+    ];
+    hud.teach([...taught ? [] : basics, ...place.lessons?.(ctx) ?? []]);
+    taught = true;
   }
 
-  // The place takes the camera. When `step` returns true, the scene is over.
-  function film(step) {
+  // The place takes the camera. When `step` returns true, the scene is over; or, with `then`, the player goes on.
+  function film(step, then = null) {
     mode = 'film';
     modeTime = 0;
     filmStep = step;
+    filmThen = then;
     input.on = false;
     input.release();
     hud.clear();
     page.remove('playing');
+  }
+  function filmEnds() {
+    if (!filmThen) { sceneEnds(); return; }
+    const then = filmThen;
+    filmThen = null;
+    mode = 'play';
+    place.cameraJumped();
+    input.release();
+    input.on = !paused;
+    page.add('playing');
+    then();
   }
   function sceneEnds() {
     const next = sceneAfter(current.id);
@@ -238,16 +284,21 @@ async function start() {
     } else if (!mist.closing && mist.thick === 0) mist = null;
   }
   async function changePlace(scene) {
-    const job = mist, next = PLACES[scene.place] ?? place;
-    if (next !== place || mist.fresh) {
+    const job = mist, before = place.sounds, next = placeOf(scene);
+    if (!stands(scene) || mist.fresh) {
+      sound.only({ forest: .35 }, 2);
+      hud.hint('The mist is moving', 60);
       place.leave(ctx);
-      await open(next);
+      await open(next, scene);
+      sound.forget(before.filter(name => !next.sounds.includes(name)));
       place.cameraJumped();
     } else place.reset();
     if (mist !== job) return; // the player went back to the title meanwhile
     mist.waiting = false;
     mist.closing = false;
+    hud.hideHint();
     enterScene(scene);
+    if (pauseSoon) { pauseSoon = false; pause(); }
   }
 
   function backToTitle() {
@@ -257,8 +308,9 @@ async function start() {
     input.release();
     input.freeMouse();
     hud.clear();
+    input.showMouse = false;
     sound.hush();
-    sound.only({ forest: .9, tanpura: .22 }, 2);
+    sound.only(place.bed ?? BED, 2);
     if (paper) paintIsGone();
     mist = null;
     U.uThick.value = 0;
@@ -297,8 +349,10 @@ async function start() {
     },
   });
 
+  let pauseSoon = false; // asked for a pause while a new place was being built
   function pause() {
     if (paused || mode === 'title') return;
+    if (mist?.waiting) { pauseSoon = true; return; }
     paused = true;
     input.on = false;
     input.release();
@@ -325,7 +379,7 @@ async function start() {
 
   whenScreenShrinks(pause);
   input.onPause = pause;
-  input.onMouseFree = pause; // Esc, or another window
+  input.onMouseFree = () => { if (!input.showMouse) pause(); }; // Esc, or another window
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { pause(); sound.pause(); } else if (!paused) sound.resume();
   });
@@ -409,7 +463,7 @@ async function start() {
     }
     if (mode === 'film') {
       place.update(ctx, dt);
-      if (!mist && filmStep(modeTime)) sceneEnds();
+      if (!mist && filmStep(modeTime)) filmEnds();
     }
     marker.update(dt, mode === 'play' && !mist ? things.current ?? place.goal?.(ctx) : null);
     show();

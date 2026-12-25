@@ -197,9 +197,9 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
       spot.x = clamp(player.x - Math.sin(player.yaw) * 1.3, -4.4, 4.4); // the water he looks at
       spot.z = W.streamZ(spot.x) + W.streamHalf(spot.x) * .62;
       drink.at[0] = drink.mark[0] = spot.x;
-      drink.at[1] = W.waterY(spot.x);
+      drink.at[1] = W.waterY(spot.x) + .45; // a little above the water, so that he need not look down when he stands at its edge
       drink.at[2] = drink.mark[2] = spot.z;
-      drink.mark[1] = drink.at[1] + .28;
+      drink.mark[1] = W.waterY(spot.x) + .28;
       return s.bundle < 0 && director.clock - s.lastDrink > 14 && !meeting();
     },
     use() {

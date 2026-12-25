@@ -14,12 +14,12 @@ export function makeFlames(spots) {
   g.instanceCount = spots.length;
 
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uT: { value: 0 } },
-    vertexShader: `attribute vec4 at; attribute float on; varying vec2 v; varying float s, o;
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uT: { value: 0 }, uLean: { value: new THREE.Vector2() } },
+    vertexShader: `attribute vec4 at; attribute float on; uniform vec2 uLean; varying vec2 v; varying float s, o;
       void main() {
         v = vec2(position.x * 2., position.y); s = at.x * 7. + at.z * 3.; o = on;
         vec3 r = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
-        vec3 p = at.xyz + (r * position.x * 1.15 + vec3(0., 1., 0.) * (position.y - .12) * 1.35 * (.3 + .7 * on)) * at.w;
+        vec3 p = at.xyz + (r * position.x * 1.15 + vec3(0., 1., 0.) * (position.y - .12) * 1.35 * (.3 + .7 * on)) * at.w; p.xz += uLean * position.y * position.y * at.w; p.y -= length(uLean) * .45 * position.y * at.w;
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
       }`,
     fragmentShader: `varying vec2 v; varying float s, o; uniform float uT;
@@ -34,7 +34,12 @@ export function makeFlames(spots) {
   }));
   mesh.frustumCulled = false;
   mesh.renderOrder = 5;
-  return { mesh, burning: on.array, changed() { on.needsUpdate = true; }, time: mesh.material.uniforms.uT };
+  const places = g.attributes.at;
+  return {
+    mesh, burning: on.array, time: mesh.material.uniforms.uT, lean: mesh.material.uniforms.uLean.value, // lean: where the wind pushes them, x and z
+    changed() { on.needsUpdate = true; },
+    move(i, x, y, z, size) { places.setXYZW(i, x, y, z, size); places.needsUpdate = true; },
+  };
 }
 
 // A campfire. `burn`, `smoke` and `coals` are strengths from 0 to 1; the fire on the wood, the smoke above it, the glow underneath.
@@ -203,5 +208,81 @@ export function makeMarker(engine) {
       else p.set(p.x + (tx - p.x) * ease, p.y + (ty - p.y) * ease, p.z + (tz - p.z) * ease);
     },
     dispose() { g.dispose(); dot.material.dispose(); },
+  };
+}
+
+// A short jet of water drops that flies in an arc from one point to another: out of a trunk, or out of a pot.
+export function makeJet(engine, count = 170) {
+  const random = rng(63), dice = [], g = new THREE.BufferGeometry();
+  for (let i = 0; i < count; i++) dice.push(random(), random(), random());
+  g.setAttribute('position', new THREE.Float32BufferAttribute(dice, 3));
+  const age = { value: 0 }, lasts = { value: 1 }, from = { value: new THREE.Vector3() }, to = { value: new THREE.Vector3() }, shape = { value: new THREE.Vector4(.4, .1, .05, 1) }, pixels = { value: 800 };
+  const dots = new THREE.Points(g, new THREE.ShaderMaterial({
+    name: 'jet', transparent: true, depthWrite: false, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    uniforms: { uSunC: engine.U.uSunC, uSkyC: engine.U.uSkyC, uAge: age, uLasts: lasts, uFrom: from, uTo: to, uShape: shape, uPix: pixels },
+    vertexShader: `uniform float uAge, uLasts, uPix; uniform vec3 uFrom, uTo; uniform vec4 uShape; varying float a; // uShape: seconds in the air, height of the arc, how far it spreads, size
+      void main() {
+        float start = position.x * uLasts, life = (uAge - start) / (uShape.x * (.8 + .4 * position.y)), k = clamp(life, 0., 1.), t = fract(position.z * 17.3);
+        vec3 aside = (vec3(position.y, t, position.z) - .5) * 2. * uShape.z * (.12 + .88 * k), p = mix(uFrom, uTo, k) + aside; p.y += 4. * k * (1. - k) * uShape.y;
+        vec4 v = viewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * v; gl_PointSize = clamp(uPix * .020 * uShape.w * (.4 + t) / max(.25, -v.z), 1.2, 26.); a = step(0., life) * step(life, 1.) * (1. - .5 * k);
+      }`,
+    fragmentShader: `varying float a; uniform vec3 uSunC, uSkyC; void main() { float r = length(gl_PointCoord - .5) * 2., k = a * smoothstep(1., .35, r) * .62; if (k < .01) discard; gl_FragColor = vec4(vec3(.84, .92, .96) * (uSkyC * .42 + uSunC * .06) * k, k); }`,
+  }));
+  dots.frustumCulled = false;
+  dots.renderOrder = 6.5;
+  dots.visible = false;
+  return {
+    dots, pixels, from: from.value, to: to.value, // both may still move while it flies
+    // seconds: how long water comes out; air: how long each drop flies; arc, spread: metres; size: 1 is usual
+    start({ seconds = .7, air = .4, arc = .3, spread = .12, size = 1 } = {}) { age.value = 0; lasts.value = seconds; shape.value.set(air, arc, spread, size); dots.visible = true; },
+    stop() { dots.visible = false; },
+    update(dt) { if (dots.visible && (age.value += dt) > lasts.value + shape.value.x * 1.3) dots.visible = false; },
+  };
+}
+
+// Fireflies that belong to somebody: they gather around a point, follow it in a loose swarm, and light the leaves a little.
+export function makeSwarm(engine, count = 9) {
+  const random = rng(118), dice = [], g = new THREE.BufferGeometry();
+  for (let i = 0; i < count; i++) dice.push(random(), random(), i / count);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(count * 3), 3).setUsage(THREE.DynamicDrawUsage));
+  g.setAttribute('dice', new THREE.Float32BufferAttribute(dice, 3));
+  const glow = { value: 0 }, pixels = { value: 800 }, at = g.attributes.position, speed = new Float32Array(count * 3), middle = new THREE.Vector3();
+  const dots = new THREE.Points(g, new THREE.ShaderMaterial({
+    name: 'swarm', transparent: true, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending, uniforms: { uGlow: glow, uPix: pixels, uLit: engine.U.uLit },
+    vertexShader: `attribute vec3 dice; uniform float uPix, uGlow; uniform vec4 uLit; varying float a;
+      void main() { vec4 v = viewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * v; a = clamp(uGlow * 1.6 - dice.z * .6, 0., 1.) * (.62 + .38 * sin(uLit.z * (1.6 + dice.x) + dice.y * 40.)); gl_PointSize = clamp(uPix * .062 * (.7 + .5 * dice.x) / max(.4, -v.z), 3., 46.); }`,
+    fragmentShader: `varying float a; void main() { float r = length(gl_PointCoord - .5) * 2., k = max(0., 1. - r); gl_FragColor = vec4((vec3(.72, 1., .24) * pow(k, 3.) * 2.6 + vec3(1., 1., .72) * smoothstep(.76, .95, k) * 11.) * a, 1.); }`,
+  }));
+  dots.frustumCulled = false;
+  dots.renderOrder = 7;
+  dots.visible = false;
+  let time = 0, wanted = 0, wide = 1, slow = 1;
+  return {
+    dots, pixels, middle,
+    // they settle in the grass: further apart, lower, and slower
+    settle(much) { wide = 1 + 2.6 * much; slow = 1 - .72 * much; },
+    get glow() { return glow.value; },
+    // they come out of this place, one after another
+    gather(x, y, z) { for (let i = 0; i < count; i++) at.setXYZ(i, x + (dice[i * 3] - .5) * 2.4, y - .5 * dice[i * 3 + 1], z + (dice[i * 3 + 2] - .5) * 2.4); speed.fill(0); middle.set(x, y, z); wanted = 1; dots.visible = true; },
+    leave() { wanted = 0; },
+    gone() { wide = slow = 1; wanted = glow.value = 0; dots.visible = false; },
+    // to: the point to swarm around
+    update(dt, x, y, z) {
+      if (!dots.visible) return;
+      time += dt;
+      glow.value += (wanted - glow.value) * (1 - Math.exp(-dt * 1.1));
+      if (!wanted && glow.value < .02) { dots.visible = false; return; }
+      const ease = 1 - Math.exp(-dt * 1.3), calm = Math.exp(-dt * 2.2);
+      middle.set(middle.x + (x - middle.x) * ease, middle.y + (y - middle.y) * ease, middle.z + (z - middle.z) * ease);
+      for (let i = 0; i < count; i++) {
+        const a = dice[i * 3] * 6.28 + time * slow * (.5 + .5 * dice[i * 3 + 1]), r = (.28 + .42 * dice[i * 3 + 2]) * wide, k = i * 3;
+        const wx = middle.x + Math.cos(a) * r, wy = middle.y + .26 / wide * Math.sin(time * 1.3 * slow + i * 2.1), wz = middle.z + Math.sin(a * 1.2 + i) * r;
+        speed[k] = speed[k] * calm + (wx - at.getX(i)) * dt * 5;
+        speed[k + 1] = speed[k + 1] * calm + (wy - at.getY(i)) * dt * 5;
+        speed[k + 2] = speed[k + 2] * calm + (wz - at.getZ(i)) * dt * 5;
+        at.setXYZ(i, at.getX(i) + speed[k] * dt, at.getY(i) + speed[k + 1] * dt, at.getZ(i) + speed[k + 2] * dt);
+      }
+      at.needsUpdate = true;
+    },
   };
 }

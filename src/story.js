@@ -3,13 +3,14 @@ import { LINES } from './lines.js';
 import { save, write } from './save.js';
 
 // `place` is the file in src/places/ where a scene happens. A scene counts as built once it says so here.
+// `voice` is the word on the Voice button when it begins; without it, Command.
 export const SCENES = [
   { id: 'scroll', name: 'The painted scroll', built: true },
   { id: 'camp', name: 'Nobody comes', place: 'camp', built: true },
-  { id: 'river', name: 'The river', place: 'river', stage: 4 },
-  { id: 'snare', name: 'The snare', place: 'camp', stage: 5 },
-  { id: 'storm', name: 'The temple in the storm', place: 'temple', stage: 5 },
-  { id: 'star', name: 'The star', place: 'hill', stage: 6 },
+  { id: 'river', name: 'The river', place: 'river', built: true },
+  { id: 'snare', name: 'The snare', place: 'camp', built: true },
+  { id: 'storm', name: 'The temple in the storm', place: 'temple', voice: 'Ask', built: true },
+  { id: 'star', name: 'The star', place: 'hill', voice: 'Ask', built: true },
   { id: 'war', name: 'The war', place: 'gate', stage: 7 },
   { id: 'dawn', name: 'Dawn', place: 'hill', stage: 7 },
 ];
@@ -49,13 +50,14 @@ export function askedScene() {
 const SPEAKERS = { N: 'Storyteller', D: 'Dhruva', P: 'Parrot', K: 'King', Y: 'Yaksha', S: 'Soldier', G: 'Sage', DK: 'Demon King' };
 
 // say('s1a') shows the subtitle and plays the voice, if it has been recorded. Gives back how long the line takes, in seconds.
+// `as` is the name of another recording of the same line, for example 's1a_frog'; the usual one is played if that is missing.
 export function createSay({ sound, hud }) {
-  return function say(id) {
+  return function say(id, as = id) {
     const line = LINES[id];
     if (!line) throw new Error('no line ' + id);
     const seconds = line.voice ?? 1.4 + line.text.length * .06; // without a voice, long enough to read
     hud.subtitle(SPEAKERS[line.who], line.text, seconds + .5);
-    if (line.voice) sound.speak(id);
+    if (line.voice) sound.speak(sound.has('voice/' + as) ? as : id);
     return seconds;
   };
 }

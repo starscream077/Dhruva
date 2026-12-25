@@ -54,6 +54,7 @@ export function createProps({ engine, root }) {
         object.scale.setScalar(size);
       },
       hide() { prop.shown = holder.visible = false; },
+      indoors: seat.setIndoors, // under a roof the ground's light does not count
     };
     return prop;
   }

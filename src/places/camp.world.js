@@ -1,7 +1,7 @@
 // The camp: a clearing beside a small stream. Every shape and position is made here from numbers.
 // No drawing code in this file, because "npm run bake -- camp" reads it too.
 // x is to the right, z towards the player as he arrives, y up; all in metres. The stream runs from the north-west to the east.
-import { Mesh, box, turn, tube, card, noise, fbm, smooth, clamp, lerp, rng, smoothProfile, LEAVES as PICTURES, TREES as FOREST } from '../world.js';
+import { Mesh, box, boulder, flatStone, tube, card, noise, fbm, smooth, clamp, lerp, rng, makeGround, LEAVES as PICTURES, TREES as FOREST } from '../world.js';
 
 export const SUN = [-.50, .275, -.82];           // low over the stream; at night the moon stands in the same place
 export const PATH = { swing: 1.1, start: 5, bend: .21, grow: [5, 11] }; // the shaders read these too, through uPath
@@ -69,25 +69,8 @@ export function canStand(x, z) {
 }
 
 // ---------- stones and wood ----------
-const mossy = (m, x, z, r, h, seed, o = {}) => { // a rounded boulder, sunk a little into the ground
-  const g = o.on ?? groundH(x, z);
-  const N = o.sides ?? 22, rows = o.rows ?? 7;
-  turn(m, smoothProfile(t => r * Math.sin(Math.PI * clamp(t * .93 + .07) ** .8) ** .62 + .002, rows, -h * .35, h).map(([a, y]) => [a, y, 0, 0]), [x, g, z], N, {
-    wear: .6, ds: .2,
-    tilt: ([a, y, c]) => {
-      const k = 1 + .34 * fbm(a * 1.1 + seed, y * 1.1, c * 1.1 + seed, 3) + .07 * noise(a * 4 + seed, y * 4, c * 4);
-      let up = y * (1 + .22 * noise(a * 1.7 + seed, c * 1.7));
-      if (o.flat) up = Math.min(up, o.flat + .12 * (up - o.flat)); // worn level on top, to sit or stand on
-      return [a * k, up, c * k];
-    },
-  });
-};
-const slab = (m, x, z, r, up, seed, thick = .22) => { // a flat stone: `up` above the water at its top
-  const top = waterY(x) + up;
-  turn(m, [[.01, -thick, 0], [r * .8, -thick, 0], [r * 1.02, -thick * .5, 0], [r, -.035, 0], [r * .90, -.004, 0], [r * .5, .004, 0], [.01, 0, 0]], [x, top, z], 20, {
-    wear: .25, ds: .16, tilt: ([a, y, c]) => { const w = Math.atan2(c, a), k = 1 + .16 * Math.sin(w * 2 + seed) + .10 * Math.sin(w * 3 + seed * 2.3) + .05 * Math.sin(w * 7 + seed); return [a * k, y + .02 * noise(a * 3 + seed, c * 3), c * k]; },
-  });
-};
+const mossy = (m, x, z, r, h, seed, o = {}) => boulder(m, [x, o.on ?? groundH(x, z), z], r, h, seed, o);
+const slab = (m, x, z, r, up, seed, thick) => flatStone(m, [x, waterY(x) + up, z], r, seed, thick); // `up`: its top above the water
 
 function buildStones() {
   const m = new Mesh(), R = rng(31);
@@ -160,7 +143,8 @@ export const GROUND = { x0: -32, z0: -36, size: 64, n: 176, bake: 384 };
 export const POSTS = [], postFlame = () => [0, 0, 0]; // no small lamps here
 export const LAMP = [FIRE[0], groundH(...FIRE) + .78, FIRE[1]]; // the light-baking tool calls it the lamp: here it is the fire
 
-export function buildWorld() {
+// second: for the second evening, with nothing growing where the snare will be
+export function buildWorld(second = false) {
   const R = rng(1201), trees = [[], [], [], []], trunks = [];
   const free = (x, z, d) => trunks.every(t => Math.hypot(t[0] - x, t[1] - z) > d + t[2]);
   const put = (k, x, z, s, a) => {
@@ -207,6 +191,7 @@ export function buildWorld() {
   scatter(inst.broad, 340, wide, (x, z, s, o) => s < 1.35 || o < .3 || !clear(x, z) ? 0 : clamp(.18 - noise(x * .35, z * .35, 3)));
   scatter(inst.tuft, 3600, near, (x, z, s, o) => s < 1.22 || !clear(x, z) || onWetStone(x, z, .12) ? 0 : clamp(.30 + noise(x * .55, z * .55, 77) * 1.2) * (.14 + .86 * smooth(-2.6, .2, o)) + .5 * smooth(2.0, 1.4, s) * (z > streamZ(x) && Math.abs(x) < 3 ? .15 : 1));
   scatter(inst.leaf, 1300, near, (x, z, s, o) => s < 1.45 ? 0 : .35 + .65 * smooth(1, -3, o));
+  if (second) for (const kind of ['fern', 'broad', 'tuft']) inst[kind] = inst[kind].filter(([x, , z]) => Math.hypot(x - SNARE[0], z - SNARE[1]) > .95 && YAMS.every(([a, b]) => Math.hypot(x - a, z - b) > .45));
   // round pebbles in the water and along its edge
   for (let i = 0, t = 0; i < 1300 && t < 60000; t++) {
     const x = -13 + 26 * R(), z = streamZ(x) + (R() - .5) * 2 * streamHalf(x) * 1.9, s = across(x, z);
@@ -224,19 +209,7 @@ export function buildWorld() {
   return { stone: buildStones(), roots: buildWood(), liana, trees, trunks, inst };
 }
 
-// finer near the middle, where the player walks
-export function buildGround() {
-  const G = GROUND, m = new Mesh(), n = G.n, w = t => { const c = t * 2 - 1; return .5 + .5 * Math.sign(c) * (.45 * Math.abs(c) + .55 * Math.abs(c) ** 2.2); };
-  for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
-    const x = G.x0 + G.size * w(i / n), z = G.z0 + G.size * w(j / n), e = .08;
-    const nx = groundH(x - e, z) - groundH(x + e, z), nz = groundH(x, z - e) - groundH(x, z + e), l = Math.hypot(nx, 2 * e, nz);
-    m.p.push(x, groundH(x, z), z);
-    m.n.push(nx / l, 2 * e / l, nz / l);
-    m.uv.push((x - G.x0) / G.size, (z - G.z0) / G.size);
-  }
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const q = j * (n + 1) + i, r = q + n + 1; m.i.push(q, r, q + 1, q + 1, r, r + 1); }
-  return m;
-}
+export const buildGround = () => makeGround(GROUND, groundH);
 
 // The water: a ribbon along the stream, a little wider than the water itself, so that the ground cuts its edge.
 // Beside the usual lists it has `flow`: for each corner the depth, metres along the stream, metres across it, and speed.
@@ -305,3 +278,36 @@ export const makeThatch = (seed, z0) => leafy(150, seed, (i, R) => {
   const l = Math.hypot(...slope), n = [y / l, (back - x) / l], lift = .03 + .13 * R();
   return { at: [lerp(x - .12, back, t) + n[0] * lift, lerp(y + .12, -.02, t) + n[1] * lift, z], dir: [slope[0] / l + .16 * (R() - .5) + n[0] * .06, slope[1] / l + n[1] * .06, .55 * (R() - .5)], up: [n[0], n[1], .15 * (R() - .5)], long: .40 + .22 * R(), wide: .34 + .08 * R(), bend: .10 * (R() - .3) };
 });
+
+// ---------- the second evening: a snare on the path of the deer ----------
+export const HUT_ROOF = [HUT.x - .95, HUT.z - 1.35, HUT.x + 1.35, HUT.z + 1.35, groundH(HUT.x, HUT.z) + 1.8]; // no rain below it
+export const SNARE = [-5.25, -.15];            // the noose
+export const SAPLING = [-6.25, -.85];          // the young tree it hangs from
+export const YAMS = [[-3.55, 1.60, .4, 1], [-3.95, 1.15, 2.6, .85], [-3.25, .95, 4.4, .7]]; // roots that are still in the ground: x, z, turn, size
+// The young tree, from upright (k = 0) to bent down over the path (k = 1). The same number of corners every time, so it can be bent while he watches.
+const LONG = 2.1, SEGMENTS = 14;
+export function saplingLine(k) {
+  const a = Math.atan2(SNARE[0] - SAPLING[0], SNARE[1] - SAPLING[1]), pts = [], base = groundH(...SAPLING) - .1;
+  let out = 0, up = 0;
+  for (let i = 0; i <= SEGMENTS; i++) {
+    const t = i / SEGMENTS, e = 1.45 - .10 * t - k * 2.35 * t ** 1.8; // how steeply this piece climbs
+    pts.push([SAPLING[0] + Math.sin(a) * out + .03 * noise(t * 5, 3), base + up, SAPLING[1] + Math.cos(a) * out + .03 * noise(t * 5, 8), .026 * (1 - .72 * t) + .010 * Math.exp(-t * 14)]);
+    out += Math.cos(e) * LONG / SEGMENTS;
+    up += Math.sin(e) * LONG / SEGMENTS;
+  }
+  return pts;
+}
+export function makeSapling(k) { const m = new Mesh(); tube(m, saplingLine(k), 6, 1, [1, 1.2]); return m; }
+export function saplingTip(k) { const [x, y, z] = saplingLine(k)[SEGMENTS]; return [x, y, z]; }
+const band = (wide, thick) => h => thick + wide * Math.abs(Math.cos(h)); // silk is flat
+// The cloth: a knot at the tip of the young tree, a band down to `at`, and a noose of this radius. `slack` lets it sag. `shown`: how much of it is there already.
+export function makeNoose(tip, at, radius, slack = .1, shown = 1) {
+  const m = new Mesh(), pts = [], down = 12, round = 16, n = down + round, dx = at[0] - tip[0], dz = at[2] - tip[2];
+  const point = t => {
+    if (t <= down / n) { const q = t * n / down; return [tip[0] + dx * q, lerp(tip[1], at[1] + radius * .25, q) - slack * Math.sin(q * Math.PI), tip[2] + dz * q]; }
+    const a = (t * n - down) / round * 6.6; return [at[0] + radius * Math.sin(a), at[1] + radius * .25 * Math.cos(a), at[2] + radius * (Math.cos(a) - 1) + radius];
+  };
+  for (let i = 0; i <= n; i++) { const [x, y, z] = point(i / n * shown); pts.push([x, y, z, band(.017, .003)]); }
+  tube(m, pts, 6, 0);
+  return m;
+}

@@ -1,11 +1,11 @@
-// Makes the game's sound files from the raw recordings: "npm run sounds".
+// Makes the game's sound files from the raw recordings: "npm run sounds", or only some: "npm run sounds -- river fall".
 //   models-raw/sound/fire.mp3   ->   public/snd/fire.mp3
 // One channel, no silence in front, and a sensible loudness, so that numbers in the code mean the same for every file.
 import { existsSync } from 'node:fs';
 import { read, write, filter, tidy, cut, join, loudness, seconds } from './sound.mjs';
 
 // Loops: the recording already joins its own end. `src/audio.js` needs .2 s more on both sides, or the join clicks.
-const LOOPS = { stream: -27, night: -28, fire: -27 };
+const LOOPS = { stream: -27, night: -28, fire: -27, river: -26, fall_far: -25, fall: -24, scrub: -24, rain: -26, rain_roof: -26, breath: -27, wind: -28, brook: -27 };
 // Clips: loudness; then, if needed: which part to keep in seconds, a filter, how much of the fading end stays
 const CLIPS = {
   bell: { level: -24, after: 1.1 },
@@ -28,19 +28,59 @@ const CLIPS = {
   koel: { level: -27 },
   peacock: { level: -27 },
   frog: { level: -25 },
+  trumpet: { level: -23 },
+  purr: { level: -25 },
+  spray: { level: -21 },
+  fill: { level: -24 },
+  pour: { level: -23 },
+  snatch: { level: -22 },
+  glow: { level: -27, after: .8 },
+  splash: { level: -25 },
+  bite: { level: -25 },
+  croak: { level: -22 },
+  robin: { level: -27 },
+  bulbul: { level: -27 },
+  thunder_near: { level: -18, after: .8 },
+  thunder: { level: -20, after: .8 },
+  thunder_far: { level: -24, after: .8 },
+  gust: { level: -21, after: .5 },
+  cry: { level: -21 },
+  tear: { level: -23 },
+  bend: { level: -24 },
+  dig: { level: -24 },
+  spout: { level: -24 },
+  grind: { level: -25 },
+  dab: { level: -26 },
+  puff: { level: -24 },
+  sigh: { level: -25, after: .4 },
+  inhale: { level: -27, after: .3 },
+  exhale: { level: -27, after: .3 },
+  owl: { level: -27, after: .5 },
+  drips: { level: -27 },
 };
+const ONLY = process.argv.slice(2); // names to make; without names, everything
 
 const RAW = 'models-raw/sound/', OUT = 'public/snd/';
 const say = (name, x) => console.log(`${name.padEnd(8)} ${seconds(x).toFixed(2).padStart(6)} s  ${loudness(x).toFixed(1)} dB`);
 
+// A waterfall far away is a rumble so deep that no phone can play it. So the middle tones of the near one are mixed in, softened as if by the forest between.
+function farAway(rumble) {
+  const near = read(`${RAW}fall.mp3`), n = Math.min(rumble.length, near.length), soft = cut(filter(join(near, near), 'highpass=f=240,lowpass=f=700,lowpass=f=1500'), n / 44100, 2 * n / 44100); // twice in a row, so that the loop still joins
+  const k = 10 ** ((loudness(rumble) - 1 - loudness(soft)) / 20);
+  return rumble.slice(0, n).map((v, i) => v + (soft[i] ?? 0) * k);
+}
 for (const [name, level] of Object.entries(LOOPS)) {
-  const x = read(`${RAW}${name}.mp3`), gain = 10 ** ((level - loudness(x)) / 20), whole = seconds(x);
+  if (ONLY.length && !ONLY.includes(name)) continue;
+  let x = read(`${RAW}${name}.mp3`);
+  if (name === 'fall_far') x = farAway(x);
+  const gain = 10 ** ((level - loudness(x)) / 20), whole = seconds(x);
   for (let i = 0; i < x.length; i++) x[i] = Math.tanh(x[i] * gain * 1.1) / 1.1; // rounds off single loud cracks
   const y = join(cut(x, whole - .2, whole), x, cut(x, 0, .2));
   write(`${OUT}${name}.mp3`, y, 96);
   say(name, x);
 }
 for (const [name, { level, part, how, after = .25 }] of Object.entries(CLIPS)) {
+  if (ONLY.length && !ONLY.includes(name)) continue;
   if (!existsSync(`${RAW}${name}.mp3`)) { console.log(`! ${name} has no recording`); continue; }
   let x = read(`${RAW}${name}.mp3`);
   if (part) x = cut(x, ...part);

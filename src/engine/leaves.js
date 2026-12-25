@@ -13,7 +13,7 @@ vec3 skylight(vec3 n) {
 }`;
 
 const VERTEX = /* glsl */`
-attribute vec2 uv2x; attribute float aK; uniform float uWind, uTall;
+attribute vec2 uv2x; attribute float aK; uniform float uWind, uTall, uGale;
 varying vec3 vW, vN, vAbove, vBelow; varying vec2 vAt; varying vec4 vBk, vLook; // vLook: dice for the colour, how far along the leaf, open sky, small lamps
 #include <packing>
 ${LIB}
@@ -24,10 +24,11 @@ void main() {
     IM = instanceMatrix;
   #endif
   vec3 org = IM[3].xyz, at = position, w0 = (IM * vec4(position, 1.)).xyz; float dice = fract(sin(dot(org.xz, vec2(12.98, 78.23))) * 43758.5), tw = uLit.z * 1.1 + dot(w0, vec3(.35, .2, .45));
-  vec3 sway = vec3(sin(tw) + .5 * sin(tw * 2.3 + dice * 6.), .35 * sin(tw * 1.7), cos(tw * .8) + .4 * sin(tw * 3.1)) * uWind * aK;
+  vec3 sway = vec3(sin(tw) + .5 * sin(tw * 2.3 + dice * 6.), .35 * sin(tw * 1.7), cos(tw * .8) + .4 * sin(tw * 3.1)) * uWind * uGale * aK;
   at += transpose(mat3(IM)) * sway / max(.01, dot(IM[0].xyz, IM[0].xyz));
   vW = (IM * vec4(at, 1.)).xyz; vN = normalize(mat3(IM) * normal); vAt = uv; vAbove = skylight(vN); vBelow = skylight(-vN);
   float po; vec2 toL = normalize(uLampP.xz - org.xz) * uTall; vec4 b = bakeAt(org.xz + toL, po); float hh = vW.y - org.y;
+  if (abs(org.x) < uRoom.x && org.z > uRoom.y && org.z < uRoom.z && org.y > .9 && org.y < uRoom.w) b = uIndoor; // blown into the lamp's room
   b.x = mix(b.x, 1.05, smoothstep(-1., 13., hh)); b.z *= smoothstep(6.5, 2.2, hh - length(org.xz - uCentre) * .28); vBk = b;
   vLook = vec4(dice, aK, 1., po * smoothstep(3.5, .5, hh));
   #ifdef TREE
@@ -71,6 +72,10 @@ void main() {
   #ifdef SOFT
     dark = mix(.25, 1.05, smoothstep(0., .8, vLook.y));
   #endif
+  #ifdef SOFT
+    { float dry = smoothstep(uHigh.x - 3., uHigh.y, vW.y); t.rgb = mix(t.rgb, dot(t.rgb, vec3(.42)) * vec3(2.3, 1.95, 1.15), dry * .85); }
+  #endif
+  t.rgb *= 1. - .25 * uWet;
   vec3 front = t.rgb * RECIPROCAL_PI, through = front * vec3(1.45, 1.32, .52) * thin;
 
   // the whole sky, then sunlight that the ground throws back
@@ -88,11 +93,11 @@ void main() {
   c += uSunC * sun * (lit(front, through, h) + through * (.12 + 1.5 * pow(into, 6.))) * mix(dark, 1., .5);
 
   // the lamp or the fire
-  if (uLit.x > 0.) { vec3 L = uLampP - vW; float d2 = dot(L, L); L /= sqrt(d2); c += LAMPC * uLit.x * vBk.z * (1. / max(d2, .10) + uLampFar / (d2 + 9.)) * mix(dark, 1., .5) * (lit(front, through, dot(N, L) * (2. * side - 1.) + dot(relief, L)) + through * .15); }
+  if (lampReaches(vW)) { vec3 L = uLampP - vW; float d2 = dot(L, L); L /= sqrt(d2); c += LAMPC * uLit.x * vBk.z * (1. / max(d2, .10) + uLampFar / (d2 + 9.)) * mix(dark, 1., .5) * (lit(front, through, dot(N, L) * (2. * side - 1.) + dot(relief, L)) + through * .15); }
 
   #ifdef NEAR // a waxy skin: a spark of the sun, and a little sky at a low angle
     vec3 F = normalize(N * (2. * side - 1.) + relief * .9 + V * .15);
-    c += uSunC * sun * .05 * pow(max(dot(F, normalize(V + uSunD)), 0.), 36.) + uSkyC * sky * vAbove * RECIPROCAL_PI * (.010 + .09 * pow(1. - max(dot(F, V), 0.), 5.));
+    c += uSunC * sun * (.05 + .10 * uWet) * pow(max(dot(F, normalize(V + uSunD)), 0.), 36.) + uSkyC * sky * vAbove * RECIPROCAL_PI * (.010 + .09 * pow(1. - max(dot(F, V), 0.), 5.));
   #endif
   gl_FragColor = vec4(c, 1.);
 }`;

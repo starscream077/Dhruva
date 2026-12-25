@@ -11,7 +11,7 @@ const ROWS = [
   { name: 'leftHanded', label: 'Left-handed buttons', kind: 'switch', only: 'phone' },
   { name: 'aimHelp', label: 'Aim help', kind: 'switch', waits: 'Stage 7, the bow' },
   { name: 'picture', label: 'Picture quality', kind: 'choice', options: [['auto', 'Auto'], ['light', 'Light'], ['full', 'Full']], note: 'Complete when you open the game again' },
-  { name: 'softLightning', label: 'Soft lightning', kind: 'switch', waits: 'Stage 5, the storm' },
+  { name: 'softLightning', label: 'Soft lightning', kind: 'switch' },
   { name: 'soundAll', label: 'Sound', kind: 'slider', min: 0, max: 1 },
   { name: 'soundVoices', label: 'Voices', kind: 'slider', min: 0, max: 1 },
   { name: 'soundMusic', label: 'Music', kind: 'slider', min: 0, max: 1 },

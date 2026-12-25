@@ -24,6 +24,8 @@ export function createInput({ canvas, stick, buttons, phone, settings }) {
     on: false,                  // false on the title and while paused
     forward: 0, side: 0, run: false,
     turnYaw: 0, turnPitch: 0, looking: false, locked: false,
+    showMouse: false,           // true while there is something to click on the screen
+    turnsOnly: false,           // true while he stands with his hands full: then the walking thumb turns him, because the other one is holding Action
     action: { down: false, pressed: false },
     onVoice() {}, onJump() {}, onPause() {}, onMouseFree() {},
     update, release, hideMouse, freeMouse,
@@ -117,7 +119,7 @@ export function createInput({ canvas, stick, buttons, phone, settings }) {
   canvas.addEventListener('pointerdown', e => {
     if (!input.on || input.locked || (e.pointerType === 'mouse' && e.button !== 0)) return;
     canvas.setPointerCapture(e.pointerId);
-    if (e.pointerType !== 'mouse' && !thumb && inWalkingArea(e)) {
+    if (e.pointerType !== 'mouse' && !thumb && inWalkingArea(e) && !input.turnsOnly) {
       thumb = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 };
       stick.style.left = e.clientX + 'px';
       stick.style.top = e.clientY + 'px';
@@ -129,6 +131,7 @@ export function createInput({ canvas, stick, buttons, phone, settings }) {
     if (e.pointerType === 'mouse') hideMouse(); // the browser may have refused earlier; a click is a new chance
   });
   canvas.addEventListener('pointermove', e => {
+    if (thumb?.id === e.pointerId && input.turnsOnly) { dropStick(); startLook(e, false); }
     if (thumb?.id === e.pointerId) moveStick(e);
     else if (looks.has(e.pointerId)) drag(e);
   });
@@ -178,7 +181,7 @@ export function createInput({ canvas, stick, buttons, phone, settings }) {
   // ---------- the hidden mouse ----------
   // Must be called straight from a click. If the browser refuses, dragging still turns the view.
   async function hideMouse() {
-    if (phone || input.locked || !canvas.requestPointerLock) return;
+    if (phone || input.locked || input.showMouse || !canvas.requestPointerLock) return;
     try { await canvas.requestPointerLock(); } catch { /* refused */ }
   }
   function freeMouse() { if (document.pointerLockElement) document.exitPointerLock(); }

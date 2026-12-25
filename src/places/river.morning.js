@@ -1,0 +1,727 @@
+// Scene 2, "The river": everything that happens between the first step of the morning and the way back (GAMEPLAY.md, section 4).
+// The deer shows him the way. A baby elephant wants a bath, a monkey wants his turban, and somebody behind the waterfall has three questions.
+// Only the pond has to happen. The rest is there for whoever stops for it, and is quietly remembered.
+import * as THREE from 'three';
+import * as W from './river.world.js';
+import { clamp, smooth, makeTuft } from '../world.js';
+import { aimAt } from '../player.js';
+import { voicesOf, doDeed } from '../story.js';
+import { LINES as SCRIPT } from '../lines.js';
+import { dress } from '../engine/materials.js';
+import { makeJet, makeSwarm } from '../engine/effects.js';
+import { createProps } from '../props.js';
+import { createDirector } from '../director.js';
+import { createParrot, createMonkey, createDeer, createElephant } from '../creatures.js';
+import { loadShape, unloadModel } from '../models.js';
+
+const LINES = ['s1c', 's1d', 's1e', 's1f', 's1g', ...Object.keys(SCRIPT).filter(id => id.startsWith('s2'))];
+const FROG = ['s1c', 's1d', 's1e', 's1f', 's2r', 's2s', 's2t', 's2u', 's2y']; // what he can also say as a frog, see tools/voices.mjs
+export const MORNING_SOUNDS = [
+  'flute_river', 'bell', 'drink', 'rustle', 'wings', 'squawk', 'monkey', 'stick', 'koel', 'peacock', 'frog', 'robin', 'bulbul',
+  'trumpet', 'purr', 'spray', 'fill', 'pour', 'scrub', 'snatch', 'glow', 'splash', 'bite', 'croak', ...voicesOf(LINES), ...voicesOf(FROG).map(name => name + '_frog'),
+];
+// How each model has to be turned and moved to stand on its feet and look along +z. Read off the models themselves.
+const MODELS = {
+  parrot_sit: { turn: .65, foot: [-.045, .162, .050], size: 1.2, bright: 1, metal: 0 },
+  parrot_fly: { turn: -Math.PI / 2, foot: [.02, .10, 0], size: 1.2, bright: 1, metal: 0 },
+  monkey_sit: { bright: 1.5, metal: 0 },
+  monkey_run: { turn: -Math.PI / 2, bright: 1.5, metal: 0 },
+  deer: { foot: [-.05, 0, -.10], bright: 1.6, metal: 0 },
+  elephant: { turn: .785, bright: .52, metal: 0 },
+  pot: { bright: .8, metal: 0 }, turban: { turn: -Math.PI / 2, bright: .9, metal: 0 }, mango: { bright: 1.0, metal: 0 }, yaksha_stone: { turn: -Math.PI / 2, bright: .55, metal: 0, dull: true },
+};
+export const MORNING_MODELS = Object.keys(MODELS);
+// Joints in metres, for createDeer and createElephant.
+const DEER = { mid: 0, fore: .27, hind: -.26, hip: .50, belly: .36, knee: .23, neck: [.58, .30], tail: -.40, rest: .55, swing: .46, pace: .80 };
+const ELEPHANT = {
+  mid: -.035, fore: .21, hind: -.55, hip: .62, belly: .46, knee: .24, swing: .34, pace: .82, trunk: [.025, .66, .74, .64], ear: .20, neck: .40,
+  mud: [[.235, .80, -.16], [-.03, 1.13, .60], [.13, .92, -.60], [-.03, 1.23, -.10], [-.30, .80, -.14]], // side, forehead, rump, back, far side
+};
+const REPEAT = 60, MUTTER = 25, GUIDE = 50;   // seconds: before the same order again; without progress before he mutters, and before the parrot helps
+const NEAR = 8, FAR = 12;                     // the deer walks on when he is closer than this, in metres along the way, and stops when he is further
+const LOOKS_AWAY = 50, SPRAYS = 3;            // degrees; and how often the elephant plays her joke
+const POT = 2;                                // patches of mud that one pot of water softens
+const PATIENCE = 8;                           // seconds beside the pond without drinking that count as manners
+const CROAKS = 120;                           // seconds that he speaks like a frog
+
+// The three questions: the line that asks, and the answers with their lines. `also` is what the Yaksha adds.
+const QUESTIONS = [
+  { ask: 's2k', answers: [{ id: 's2ka', right: true }, { id: 's2kb' }, { id: 's2kc', right: true, also: 's2n' }] },
+  { ask: 's2l', answers: [{ id: 's2lb' }, { id: 's2la', right: true }, { id: 's2lc' }] },
+  { ask: 's2m', answers: [{ id: 's2mb' }, { id: 's2mc' }, { id: 's2ma', right: true, also: 's2o' }] },
+];
+const said = id => SCRIPT[id].text.replace(/\.$/, '');
+const deg = Math.PI / 180;
+
+export async function createMorning(ctx, { root, tex, blocks }) {
+  const { engine, player, things, sound, say, hud, input, phone, calm } = ctx, { U, camera } = engine;
+  const eye = camera.position, drops = ctx.pipeline.look.drops;
+  const ground = (x, z) => W.groundH(x, z);
+  const near = (x, z) => Math.hypot(x - player.x, z - player.z);
+
+  // ---------- things and animals ----------
+  const { copies, body, beforeEyes, glide, pickUp, ...props } = createProps({ engine, root });
+  const [grass] = copies(makeTuft(31), dress(engine, 'leaf', { map: tex.grass, soft: true, tint: [1.5, 1.35, .9] }), 1, 4); // what he scrubs with
+  const shapes = Object.fromEntries(await Promise.all(Object.entries(MODELS).map(async ([name, how]) => [name, await loadShape(name, how)])));
+  const parrot = createParrot(engine, { sit: shapes.parrot_sit, fly: shapes.parrot_fly, sound });
+  const monkey = createMonkey(engine, { sit: shapes.monkey_sit, run: shapes.monkey_run, hat: shapes.turban.clone(), sound });
+  const deer = createDeer(engine, { stand: shapes.deer, shape: DEER });
+  const elephant = createElephant(engine, { stand: shapes.elephant, shape: ELEPHANT, sound });
+  root.add(parrot.group, monkey.group, deer.group, elephant.group);
+  const pot = body(shapes.pot, .24), turban = body(shapes.turban, .16), mangoes = [body(shapes.mango, .06), body(shapes.mango.clone(), .06)], stone = body(shapes.yaksha_stone, .8);
+  const jet = makeJet(engine), swarm = makeSwarm(engine), wallow = makeWallow();
+  root.add(jet.dots, swarm.dots, wallow);
+  const bulk = [[0, 0, .46], [0, 0, .46]]; // she is long: two round things to walk around
+  blocks.push(...bulk);
+
+  // the mud she has been rolling in
+  function makeWallow() {
+    const disc = new THREE.CircleGeometry(1.75, 40, 0, Math.PI * 2), p = disc.attributes.position, [cx, cz] = W.ELEPHANT;
+    for (let i = 0; i < p.count; i++) { const x = cx - .1 + p.getX(i), z = cz + p.getY(i) * .85; p.setXYZ(i, x, ground(x, z) + .022, z); }
+    const mesh = new THREE.Mesh(disc, new THREE.ShaderMaterial({
+      name: 'mud', transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, uniforms: { ...U, uMiddle: { value: new THREE.Vector2(cx - .1, cz) } },
+      vertexShader: 'varying vec3 vW; void main() { vW = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }',
+      fragmentShader: `varying vec3 vW; uniform vec2 uMiddle; uniform sampler2D uNoise; uniform vec3 uSunC, uSkyC, uSunD; uniform highp sampler2DShadow uShadow; uniform mat4 uShadowM;
+        void main() {
+          vec2 q = (vW.xz - uMiddle) / vec2(1.7, 1.45); float a = texture2D(uNoise, vW.xz * .13).r, b = texture2D(uNoise, vW.xz * .57).g, c = texture2D(uNoise, vW.xz * 1.9).b;
+          float wet = smoothstep(1., .55, length(q) + (a - .5) * .7 + (b - .5) * .25); if (wet < .01) discard;
+          vec2 slope = vec2(dFdx(b * .5 + c * .3), dFdy(b * .5 + c * .3)); vec3 V = normalize(cameraPosition - vW), N = normalize(vec3((b - .5) * .5, 1., (c - .5) * .5)); vec3 s = (uShadowM * vec4(vW, 1.)).xyz; float sun = texture(uShadow, vec3(s.xy, s.z - .001));
+          float shine = pow(max(dot(N, normalize(V + uSunD)), 0.), 60.) * .5 * smoothstep(.45, .7, a + (b - .5) * .4);
+          vec3 mud = mix(vec3(.026, .017, .010), vec3(.060, .041, .025), b * .5 + c * .5);
+          gl_FragColor = vec4(mud * (uSkyC * .30 + uSunC * sun * .24) + uSunC * sun * shine * .10 + uSkyC * .035 * pow(1. - max(dot(N, V), 0.), 3.), wet * .92);
+        }`,
+    }));
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 5.2; // after the ground
+    return mesh;
+  }
+
+  // ---------- time and voices ----------
+  let s;
+  const director = createDirector({ say(id) {
+    const seconds = say(id, s.frog > 0 ? id + '_frog' : id);
+    if (id === 's1g' || id === 's2f') parrot.chatter(seconds);
+    return seconds;
+  } });
+  const { later, speak, sayNow } = director;
+  const fresh = () => ({
+    began: -1, stuck: 0, guided: null, best: 0, along: 0, taught: new Set(), film: false,
+    said: new Map(), silent: 0, loud: 0,
+    lead: 0, told: false, belled: false, deerGone: false,
+    met: false, water: 0, soft: 0, fills: 0, sprays: 0, away: 0, lastSpray: -99, washed: false, stirred: 0, wet: 0,
+    turban: 'head',                 // head, monkey (he wears it), laid (it lies there), back
+    perch: -1, waits: 0, mango: -1, fed: false, copying: false, bowed: false, lastBow: -9,
+    pond: 'far',                    // far, waiting, talking, answered, free
+    waited: 0, drinks: 0, question: -1, right: 0, frog: 0, lights: false, farewell: false,
+    flutes: 0, nextCall: 6, dripped: 0, roost: 0,
+  });
+  const quiet = () => s.stuck = 0; // the player got somewhere
+  const above = (mark, at, up) => { mark[0] = at[0]; mark[1] = at[1] + up; mark[2] = at[2]; };
+  const mudLeft = () => { let n = 0; for (const m of elephant.mud) if (m > .02) n++; return n; };
+  const bathing = () => s.met && !s.washed && near(elephant.at.x, elephant.at.z) < 8.5;
+  const talking = () => s.pond === 'talking' || s.pond === 'answered';
+  const perchAt = i => { const [x, h, z] = W.PERCHES[i]; return [x, ground(x, z) + h, z]; };
+
+  function arrange() { // everything where it is in the morning
+    s = fresh();
+    director.restart();
+    props.stop();
+    hud.endAsking();
+    input.showMouse = false;
+    grass.hide();
+    pot.hide();
+    turban.hide();
+    W.MANGOES.forEach(([x, z, turn], i) => mangoes[i].put(x, ground(x, z) - .012, z, turn, .9, .5));
+    stone.put(W.STONE.x, ground(W.STONE.x, W.STONE.z) - .10, W.STONE.z, W.STONE.turn);
+    parrot.sitAt(W.PARROT[0][0], ground(W.PARROT[0][0], W.PARROT[0][2]) + W.PARROT[0][1], W.PARROT[0][2], 1);
+    monkey.vanish();
+    monkey.appear(...W.BRANCH);
+    monkey.watch();
+    monkey.bow(0);
+    monkey.stretch(0);
+    const [dx, dz] = W.wayPoint(START_LEAD);
+    deer.vanish();
+    deer.appear(dx, ground(dx, dz), dz, .6);
+    s.lead = START_LEAD;
+    elephant.vanish();
+    elephant.appear(W.ELEPHANT[0], ground(...W.ELEPHANT), W.ELEPHANT[1], .75);
+    elephant.mud.fill(1);
+    elephant.wet.value = 0;
+    swarm.gone();
+    jet.stop();
+    drops.value = 0;
+    player.shoes = 'bare';
+    player.ease = 1;
+    for (const thing of things.list) thing.done = 0;
+  }
+  const START_LEAD = 11.5;
+  function begin() { arrange(); s.began = 0; }
+
+  // ---------- giving orders ----------
+  const looking = new THREE.Vector3(), spot = new THREE.Vector3();
+  function angleTo(x, y, z) {
+    const dx = x - eye.x, dy = y - eye.y, dz = z - eye.z, l = Math.hypot(dx, dy, dz) || 1;
+    return Math.acos(clamp((dx * looking.x + dy * looking.y + dz * looking.z) / l, -1, 1)) / deg;
+  }
+  function whatHeLooksAt() { // the most direct first: [angle in degrees, line, what it is]
+    const seen = [], add = (angle, id, what) => seen.push([angle, id, what]);
+    if (deer.group.visible && near(deer.at.x, deer.at.z) < 22) add(angleTo(deer.at.x, deer.at.y + .6, deer.at.z) * .7, 's2r', 'deer');
+    if (near(elephant.at.x, elephant.at.z) < 14) add(angleTo(elephant.at.x, elephant.at.y + .7, elephant.at.z) * .7, 's2s', 'elephant');
+    if (near(monkey.at.x, monkey.at.z) < 12) add(angleTo(monkey.at.x, monkey.at.y + .25, monkey.at.z) * .7, 's2t', 'monkey');
+    if (!parrot.flying && near(parrot.at.x, parrot.at.z) < 12) add(angleTo(parrot.at.x, parrot.at.y + .15, parrot.at.z) * .8, 's1f', 'parrot');
+    const { FALL } = W, away = near(FALL.x, FALL.foot);
+    if (away < 34) add(Math.min(angleTo(FALL.x, 1, FALL.foot), angleTo(FALL.x, 4.5, FALL.foot), angleTo(FALL.x, 7.5, FALL.z)), 's2u', 'fall');
+    const down = looking.y < -.02 ? (W.waterY(eye.x, eye.z) - eye.y) / looking.y : 99, wx = eye.x + looking.x * down, wz = eye.z + looking.z * down;
+    if (down < 24 && W.shore(wx, wz) < .3) add(3, 's1d', 'river');
+    for (const [x, , z] of [W.PERCHES[0], W.PERCHES[2], W.PERCHES[4], [W.STONE.x, 0, W.STONE.z]]) if (near(x, z) < 9) add(angleTo(x, ground(x, z) + .5, z), 's1e', 'rock');
+    add(looking.y > -.2 ? 13 : 25, 's1c', 'tree'); // in a forest there is always a tree
+    return seen.filter(([angle]) => angle < 26).sort((a, b) => a[0] - b[0]);
+  }
+  function command() {
+    if (s.began < 0 || s.film || talking()) return;
+    const found = whatHeLooksAt().find(([, id]) => director.clock - (s.said.get(id) ?? -99) > REPEAT);
+    if (s.copying && near(monkey.at.x, monkey.at.z) < 8) later(.7, () => { monkey.stretch(1); monkey.chatter(); later(1.1, () => monkey.stretch(0)); }); // he orders people about too
+    if (!found) { // nothing new to say about it: only the forest answers
+      const answers = [() => sound.play('frog', .5), () => sound.play('koel', .5), () => { parrot.chatter(.6); sound.play('squawk', .3); }, () => sound.play('peacock', .4)];
+      later(.5, answers[s.silent++ % answers.length]);
+      return;
+    }
+    const [, id, what] = found, seconds = sayNow(id);
+    s.said.set(id, director.clock);
+    if (what === 'parrot') speak('s1g', .2);
+    if (what === 'elephant') later(seconds * .45, () => { elephant.flap(); sound.play('purr', .7); });
+    if (what === 'monkey') later(seconds * .4, () => monkey.chatter());
+    if (what === 'fall') s.loud = 1; // it does the opposite
+    if (what === 'river') later(seconds + .9, () => sound.play('frog', .55));
+    if (what === 'tree') later(seconds + .4, () => sound.play('rustle', .4));
+  }
+
+  // ---------- following the deer ----------
+  // She keeps some metres ahead on the way, waits when he falls behind, and hurries if he runs. At the pond she steps behind a rock.
+  const ahead = [0, 0];
+  function leadOn() {
+    if (s.deerGone || !deer.group.visible) return;
+    const his = s.along, hers = W.onWay(deer.at.x, deer.at.z).along, gap = hers - his, runs = Math.hypot(player.vx, player.vz) > 2.8;
+    const end = W.AT.pond - .6;
+    if (hers >= end - .3) {
+      if (his > W.AT.pond - 13 && gap < 13) {
+        s.deerGone = true;
+        deer.walk(W.HIDE, () => { deer.vanish(); sound.play('bell', .42); }, 1.15);
+      }
+      return;
+    }
+    if (gap < (runs ? NEAR + 3 : NEAR)) s.lead = Math.max(s.lead, Math.min(end, his + FAR));
+    if (hers < s.lead - .4) {
+      const speed = Math.hypot(player.vx, player.vz);
+      W.wayPoint(Math.min(end, hers + 1.3), ahead);
+      deer.go(ahead[0], ahead[1], clamp(speed * 1.12 + (NEAR + 1.5 - gap) * .45, .92, 4.2));
+    } else deer.stop();
+    if (!s.belled && near(deer.at.x, deer.at.z) < 11) { s.belled = true; sound.play('bell', .34); }
+    if (!s.told && his > 9.5) { s.told = true; speak('s2a'); }
+  }
+
+  // ---------- the elephant's bath ----------
+  const fillSpot = { x: 0, z: 0 };
+  const fill = things.add({
+    at: [0, 0, 0], size: 0, mark: [0, 0, 0], low: true, word: 'Fill the pot', icon: 'pot', hold: 1.7, kneel: .85,
+    ready() {
+      if (things.working === fill) return !s.washed;
+      fillSpot.z = clamp(player.z - Math.cos(player.yaw) * .6, 3.4, 8.2);
+      fillSpot.x = W.riverX(fillSpot.z) - W.riverHalf(fillSpot.z) + .30;
+      fill.at[0] = fill.mark[0] = fillSpot.x;
+      fill.at[1] = W.waterY(fillSpot.x, fillSpot.z);
+      fill.at[2] = fill.mark[2] = fillSpot.z;
+      fill.mark[1] = fill.at[1] + .4;
+      return bathing() && !s.water && !s.soft && mudLeft() > 0 && s.mango < 0;
+    },
+    use() { fill.done = 0; s.water = 1; s.fills++; quiet(); hud.buzz(); s.floating = true; pickUp(pot, () => { s.floating = false; }); },
+  });
+  const side = new THREE.Vector3();
+  const pour = things.add({
+    at: [0, 0, 0], size: .7, mark: [0, 0, 0], word: 'Pour the water', icon: 'water', hold: 1.6, kneel: 0,
+    ready() { const { x, y, z } = elephant.at; pour.at[0] = pour.mark[0] = x; pour.at[1] = y + .9; pour.mark[1] = y + 1.65; pour.at[2] = pour.mark[2] = z; return s.water > 0 && !s.washed && !elephant.spraying; },
+    use() { pour.done = 0; s.water = 0; s.soft = POT; quiet(); hud.buzz(); pot.hide(); if (!s.taught.has('rub')) { s.taught.add('rub'); hud.hint(phone ? 'Hold and rub' : 'Hold E and rub', 6); } },
+  });
+  const patches = ELEPHANT.mud.map((_, i) => {
+    const patch = things.add({
+      at: [0, 0, 0], size: .32, mark: [0, 0, 0], word: 'Rub', icon: 'hand', hold: 2.4, scrubs: true,
+      ready() { elephant.patch(i, side); side.toArray(patch.at); above(patch.mark, patch.at, .22); return s.soft > 0 && !s.washed && elephant.mud[i] > .02 && !elephant.spraying && reaches(i); },
+      pace: () => .30 + 1.15 * Math.min(1, s.stirred / .9), // gentle circles do it; holding still nearly nothing
+      use() {
+        elephant.mud[i] = 0;
+        patch.done = 0;
+        s.soft--;
+        quiet();
+        hud.buzz();
+        sound.play('purr', .7);
+        elephant.flap();
+        if (!mudLeft()) { s.soft = 0; later(.5, () => { if (!s.washed) splash(); }); } // clean, and she thanks him in her own way
+      },
+    });
+    return patch;
+  });
+  // he can only rub what is on his side of her
+  function reaches(i) {
+    const [mx, , mz] = ELEPHANT.mud[i], sin = Math.sin(elephant.turn), cos = Math.cos(elephant.turn), x = (mx - ELEPHANT.mid) * 1.4, z = i === 1 ? mz : i === 2 ? mz * 1.1 : 0;
+    const nx = x * cos + z * sin, nz = z * cos - x * sin, dx = eye.x - elephant.at.x, dz = eye.z - elephant.at.z;
+    return i === 3 || nx * dx + nz * dz > 0;
+  }
+  function splash() { // her joke: a trunk full of water when he is not looking, or when it is time to celebrate
+    if (elephant.spraying || s.washed) return;
+    s.lastSpray = director.clock;
+    s.away = 0;
+    elephant.spray(() => {
+      jet.start({ seconds: .55, air: .34, arc: .35, spread: .22, size: 1.5 });
+      s.jet = 'trunk';
+      later(.30, () => {
+        s.wet = 1;
+        s.sprays++;
+        player.shake = 1;
+        hud.buzz(30);
+        if (s.sprays === 1) speak('s2c', .5);
+        if (s.sprays < SPRAYS && mudLeft()) return;
+        // the third time he laughs, and what mud is left washes itself off
+        director.forget('s2c', 's2w');
+        s.washed = true;
+        s.soft = s.water = 0;
+        pot.hide();
+        quiet();
+        doDeed('elephantClean');
+        speak('s2d', .7);
+        elephant.wet.value = 1;
+        later(1.6, () => { elephant.rejoice(3.5); sound.play('trumpet', .8); });
+        later(6.2, () => elephant.walk([[-1.0, 4.4], [2.0, 4.9], [4.4, 5.8]])); // into the river, to go on playing
+      });
+    });
+  }
+  function bath(dt) {
+    const { x, z } = elephant.at, d = near(x, z);
+    if (!s.met && d < 6.2 && s.along > W.AT.elephant - 7.5 && angleTo(x, elephant.at.y + .7, z) < 34) {
+      s.met = true;
+      quiet();
+      sound.play('trumpet', .55);
+      elephant.flap();
+      speak('s2b', 1.1);
+    }
+    // the mud goes as he rubs, and comes off by itself at the end
+    for (let i = 0; i < patches.length; i++) elephant.mud[i] = s.washed ? Math.max(0, elephant.mud[i] - dt * .5) : elephant.mud[i] > 0 ? Math.max(.03, 1 - patches[i].done) : 0;
+    elephant.wet.value += ((s.washed ? .55 : s.soft || pour.done > .3 ? .8 : .25 * Math.min(1, s.fills)) - elephant.wet.value) * (1 - Math.exp(-dt * .9));
+    const rubbing = things.working?.scrubs ? things.working : null;
+    s.stirred += ((Math.abs(input.turnYaw) + Math.abs(input.turnPitch)) / Math.max(dt, .004) - s.stirred) * (1 - Math.exp(-dt * 7));
+    player.ease = rubbing ? .28 : 1; // his hands follow the thumb, his eyes only a little
+    if (rubbing) {
+      const [px, py, pz] = rubbing.at, l = Math.hypot(eye.x - px, eye.z - pz) || 1, sway = director.clock * (3 + 5 * Math.min(1, s.stirred));
+      grass.put(px + (eye.x - px) / l * .13 + .07 * Math.cos(sway) * Math.cos(player.yaw), py + .07 * Math.sin(sway * 1.3) - .06, pz + (eye.z - pz) / l * .13 - .07 * Math.cos(sway) * Math.sin(player.yaw), player.yaw + .3 * Math.sin(sway), -1.1, .3 * Math.cos(sway), .52);
+    } else if (grass.shown) grass.hide();
+    sound.near('scrub', rubbing ? .25 + .5 * Math.min(1, s.stirred) : 0, 0);
+    // the pot: dipped into the river, tipped over her back
+    if (things.working === fill) {
+      if (!s.filling) { s.filling = true; sound.play('fill', .8); }
+      const p = beforeEyes(.08, -.26 - .16 * smooth(.1, .5, fill.done) + .16 * smooth(.75, 1, fill.done), -1.12);
+      pot.put(p.x, p.y, p.z, player.yaw, -.9 * smooth(0, .4, fill.done) * (1 - smooth(.7, 1, fill.done)), 0, .8, false);
+    } else if (things.working === pour) {
+      if (!s.pouring) { s.pouring = true; sound.play('pour', .9); jet.start({ seconds: 1.35, air: .30, arc: .06, spread: .09, size: 1.3 }); s.jet = 'pot'; }
+      const p = beforeEyes(.36, .02, -.92), k = smooth(0, .25, pour.done);
+      pot.put(p.x, p.y, p.z, player.yaw + .35, 0, 0, .8, false);
+      pot.object.rotateZ(1.75 * k); // tipped to the left, over her back
+    } else { if (pot.shown && !s.floating) { pot.hide(); } s.filling = s.pouring = false; }
+    if (s.jet === 'trunk') { elephant.trunkTip(jet.from); jet.to.copy(eye); jet.to.y += .05; } else if (s.jet === 'pot') { jet.from.copy(beforeEyes(.12, -.02, -.94)); jet.to.set(x, elephant.at.y + 1.12, z); }
+    // now and then she looks for trouble
+    if (bathing() && !elephant.spraying && s.sprays < (s.fills ? SPRAYS : 1) && d < 7.5) {
+      const away = angleTo(x, elephant.at.y + .8, z) > LOOKS_AWAY;
+      s.away = away ? s.away + dt : 0;
+      if (s.away > 1 && director.clock - s.lastSpray > 8 && !(s.sprays === 2 && mudLeft() > 1)) splash();
+    } else s.away = 0;
+    if (s.washed && elephant.at.x > 4 && Math.random() < dt * .12 && d < 16 && !elephant.spraying) { elephant.rejoice(1.6); sound.play(Math.random() < .5 ? 'splash' : 'purr', .4); }
+    const reach = .42, sin = Math.sin(elephant.turn), cos = Math.cos(elephant.turn);
+    bulk[0][0] = x + sin * reach; bulk[0][1] = z + cos * reach;
+    bulk[1][0] = x - sin * reach; bulk[1][1] = z - cos * reach;
+  }
+
+  // ---------- the monkey and the turban ----------
+  function steal() {
+    s.turban = 'monkey';
+    quiet();
+    const p = beforeEyes(-.08, -.02, -.42), first = perchAt(0);
+    monkey.watch();
+    monkey.hop([[p.x, p.y, p.z]], () => {
+      monkey.hat(true);
+      sound.play('snatch', .9);
+      player.shake = .8;
+      hud.buzz(30);
+      later(.15, () => monkey.chatter());
+      monkey.hop([first], null, 1.6);
+      speak('s2e', .35);
+      speak('s2f', .4);
+      s.perch = 0;
+    }, 1.8);
+  }
+  const giveUp = () => { // he has had enough: takes it off and lays it down in front of him
+    s.turban = 'laid';
+    quiet();
+    const { x, y, z } = monkey.at, dx = player.x - x, dz = player.z - z, l = Math.hypot(dx, dz) || 1, a = Math.atan2(dx, dz);
+    monkey.hat(false);
+    monkey.bow(.45);
+    monkey.chatter();
+    turban.put(x + dx / l * .05, y + .43, z + dz / l * .05, a, 0, 0, .78);
+    const tx = x + dx / l * .72, tz = z + dz / l * .72;
+    glide(turban, [tx, W.floorAt(tx, tz) - .01, tz, a + .3, 0, 0, .9], .6, () => { sound.play('rustle', .5); monkey.bow(0); }, .12);
+  };
+  function chase(dt) {
+    if (s.turban === 'head') {
+      const d = near(W.BRANCH[0] + .35, W.BRANCH[2]);
+      if ((d < 1.75 || (d < 4.5 && s.along > W.AT.tree + 1.5)) && !monkey.busy && !talking()) steal(); // also if he passes at the side
+      return;
+    }
+    const d = near(monkey.at.x, monkey.at.z);
+    if (s.turban === 'monkey' && s.perch >= 0 && !monkey.busy) {
+      const last = W.PERCHES.length - 1, tempted = s.mango >= 0;
+      monkey.stretch(tempted && d < 5 ? 1 : 0); // he has seen the mango
+      const hisAlong = s.along, there = W.onWay(monkey.at.x, monkey.at.z).along;
+      s.waits += dt;
+      if (s.perch < last && ((d < 2.7 && !tempted) || hisAlong > there + 3.5) && s.waits > .8) {
+        s.perch++;
+        s.waits = 0;
+        quiet();
+        monkey.chatter();
+        monkey.hop([perchAt(s.perch)], null, 1.5);
+      } else if (s.perch === last && d < 2.9 && !tempted && s.waits > .8) giveUp();
+      // he has wandered off without it: the monkey waits for him on the way home
+      else if (s.perch === last && s.lights && hisAlong > there + 5) { const [x, z] = W.wayPoint(W.EXIT - 2.2); s.waits = 0; monkey.hop([[x + .9, ground(x + .9, z + .5), z + .5]], () => { if (s.turban === 'monkey') giveUp(); }, 1.6); }
+    }
+    if (s.turban === 'back' && !s.bowed && !monkey.busy && !talking() && director.quiet && director.clock > s.gotIt + 1.2 && d < 7) { // and now he shows what he has learnt
+      s.bowed = true;
+      monkey.stretch(1);
+      later(.8, () => monkey.chatter());
+      later(1.5, () => { monkey.stretch(0); monkey.bow(1.0); speak('s2g', .8); });
+      later(3.6, () => { monkey.bow(-.25); s.copying = true; });
+      later(4.3, () => monkey.bow(0));
+    }
+    if (s.copying && d < 8 && !monkey.busy) { // whatever he does, the monkey does too
+      if (player.inAir && !s.jumped) { const { x, y, z } = monkey.at; later(.22, () => monkey.hop([[x, y, z]])); }
+      const bows = player.pitch < -.62;
+      if (bows && director.clock - s.lastBow > 2.2) { s.lastBow = director.clock; later(.3, () => monkey.bow(.85)); later(1.5, () => monkey.bow(0)); }
+    }
+    s.jumped = player.inAir;
+  }
+  const wearIt = () => { s.turban = 'back'; s.gotIt = director.clock; quiet(); hud.buzz(); };
+  const pickTurban = things.add({
+    at: turban.at, size: .15, mark: [0, 0, 0], low: true, word: 'Take the turban', icon: 'turban',
+    ready() { above(pickTurban.mark, turban.at, .48); return s.turban === 'laid'; },
+    use() {
+      sound.play('rustle', .6);
+      wearIt();
+      const p = beforeEyes(0, .02, -.55);
+      glide(turban, [p.x, p.y, p.z, player.yaw, 0, 0, 1], .45, () => { const q = beforeEyes(0, .62, -.05); glide(turban, [q.x, q.y, q.z, player.yaw, 0, 0, 1], .40, () => turban.hide(), 0); }, .02);
+    },
+  });
+  mangoes.forEach((item, i) => {
+    const mango = things.add({
+      at: item.at, mark: [0, 0, 0], low: true, word: 'Take the mango', icon: 'fruit',
+      ready() { above(mango.mark, item.at, .3); return item.shown && s.mango < 0 && !s.water && !s.fed && s.turban !== 'head'; },
+      use() { s.mango = i; sound.play('stick', .4); hud.buzz(); quiet(); pickUp(item); },
+    });
+  });
+  const offer = things.add({
+    at: [0, 0, 0], size: .3, mark: [0, 0, 0], word: 'Offer the mango', icon: 'fruit',
+    ready() { monkey.at.toArray(offer.at); above(offer.mark, offer.at, .85); offer.at[1] += .3; return s.mango >= 0 && !monkey.busy && s.turban !== 'head'; },
+    use() {
+      const item = mangoes[s.mango], { x, y, z } = monkey.at, dx = player.x - x, dz = player.z - z, l = Math.hypot(dx, dz) || 1, had = s.turban === 'monkey';
+      s.mango = -1;
+      s.fed = true;
+      quiet();
+      hud.buzz();
+      doDeed('monkeyKind');
+      const hand = beforeEyes(.25, -.25, -.6);
+      item.put(hand.x, hand.y, hand.z);
+      monkey.face(player.x, player.z);
+      monkey.stretch(0);
+      if (had) wearIt(); // his from this moment, even if he turns away
+      glide(item, [x + dx / l * .20, y + .24, z + dz / l * .20, 0, .3, 0, 1], .6, () => {
+        sound.play('bite', .8);
+        monkey.bow(.28);
+        if (had) { // a fair trade
+          monkey.hat(false);
+          turban.put(x, y + .43, z, player.yaw, 0, 0, .78);
+          const p = beforeEyes(0, -.02, -.55);
+          glide(turban, [p.x, p.y, p.z, player.yaw, 0, 0, 1], .8, () => { const q = beforeEyes(0, .62, -.05); glide(turban, [q.x, q.y, q.z, player.yaw, 0, 0, 1], .40, () => turban.hide(), 0); }, .35);
+        }
+        later(2.2, () => { item.hide(); monkey.bow(0); monkey.chatter(); monkey.watch(); });
+      });
+    },
+  });
+
+  // ---------- the pond and its three questions ----------
+  const LIGHTS = [W.STONE.x + .7, ground(W.STONE.x, W.STONE.z) + 1.5, W.STONE.z + 1.1]; // where the fireflies come from: the old stone figure
+  const drinkSpot = { x: 0, z: 0 };
+  const drink = things.add({
+    at: [0, 0, 0], size: 0, mark: [0, 0, 0], low: true, word: 'Drink', icon: 'water', hold: 2.6, kneel: .92,
+    ready() {
+      if (things.working === drink) return s.pond === 'waiting' || s.pond === 'free';
+      const { POND } = W, dx = player.x - Math.sin(player.yaw) * 1.4 - POND.x, dz = player.z - Math.cos(player.yaw) * 1.4 - POND.z, l = Math.hypot(dx, dz) || 1; // the water he looks at
+      drinkSpot.x = drink.at[0] = drink.mark[0] = POND.x + dx / l * (POND.r - .55);
+      drinkSpot.z = drink.at[2] = drink.mark[2] = POND.z + dz / l * (POND.r - .55);
+      drink.at[1] = W.waterY(drinkSpot.x, drinkSpot.z);
+      drink.mark[1] = drink.at[1] + .3;
+      return (s.pond === 'waiting' || (s.pond === 'free' && director.clock - s.drinks > 14)) && s.mango < 0;
+    },
+    use() { drink.done = 0; s.drinks = director.clock; hud.buzz(); },
+  });
+  // The old figure of stone is worth a greeting. Nobody says so.
+  const greet = things.add({
+    at: [W.STONE.x, ground(W.STONE.x, W.STONE.z) + 1.0, W.STONE.z], size: .6, mark: [W.STONE.x, ground(W.STONE.x, W.STONE.z) + 1.95, W.STONE.z], word: 'Greet him', icon: 'bow',
+    ready: () => s.pond === 'waiting',
+    use() { hud.buzz(); player.shake = 0; s.nods = 1.2; politely(); },
+  });
+  function politely() { doDeed('askedPond'); s.polite = true; converse('s2i'); }
+  function converse(first) {
+    s.pond = 'talking';
+    quiet();
+    director.forget();
+    sound.play('bell', .5);
+    speak(first, .9);
+    speak('s2j', first === 's2h' ? 1.6 : 1.2);
+    s.asks = 0;
+    s.next = 'question';
+  }
+  function putQuestion() {
+    const { ask, answers } = QUESTIONS[s.asks], seconds = sayNow(ask);
+    s.next = null;
+    later(seconds + .15, () => {
+      input.showMouse = true;
+      input.freeMouse();
+      input.release();
+      hud.ask(SCRIPT[ask].text, answers.map(a => said(a.id)), i => { // straight from the tap
+        input.showMouse = false;
+        input.hideMouse();
+        hud.buzz();
+        answered(answers[i]);
+      });
+    });
+  }
+  function answered({ id, right, also }) {
+    const seconds = sayNow(id);
+    s.asks++;
+    if (right) s.right++;
+    later(seconds + .45, () => {
+      sound.play(right ? 'bell' : 'croak', right ? .30 : .55);
+      if (right) { if (!swarm.dots.visible) swarm.gather(...LIGHTS); } // the first lights show themselves
+      else player.shake = .12;
+    });
+    if (also) speak(also, seconds + 1.1);
+    later(seconds + (also ? 1.5 : 1.3), () => { s.next = s.asks < QUESTIONS.length ? 'question' : 'verdict'; });
+  }
+  function verdict() {
+    s.next = null;
+    s.pond = 'answered';
+    if (s.right >= 2) { later(.4, giveLights); return; }
+    swarm.leave();
+    s.frog = CROAKS;
+    later(.3, () => sound.play('croak', .9));
+    speak('s2z', 1.3);
+    later(2, () => { s.pond = 'free'; });
+  }
+  function giveLights() {
+    if (s.lights) return;
+    s.lights = true;
+    s.frog = 0;
+    s.pond = 'free';
+    quiet();
+    sound.play('glow', .9);
+    if (!swarm.dots.visible) swarm.gather(...LIGHTS);
+    s.shown = 3.2;
+    later(1.2, () => sound.play('bell', .25));
+  }
+  function pondSide(dt) {
+    const shore = W.shore(player.x, player.z), here = s.along > W.AT.pond - 3 && shore < 4.2;
+    if (s.pond === 'far' && here) { s.pond = 'waiting'; s.waited = 0; quiet(); }
+    if (s.pond === 'waiting') {
+      const busy = s.turban === 'monkey' && s.perch >= 0 && s.waited < 25 || s.turban === 'laid' || !director.quiet;
+      if (here && !busy && things.working !== drink) s.waited += dt;
+      if (s.waited > PATIENCE && drink.done < .05) politely();
+      if (things.working === drink) {
+        if (!s.sipping) { s.sipping = true; sound.play('drink', .8); }
+        if (drink.done > .62) { drink.done = 0; converse('s2h'); } // somebody has been watching
+      } else s.sipping = false;
+    } else if (s.pond === 'free' && things.working === drink) { if (!s.sipping) { s.sipping = true; sound.play('drink', .8); } } else s.sipping = false;
+    if (s.next && director.quiet && !director.expecting) { if (s.next === 'question') putQuestion(); else verdict(); }
+    if (s.frog > 0) {
+      s.frog -= dt;
+      if (s.frog <= 0 || s.along > W.AT.pond + 6) { s.frog = 0; speak('s2p', .3); later(3.4, giveLights); }
+    }
+    // the lights go ahead of him on the way home, and wait like the deer did
+    if (swarm.dots.visible) {
+      if (s.lights) { W.wayPoint(clamp(Math.max(s.along, W.AT.pond) + 3.2, 0, W.EXIT + 4), ahead); swarm.update(dt, ahead[0], ground(ahead[0], ahead[1]) + 1.25, ahead[1]); }
+      else swarm.update(dt, ...LIGHTS);
+    }
+    if (s.lights && !s.farewell && s.along > W.AT.pond + 4.2) { s.farewell = true; sound.play('bell', .22); speak('s2q', .4); }
+    if (s.lights && s.farewell && s.turban === 'back' && s.along > W.EXIT - 1 && director.quiet && !monkey.busy) leaveForest();
+    if (s.lights && s.turban === 'head' && s.along > W.EXIT - 1.5) s.turban = 'back'; // the monkey never saw him
+  }
+
+  // ---------- the way home ----------
+  function leaveForest() {
+    s.film = true;
+    drops.value = 0;
+    director.forget();
+    const from = { x: player.x, z: player.z, yaw: player.yaw, pitch: player.pitch }, start = s.along, fade = ctx.pipeline.look.fade, at = [0, 0];
+    sound.mood({ river: 0, fall: 0, fall_far: .1, forest: .4, tanpura: .3 }, 4);
+    ctx.film(t => {
+      const k = smooth(0, 1.6, t);
+      W.wayPoint(start + 1.15 * t, at);
+      const x = from.x + (at[0] - from.x) * k, z = from.z + (at[1] - from.z) * k, floor = ground(x, z) + 1.62;
+      W.wayPoint(start + 1.15 * t + 3, at);
+      const a = aimAt({ x, y: floor, z }, at[0], floor - .1, at[1]), turn = Math.atan2(Math.sin(a.yaw - from.yaw), Math.cos(a.yaw - from.yaw));
+      camera.position.set(x, camera.position.y + (floor + .015 * Math.sin(t * 7) - camera.position.y) * .1, z);
+      camera.rotation.set(from.pitch + (a.pitch - from.pitch) * k, from.yaw + turn * k, 0, 'YXZ');
+      W.wayPoint(start + 1.15 * t + 3.2, ahead);
+      swarm.update(lastStep, ahead[0], ground(ahead[0], ahead[1]) + 1.25, ahead[1]);
+      fade.value = 1 - smooth(2.2, 4.6, t);
+      return t > 5;
+    });
+  }
+
+  // ---------- help for a player who is stuck ----------
+  const nearest = items => items.filter(i => i.shown).map(i => i.at).sort((a, b) => near(a[0], a[2]) - near(b[0], b[2]))[0];
+  function next() { // what would bring the morning on: [line he mutters, where it is, how high the parrot can sit there]
+    if (s.lights) { const [x, z] = W.wayPoint(Math.min(W.EXIT, s.along + 6)); return [null, [x, z]]; }
+    if (s.pond === 'waiting') return ['s2y', [drinkSpot.x, drinkSpot.z], [-.9, -17.0]];
+    if (bathing() && (s.fills || s.sprays) && s.along < W.AT.elephant + 5) return ['s2w', s.water || s.soft ? [elephant.at.x, elephant.at.z] : [fillSpot.x, fillSpot.z], [2.3, 6.4]];
+    if (s.turban === 'laid') return [null, [turban.at[0], turban.at[2]], null];
+    if (s.turban === 'monkey' && s.perch >= 0) { if (s.mango >= 0) return [null, [monkey.at.x, monkey.at.z]]; const m = nearest(mangoes); return ['s2x', m ? [m[0], m[2]] : [monkey.at.x, monkey.at.z], m && [m[0] + .4, m[2]]]; }
+    if (s.pond === 'free') return [null, [W.POND.x - 5, W.POND.z + 3]];
+    const [x, z] = W.wayPoint(Math.min(W.AT.pond, s.along + 7));
+    return [s.along < 9 ? 's2v' : null, [x, z], [x + .6, z]];
+  }
+  let plan = null, plannedAt = -1;
+  function soon() { // the same, but worked out only four times a second
+    if (!plan || Math.abs(director.clock - plannedAt) > .25) { plan = next(); plannedAt = director.clock; }
+    return plan;
+  }
+  function help(dt) {
+    if (s.film || things.working || talking()) return;
+    if (s.along > s.best + 3) { s.best = s.along; quiet(); }
+    s.stuck += dt;
+    const step = soon();
+    if (s.stuck > MUTTER && step[0] && !s.taught.has(step[0]) && director.clock > director.busy + 1) { s.taught.add(step[0]); speak(step[0]); }
+    if (s.stuck > GUIDE && step[2] && s.guided !== String(step[2]) && !parrot.flying) {
+      s.guided = String(step[2]);
+      parrot.flyTo(step[2][0], ground(...step[2]), step[2][1], 0, () => { parrot.chatter(1.2); sound.play('squawk', .5); });
+    }
+  }
+  // the parrot comes along, from branch to branch
+  function parrotFollows() {
+    const now = s.along > W.AT.pond - 7 ? 3 : s.along > W.AT.elephant + 1.5 ? 2 : s.along > 12 ? 1 : 0, helped = s.guided && s.stuck < 1;
+    if (parrot.flying || (now === s.roost && !helped)) return;
+    s.roost = now;
+    s.guided = null;
+    const [x, up, z] = W.PARROT[now];
+    parrot.flyTo(x, ground(x, z) + up, z, 0);
+  }
+  // Where the firefly waits while no thing is near: where the thing in his hands belongs; or, if he is stuck, at the next thing.
+  const beacon = { mark: [0, 0, 0] };
+  function goal() {
+    if (s.film || talking()) return null;
+    const carries = s.water > 0 || s.soft > 0 && bathing() || s.mango >= 0 || s.turban === 'laid';
+    if (!carries && s.stuck < MUTTER + 5) return null;
+    const [x, z] = s.water || s.soft ? [elephant.at.x, elephant.at.z] : s.mango >= 0 ? [monkey.at.x, monkey.at.z] : soon()[1];
+    beacon.mark[0] = x;
+    beacon.mark[1] = Math.max(ground(x, z), W.waterY(x, z)) + (s.water || s.soft ? 1.75 : 1);
+    beacon.mark[2] = z;
+    return beacon;
+  }
+  function teach() { // each control is explained once, where it is first needed
+    const thing = things.current;
+    if (thing?.hold && !thing.scrubs && !s.taught.has('hold')) { s.taught.add('hold'); if (!s.fills) hud.hint(phone ? 'Hold the button' : 'Hold E', 5); }
+    const [x, z] = W.STEPS[0];
+    if (!s.taught.has('stones') && near(x, z) < 1.5) { s.taught.add('stones'); hud.hint(phone ? 'Jump across the stones' : 'Space to jump', 5); }
+  }
+
+  // ---------- sound of the place, and water on his face ----------
+  let hear = 0;
+  function listen(dt) {
+    s.loud = Math.max(0, s.loud - dt * .3);
+    s.wet = Math.max(0, s.wet - dt / 3);
+    const { FALL } = W, close = near(FALL.x, FALL.foot);
+    if (close < 4.6 && !calm && (s.dripped -= dt) < 0) { s.dripped = 1.6 + Math.random() * 1.4; s.wet = Math.max(s.wet, .42); } // the spray reaches him
+    drops.value = s.wet;
+    if ((hear -= dt) > 0) return;
+    hear = .12;
+    const side = (x, z) => { const a = Math.atan2(-(x - player.x), -(z - player.z)) - player.yaw, d = near(x, z); return -Math.sin(a) * Math.min(.7, d / 6); };
+    const z = clamp(player.z, -14, 26), x = W.riverX(z), d = Math.max(0, near(x, z) - 2.2), up = 1 + .8 * s.loud;
+    sound.near('river', .62 / (1 + (d / 4) ** 1.5) * (1 - .55 * smooth(12, 4, close)), side(x, z));
+    sound.near('fall_far', up * (.26 + .56 / (1 + (close / 11) ** 2)), side(FALL.x, FALL.foot) * .7); // the deep part: everywhere, long before it is seen
+    sound.near('fall', up * .95 * smooth(17, 4, close) ** 1.4, side(FALL.x, FALL.foot) * .8);          // hiss and splash: only near
+    sound.near('forest', .72 * (1 - .5 * smooth(16, 5, close)), 0);
+    if (director.clock > s.nextCall && director.quiet && !hud.asking) {
+      s.nextCall = director.clock + 7 + Math.random() * 12;
+      const birds = ['robin', 'bulbul', 'robin', 'koel', 'bulbul', 'peacock'];
+      sound.play(birds[Math.random() * birds.length | 0], .14 + .16 * Math.random());
+    }
+    if (s.flutes === 0 && s.along > 17 && director.quiet) { s.flutes = 1; s.flute = sound.play('flute_river', .34); } // as the river comes into view
+  }
+
+  let lastStep = .016;
+  const eyes = { yaw: 0, pitch: 0, pull: 1.1 };
+  const lookAt = (x, y, z, pull = 1.1) => { const a = aimAt(eye, x, y, z); eyes.yaw = a.yaw; eyes.pitch = a.pitch; eyes.pull = pull; return eyes; };
+  const animals = [parrot, monkey, deer, elephant];
+  const api = {
+    begin, command, goal,
+    reset() { s.flute?.source.stop(); arrange(); },
+    leave() { s.flute?.source.stop(); drops.value = 0; player.ease = 1; input.showMouse = false; MORNING_MODELS.forEach(unloadModel); },
+    pixels(height) { jet.pixels.value = swarm.pixels.value = height; },
+
+    // eyes that are led for a moment; he can always look elsewhere
+    guide() {
+      const free = !input.looking && Math.abs(input.turnYaw) < .002 && Math.abs(input.turnPitch) < .002;
+      if (s.nods > 0) return lookAt(W.STONE.x, ground(W.STONE.x, W.STONE.z) + (s.nods > .55 ? -1.2 : 1.1), W.STONE.z, 3);
+      if (things.working === drink) return lookAt(drinkSpot.x, W.waterY(0, drinkSpot.z), drinkSpot.z);
+      if (things.working === fill && free) return lookAt(fillSpot.x, W.waterY(0, fillSpot.z), fillSpot.z);
+      if (things.working?.scrubs) return lookAt(...things.working.at, 3);
+      if (s.shown > 0 && free) return lookAt(swarm.middle.x, swarm.middle.y, swarm.middle.z, 1.8);
+      if (talking() && s.asks === 0 && free && !hud.asking) return lookAt(W.FALL.x - .4, 1.4, W.FALL.foot, 1.4); // where the voice comes from
+      return null;
+    },
+
+    update(dt) {
+      lastStep = dt;
+      camera.updateMatrixWorld();
+      camera.getWorldDirection(looking);
+      s.along = W.onWay(player.x, player.z).along;
+      s.nods = Math.max(0, (s.nods ?? 0) - dt);
+      s.shown = Math.max(0, (s.shown ?? 0) - dt);
+      director.update(dt);
+      const working = things.working;
+      player.low = s.film ? 0 : working ? working.kneel ?? (working.scrubs ? clamp(eye.y + player.sunk - working.at[1] - .75, 0, .5) : 0) : 0;
+      player.still = !!working && (!!working.kneel || !!working.scrubs || working === pour) || hud.asking;
+      leadOn();
+      bath(dt);
+      chase(dt);
+      if (!s.film) pondSide(dt);
+      props.update(dt);
+      jet.update(dt);
+      parrotFollows();
+      for (const animal of animals) animal.update(dt, eye, ground);
+      if (s.film) return;
+      help(dt);
+      teach();
+      listen(dt);
+    },
+
+    // for test pictures
+    pretend(name) {
+      arrange();
+      if (name === 'bath' || name === 'half') { deer.vanish(); if (name === 'half') { elephant.mud[0] = .45; elephant.mud[1] = 0; elephant.wet.value = .8; } }
+      if (name === 'thief') { monkey.vanish(); monkey.appear(...perchAt(0)); monkey.hat(true); }
+      if (name === 'lights') { deer.vanish(); swarm.gather(-7.2, .9, -20); }
+      if (name === 'wet') drops.value = .8;
+    },
+    // where everybody is, for play tests
+    get state() { return s; },
+    animals: { parrot, monkey, deer, elephant }, swarm, jet,
+    // behind the title only the animals move
+    idle(dt) { for (const animal of animals) animal.update(dt, eye, ground); },
+  };
+  arrange();
+  return api;
+}

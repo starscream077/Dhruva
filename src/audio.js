@@ -4,8 +4,8 @@
 //   tanpura, flute ─ music ───────┴─ world ─┐      `world` goes down while somebody speaks
 //   voices ─────────────────────────────────┴─ out
 // seconds in each loop; the files are .4 s longer so the join cannot be heard
-const LOOPS = { forest: 32, tanpura: 19.2, stream: 20, night: 22, fire: 15 };
-const MUSIC = ['tanpura', 'flute'];
+const LOOPS = { forest: 32, tanpura: 19.2, stream: 20, night: 22, fire: 15, river: 20, fall_far: 20, fall: 20, scrub: 3.5, rain: 20, rain_roof: 20, breath: 8, wind: 20, brook: 20 };
+const MUSIC = ['tanpura', 'flute', 'flute_river', 'flute_hill'];
 const LOUDEST = .85, BEHIND_A_VOICE = .5;    // .5 is 6 decibels down
 
 export class Sound {
@@ -96,16 +96,20 @@ export class Sound {
     loop.side.pan?.setTargetAtTime(side, this.context.currentTime, .15);
   }
 
-  play(name, gain, from = 0, length, to = MUSIC.includes(name) ? this.music : this.world) {
+  // side: -1 comes from the left, 1 from the right
+  play(name, gain, from = 0, length, to = MUSIC.includes(name) ? this.music : this.world, side = 0) {
     if (!this.context || !this.clips[name]) return null;
     const source = this.context.createBufferSource(), volume = this.context.createGain();
     source.buffer = this.clips[name];
     volume.gain.value = gain;
+    if (side && this.context.createStereoPanner) { const pan = this.context.createStereoPanner(); pan.pan.value = side; pan.connect(to); to = pan; }
     source.connect(volume).connect(to);
     source.start(0, from, length ?? source.buffer.duration);
     source.onended = () => volume.disconnect();
     return { source, volume };
   }
+
+  has(name) { return !!this.clips[name]; }
 
   // Plays a recorded line. Only one person speaks at a time.
   speak(id) {
@@ -130,8 +134,10 @@ export class Sound {
     this.world.gain.setTargetAtTime(1, now, .3);
   }
 
-  // one footstep; steps.mp3 holds five on leaves, then four on stone, half a second apart
-  step(onStone, shoes) {
+  // one footstep on 'leaves', on 'stone' or in 'water'; steps.mp3 holds five on leaves, then four on stone, half a second apart
+  step(surface, shoes) {
+    if (surface === 'water') { this.play('splash', .30 + .20 * Math.random()); return; }
+    const onStone = surface === 'stone';
     let k;
     do k = onStone ? 5 + (Math.random() * 4 | 0) : Math.random() * 5 | 0; while (k === this.lastStep);
     this.lastStep = k;

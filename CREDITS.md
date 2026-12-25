@@ -10,13 +10,13 @@ Add a line here for every file that enters the game: what it is, where it came f
 | Single leaves in `leaves.webp`: broad plants, and the twigs of sal, peepal, jamun and small trees that `npm run twigs` builds from them | ambientCG: LeafSet002, LeafSet022, LeafSet023, LeafSet024 | CC0 |
 | `three` 0.180.0 | three.js authors | MIT, text in `node_modules/three/LICENSE` |
 | Tiro Devanagari Hindi font | The Indigo Project Authors | SIL Open Font License 1.1 |
-| Temple, camp, hut, stream, trees, plants, lamp, fire, stars, mist and light; `awake.mp4`, `awake.webm` (a silent black film) | Made in code for this game | Yours |
+| Temple, camp, river, waterfall, hut, stream, trees, plants, lamp, fire, stars, night sky, snow peaks, sea of cloud, mist, rain, lightning and light; `awake.mp4`, `awake.webm` (a silent black film) | Made in code for this game | Yours |
 | Forest, tanpura, footstep and lamp sounds | Made in code for this game | Yours |
 | The painted scroll: all pictures in `public/scroll/` | Painted with Nano Banana Pro (Google) through fal.ai, cut into layers by `npm run scroll` | Marked "Commercial use" on fal.ai, checked 25 December 2026 |
-| All voices in `public/voice/` | ElevenLabs Eleven v4 through fal.ai, voices Bill, Liam and Daniel. The parrot is Dhruva's voice, changed by `npm run voices` | The same |
-| Deer, monkey, both parrots, pot, sandals and basket in `public/models/` | Pictures by Nano Banana Pro and Nano Banana 2 (Google); 3D models by Hunyuan3D 3.1 Pro (Tencent: deer, monkey) and Tripo P1 (Tripo: the others), all through fal.ai, 25 December 2026 | The same |
-| `flute.mp3` | One note by ElevenLabs Music through fal.ai, played as a melody by `npm run flute`. The melody was written for this game | The same. The melody is yours |
-| `stream`, `night`, `fire`, `bell`, `drink`, `sparks`, `catch`, `blow`, `hiss`, `rustle`, `lay`, `slide`, `stick`, `slip`, `clack`, `wings`, `squawk`, `monkey`, `sniff`, `roast`, `koel`, `peacock`, `frog` in `public/snd/` | ElevenLabs Sound Effects v2 through fal.ai | The same |
+| All voices in `public/voice/` | ElevenLabs Eleven v4 through fal.ai, voices Bill, Liam, Daniel and Callum. The parrot and the frog are Dhruva's voice, changed by `npm run voices` | The same |
+| All models in `public/models/` | Pictures by Nano Banana Pro and Nano Banana 2 (Google); 3D models by Hunyuan3D 3.1 Pro (Tencent: both deer, elephant, both monkeys) and Tripo P1 (Tripo: the others), all through fal.ai, 25 December 2026. The turban was painted again from its picture | The same |
+| `flute.mp3`, `flute_river.mp3`, `flute_hill.mp3` | One note by ElevenLabs Music through fal.ai, played as three melodies by `npm run flute`. The melodies were written for this game | The same. The melodies are yours |
+| `stream`, `night`, `fire`, `bell`, `drink`, `sparks`, `catch`, `blow`, `hiss`, `rustle`, `lay`, `slide`, `stick`, `slip`, `clack`, `wings`, `squawk`, `monkey`, `sniff`, `roast`, `koel`, `peacock`, `frog`, `river`, `fall`, `fall_far`, `trumpet`, `purr`, `spray`, `fill`, `pour`, `scrub`, `snatch`, `glow`, `splash`, `bite`, `croak`, `robin`, `bulbul`, `rain`, `rain_roof`, `thunder_near`, `thunder`, `thunder_far`, `gust`, `cry`, `breath`, `tear`, `bend`, `dig`, `spout`, `grind`, `dab`, `puff`, `wind`, `brook`, `sigh`, `inhale`, `exhale`, `owl`, `drips` in `public/snd/` | ElevenLabs Sound Effects v2 through fal.ai | The same |
 | `hum.mp3`, `drum.mp3`, `unroll.mp3` | ElevenLabs Sound Effects v2 through fal.ai. The tune of `hum.mp3` was written for this game | The same. The tune is yours |
 
 The three.js licence asks that its text travels with the game. The credits screen in Stage 8 must include it, along with the font's.

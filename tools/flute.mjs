@@ -1,13 +1,14 @@
-// Plays the evening flute: "npm run flute". It is heard once at the camp, while the sun goes down.
+// Plays the flute: "npm run flute" for the evening at the camp, "npm run flute -- river" for the morning at the river, "npm run flute -- hill" for the night on the hill.
 // One real bansuri note, held for a minute (models-raw/sound/flute.mp3), is bent into a melody. A flute player also
 // slides from note to note, so the whole piece is one long note whose pitch and breath change all the time.
 // The key is the tanpura's, C sharp. The scale is Bhupali, five notes, made for the first hours of the night.
-// It must not sound like the storyteller's hum (tune.mjs).
+// The morning has the same five notes in the way of Deshkar, a raga for sunrise: higher, quicker, and in love with the sixth note, DHA.
+// Neither may sound like the storyteller's hum (tune.mjs).
 import { read, write, filter, tidy, pitch, cut, seconds, RATE } from './sound.mjs';
 
-const SA = 61, RE = 63, GA = 65, PA = 68, DHA = 70, HIGH_SA = 73, LOW_DHA = 58, LOW_PA = 56;
+const SA = 61, RE = 63, GA = 65, PA = 68, DHA = 70, HIGH_SA = 73, HIGH_RE = 75, LOW_DHA = 58, LOW_PA = 56;
 // Phrases with silence between them. Each note: [key, seconds, loudness, how it is reached: seconds of sliding]
-const PHRASES = [
+const EVENING = [
   { rest: .5, notes: [[LOW_PA, .5, .5], [LOW_DHA, .5, .6, .14], [SA, 2.6, .8, .20]] },
   { rest: 1.9, notes: [[SA, .4, .6], [RE, .45, .7, .10], [GA, 2.4, .9, .24], [RE, .5, .6, .16], [SA, 1.6, .6, .20]] },
   { rest: 2.4, notes: [[GA, .5, .7], [PA, 2.0, 1, .26], [GA, .4, .7, .12], [RE, .4, .6, .10], [GA, 1.9, .8, .18]] },
@@ -15,6 +16,22 @@ const PHRASES = [
   { rest: 2.8, notes: [[PA, .45, .8], [DHA, .35, .85, .08], [HIGH_SA, 3.0, 1, .32], [DHA, .6, .7, .18], [PA, 1.5, .7, .24]] },
   { rest: 2.4, notes: [[GA, .5, .7], [RE, .5, .6, .12], [LOW_DHA, .6, .55, .30], [SA, 3.6, .65, .30]] },
 ];
+const MORNING = [
+  { rest: .3, notes: [[SA, .22, .6], [RE, .22, .65, .05], [GA, .22, .75, .05], [PA, .44, .85, .08], [DHA, 1.5, 1, .14], [PA, .3, .75, .08], [DHA, .9, .85, .10]] },
+  { rest: .7, notes: [[PA, .22, .7], [DHA, .22, .8, .05], [HIGH_SA, 1.2, 1, .12], [DHA, .3, .8, .08], [PA, .3, .75, .08], [GA, .3, .7, .08], [PA, 1.1, .85, .12]] },
+  { rest: .8, notes: [[GA, .2, .7], [PA, .2, .75, .05], [DHA, .2, .8, .05], [PA, .2, .75, .05], [GA, .4, .75, .08], [RE, .2, .65, .05], [GA, .2, .7, .05], [RE, .2, .6, .05], [SA, 1.2, .75, .12]] },
+  { rest: 1.0, notes: [[DHA, .25, .8], [HIGH_SA, .25, .9, .06], [HIGH_RE, .7, 1, .12], [HIGH_SA, .25, .9, .06], [DHA, .5, .85, .08], [HIGH_SA, 1.4, 1, .14]] },
+  { rest: .6, notes: [[DHA, .22, .85], [PA, .22, .8, .05], [GA, .22, .75, .05], [PA, .22, .8, .05], [DHA, .22, .85, .05], [PA, .22, .75, .05], [GA, .22, .7, .05], [RE, .22, .65, .05], [GA, .5, .75, .08], [PA, .3, .8, .06], [DHA, 1.6, .95, .16]] },
+  { rest: 1.1, notes: [[PA, .3, .7], [GA, .3, .7, .08], [RE, .3, .65, .08], [SA, .3, .65, .08], [LOW_DHA, .5, .6, .14], [SA, 2.4, .75, .22]] },
+];
+// On the hill hardly more than held notes, with long silences: Sa and Pa, the two that never change in any raga.
+const HILL = [
+  { rest: .5, notes: [[LOW_PA, 6.0, .55]] },
+  { rest: 3.2, notes: [[LOW_PA, .7, .45], [SA, 7.0, .75, .35]] },
+  { rest: 4.0, notes: [[SA, .8, .5], [PA, 6.5, .85, .50], [GA, 1.2, .55, .40], [SA, 3.6, .55, .45]] },
+  { rest: 4.2, notes: [[LOW_DHA, 1.2, .45], [SA, 7.5, .60, .35]] },
+];
+const which = process.argv.includes('river') ? 'river' : process.argv.includes('hill') ? 'hill' : '', PHRASES = { river: MORNING, hill: HILL }[which] ?? EVENING, FILE = `public/snd/flute${which && '_' + which}.mp3`;
 
 const raw = read('models-raw/sound/flute.mp3');
 const START = 3, END = 63;                          // the steady part of the recording
@@ -58,5 +75,5 @@ for (const { rest, notes } of PHRASES) {
 // the forest answers a little
 const wet = filter(out, 'highpass=f=150,lowpass=f=5200,aecho=0.85:0.6:190|310|520:0.22|0.15|0.09');
 const flute = tidy(wet, { level: -23, before: .3, after: 1.2 });
-write('public/snd/flute.mp3', flute, 96);
-console.log(`public/snd/flute.mp3  ${seconds(flute).toFixed(1)} s; the recorded note was key ${middle.toFixed(2)}`);
+write(FILE, flute, 96);
+console.log(`${FILE}  ${seconds(flute).toFixed(1)} s; the recorded note was key ${middle.toFixed(2)}`);

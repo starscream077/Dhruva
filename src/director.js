@@ -14,6 +14,7 @@ export function createDirector({ say }) {
       return seconds;
     },
     get quiet() { return director.clock > director.busy; },
+    get expecting() { return waiting.length > 0; }, // lines that still have to be said
     forget(...ids) { for (let i = waiting.length; i--;) if (!ids.length || ids.includes(waiting[i].id)) waiting.splice(i, 1); }, // without names: all lines
     restart() { director.clock = director.busy = 0; jobs.length = waiting.length = 0; },
     update(dt) {

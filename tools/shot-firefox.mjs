@@ -34,7 +34,10 @@ try {
   const { sessionId } = await ask('POST', '/session', { capabilities: { alwaysMatch: { browserName: 'firefox', 'moz:firefoxOptions': { args: ['-headless', `--width=${WIDTH}`, `--height=${HEIGHT + 90}`] } } } });
   session = '/session/' + sessionId;
   const run = (script, ...args) => ask('POST', session + '/execute/sync', { script, args });
+  // The first picture of a place takes long to draw. Photographed too early, it still shows the one before.
+  const shown = () => ask('POST', session + '/execute/async', { script: 'const done = arguments[0]; requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 60)))', args: [] });
   const picture = async name => {
+    await shown();
     writeFileSync(`${OUT}${name}.png`, Buffer.from(await ask('GET', session + '/screenshot'), 'base64'));
     const error = await run('const gl = window.game.ctx.engine.renderer.getContext(); return gl.getError()');
     if (error) problems++;

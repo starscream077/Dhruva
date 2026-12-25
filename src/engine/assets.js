@@ -8,6 +8,11 @@ function loadImage(url) {
   return new Promise((ok, no) => loader.load(url, ok, undefined, () => no(new Error('missing ' + url))));
 }
 
+// Two places share most of their pictures. A place that is left hands them over here, and the next one takes what it needs from them.
+const spare = new Map();
+export function handOver(pictures) { for (const [name, picture] of Object.entries(pictures)) { spare.get(name)?.dispose(); spare.set(name, picture); } }
+export function dropSpares() { for (const picture of spare.values()) picture.dispose(); spare.clear(); }
+
 // names: { stone: 'color', stone_n: 'data', leaves: 'color' } reads public/tex/stone.webp and so on.
 // 'color' is a picture the eye sees; 'data' is bumps and roughness, which must be read as plain numbers.
 export async function loadTextures(names, engine, tick) {
@@ -15,6 +20,7 @@ export async function loadTextures(names, engine, tick) {
   const sharp = Math.min(slow ? 2 : phone ? 4 : 8, renderer.capabilities.getMaxAnisotropy()); // how clear a surface stays when seen at a low angle
   if (slow) names = { ...names, leaves_n: undefined }; // the relief of the leaves, which the light version leaves out
   await Promise.all(Object.entries(names).filter(([, kind]) => kind).map(async ([name, kind]) => {
+    if (spare.has(name)) { out[name] = spare.get(name); spare.delete(name); tick?.(); return; }
     const t = await loadImage(`./tex/${name}.webp`);
     t.colorSpace = kind === 'color' ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     t.wrapS = t.wrapT = ['leaves', 'leaves_n', 'grass'].includes(name) ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;

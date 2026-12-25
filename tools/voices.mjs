@@ -1,6 +1,7 @@
 // Turns raw recordings into the game's voice files: "npm run voices". Afterwards run "npm run lines".
 //   models-raw/voice/s1a.mp3   ->   public/voice/s1a.mp3   (one channel, no silence, all equally loud)
-// The parrot is made here from Dhruva's own lines, so it really does repeat him.
+// The parrot is made here from Dhruva's own lines, so it really does repeat him. So is his voice as a frog, and the wet stone around the Yaksha.
+// "npm run voices -- s2a s2b" makes only these.
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { read, write, filter, tidy, cut, join, seconds } from './sound.mjs';
 import { readScript } from './lines.mjs';
@@ -13,8 +14,20 @@ const PARROT = {
   s1g: { from: 's1f', words: 'green one', times: 2 },
   s1l: { from: 's1k', words: 'meant to be black', times: 1 },
   s1o: { from: 's1n', words: 'send for somebody', times: 1 },
+  s2f: { from: 's2e', words: 'come back here', times: 1 },
 };
 const SQUAWK = 'rubberband=pitch=1.498:tempo=1.06,vibrato=f=24:d=0.22,highpass=f=520,equalizer=f=2600:t=q:w=1.1:g=7,asoftclip=type=tanh:threshold=0.55,lowpass=f=8200';
+
+// Recordings where he says it twice: only these seconds are used.
+const PART = { s2la: [0, .95], s2ma: [0, 1.85], s3d: [0, 1.95], s3e: [0, 1.3], s4e: [0, 1.8], s4i: [2.6, 9], s5a: [.85, 9], s5c: [1.75, 9], s5g: [1.35, 9] };
+// What he can say as a frog: his orders, and what he says when he notices. Each becomes a second file, for example s1c_frog.mp3
+const FROG = ['s1c', 's1d', 's1e', 's1f', 's2r', 's2s', 's2t', 's2u', 's2y'], ALWAYS_FROG = ['s2z'];
+const CROAKY = 'rubberband=pitch=0.72:formant=shifted,tremolo=f=27:d=0.82,vibrato=f=6:d=0.25,highpass=f=150,equalizer=f=750:t=q:w=1.2:g=7,asoftclip=type=tanh:threshold=0.6,lowpass=f=5200';
+// What drifts past while he meditates: old lines, thin and far away. Each becomes a second file, for example s1d_far.mp3
+const FAR = ['s1d', 's1h', 's0f', 's0h'];
+const DISTANT = 'highpass=f=380,lowpass=f=2600,aecho=0.8:0.75:97|211|383|640|910:0.42|0.34|0.26|0.18|0.11';
+// The Yaksha speaks from the hollow behind the waterfall.
+const HOLLOW = 'highpass=f=90,aecho=0.9:0.8:43|91|157|241|367:0.30|0.24|0.18|0.13|0.08,lowpass=f=7800';
 
 mkdirSync(OUT, { recursive: true });
 const script = readScript(), spoken = existsSync(SPOKEN) ? JSON.parse(readFileSync(SPOKEN, 'utf8')) : {};
@@ -24,14 +37,21 @@ const save = (id, x) => {
   console.log(`${id}  ${seconds(x).toFixed(1)} s  ${script[id].text}`);
 };
 
+const only = process.argv.slice(2), wanted = id => !only.length || only.includes(id);
+const croak = read('models-raw/sound/croak.mp3');
+const asFrog = x => join(tidy(filter(x, CROAKY), { after: .05 }), .10, tidy(croak, { level: -21, after: .1 })); // and one croak that slips out at the end
 for (const file of readdirSync(RAW).sort()) {
   const id = file.replace('.mp3', '');
-  if (!file.endsWith('.mp3') || !script[id] || PARROT[id]) continue;
-  save(id, tidy(read(RAW + file)));
+  if (!file.endsWith('.mp3') || !script[id] || PARROT[id] || !wanted(id)) continue;
+  const x = cut(read(RAW + file), ...(PART[id] ?? [0, 1e4]));
+  if (script[id].who === 'Y') save(id, tidy(filter(tidy(x, { after: .7 }), HOLLOW), { after: .45 }));
+  else save(id, ALWAYS_FROG.includes(id) ? asFrog(x) : tidy(x));
+  if (FROG.includes(id)) write(`${OUT}${id}_frog.mp3`, asFrog(x));
+  if (FAR.includes(id)) write(`${OUT}${id}_far.mp3`, tidy(filter(tidy(x, { after: 1.6 }), DISTANT), { level: -23, after: .6 }));
 }
 
 for (const [id, { from, words, times }] of Object.entries(PARROT)) {
-  if (!existsSync(`${RAW}${from}.mp3`)) continue;
+  if (!existsSync(`${RAW}${from}.mp3`) || !wanted(id)) continue;
   const timing = JSON.parse(readFileSync(`${RAW}${from}.json`, 'utf8'));
   const letters = timing.flatMap(t => t.characters), starts = timing.flatMap(t => t.character_start_times_seconds), ends = timing.flatMap(t => t.character_end_times_seconds);
   const at = letters.join('').lastIndexOf(words);

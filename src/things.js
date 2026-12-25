@@ -19,6 +19,7 @@ export class Things {
   //   mark: [x, y, z]    where the firefly sits
   //   word, icon         what the button says
   //   hold: seconds      leave out for a quick tap
+  //   pace()             how fast the work goes right now, 1 is usual; may be missing
   //   low: true          it lies on the ground: the player need not look straight down at it
   //   ring: true         a tapped thing that shows `done` as a ring, for work done in many small taps
   //   ready()            true while it can be used
@@ -65,7 +66,7 @@ export class Things {
     const working = this.working;
     if (working && action.down && working.ready() && this.distance(working) < REACH * 1.15) {
       this.current = working;
-      working.done = Math.min(1, working.done + dt / working.hold);
+      working.done = Math.min(1, working.done + dt / working.hold * (working.pace?.() ?? 1));
       if (working.done < 1) return false;
       this.working = null;
       working.use();

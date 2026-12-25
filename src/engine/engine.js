@@ -2,7 +2,7 @@
 // and U, the values that every shader shares. A place fills in its own numbers in U when it is built.
 import * as THREE from 'three';
 import { POST_VS } from '../shaders.js';
-import { makeNoise } from './assets.js';
+import { makeNoise, dropSpares } from './assets.js';
 import { isSlow } from './speed.js';
 
 export function createEngine(canvas, { phone }) {
@@ -31,7 +31,11 @@ export function createEngine(canvas, { phone }) {
     uHaze: { value: new THREE.Vector4(0, 0, 1e4, 2e4) }, uClearing: { value: new THREE.Vector4(0, 0, 1, 0) },
     uRoom: { value: new THREE.Vector4() }, uIndoor: { value: new THREE.Vector4() },
     uCentre: { value: new THREE.Vector2() }, uLampEnd: { value: -1e4 }, uLampLid: { value: new THREE.Vector3(9, 8, 1) }, uLampFar: { value: 0 },
-    uWater: { value: new THREE.Vector4() }, uSkyC: { value: new THREE.Color(1, 1, 1) },
+    uWater: { value: new THREE.Vector4() }, uFall: { value: new THREE.Vector4() }, uSpray: { value: new THREE.Vector4() }, uSkyC: { value: new THREE.Color(1, 1, 1) },
+    uLampC: { value: new THREE.Color(1, .52, .19) }, uRoams: { value: 0 }, // see shaders.js
+    uGale: { value: 1 }, // how hard the wind moves the leaves, 1 is a calm day
+    uAir: { value: .0095 }, uHigh: { value: new THREE.Vector2(1e4, 2e4) }, uWaterFrom: { value: new THREE.Vector2(-1e4, 1e4) }, // for places that are not a forest floor, see shaders.js
+    uWet: { value: 0 }, // rain on everything under the open sky, 0 dry to 1 soaked
     uSky: { value: Array.from({ length: 9 }, () => new THREE.Vector3()) }, // light from all around, see SKYLIGHT in leaves.js
     uGloss: { value: null }, uGlossy: { value: 1 }, // the same as a picture, for what is wet or polished, and its strength
     // the backdrop: tint of the photographed forest, glow of the open sky above it, glow around the sun or moon
@@ -59,7 +63,16 @@ export function createEngine(canvas, { phone }) {
     vertexShader: POST_VS, fragmentShader, uniforms, depthTest: false, depthWrite: false, toneMapped: false, ...more,
   });
 
-  const engine = { canvas, renderer, scene, camera, sun, setSun, U, paint, paintMaterial, phone };
+  // Takes a place apart. Its materials are kept until the next place stands (`sweep`), because that one needs mostly the same
+  // shaders, and preparing them anew is what takes longest on a phone.
+  const old = [];
+  function clear(root) {
+    scene.remove(root);
+    root.traverse(o => { o.geometry?.dispose(); if (o.material) old.push(o.material); o.dispose?.(); });
+  }
+  function sweep() { old.forEach(m => m.dispose()); old.length = 0; dropSpares(); }
+
+  const engine = { clear, sweep, canvas, renderer, scene, camera, sun, setSun, U, paint, paintMaterial, phone };
   engine.slow = isSlow(engine); // true: the light version, see speed.js
   engine.shadowSize = U.uSh.value = Math.min(renderer.capabilities.maxTextureSize, engine.slow ? 2048 : phone ? 3072 : 4096);
   return engine;

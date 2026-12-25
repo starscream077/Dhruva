@@ -39,8 +39,8 @@ function makeRipples() {
 }
 
 // shape: a ribbon with its `flow` list (see buildStream in places/camp.world.js). photo: the picture of the backdrop.
-// rocks: [x, z, radius] of what stands in the water.
-export function makeWater(engine, shape, photo, rocks) {
+// rocks: [x, z, radius] of what stands in the water. deep: the colour of deep water.
+export function makeWater(engine, shape, photo, rocks, deep = [.030, .040, .020]) {
   const g = new THREE.BufferGeometry(), ripples = makeRipples();
   g.setAttribute('position', new THREE.Float32BufferAttribute(shape.p, 3));
   g.setAttribute('flow', new THREE.Float32BufferAttribute(shape.flow, 4));
@@ -50,10 +50,10 @@ export function makeWater(engine, shape, photo, rocks) {
   const material = new THREE.ShaderMaterial({
     name: 'water', transparent: true, depthWrite: false, toneMapped: false,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, // colour is already multiplied by its strength
-    uniforms: { ...engine.U, tSky: { value: photo }, tRipple: { value: ripples }, uRocks: { value: list } },
+    uniforms: { ...engine.U, tSky: { value: photo }, tRipple: { value: ripples }, uRocks: { value: list }, uDeep: { value: new THREE.Color(...deep) } },
     vertexShader: `attribute vec4 flow; varying vec3 vW; varying vec4 vF;
       void main() { vW = position; vF = flow; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }`,
-    fragmentShader: `varying vec3 vW; varying vec4 vF; uniform sampler2D tRipple; uniform vec3 uRocks[${MOST_ROCKS}];
+    fragmentShader: `varying vec3 vW; varying vec4 vF; uniform sampler2D tRipple; uniform vec3 uDeep, uRocks[${MOST_ROCKS}];
       #include <packing>
       ${LIB}
       ${DOME}
@@ -68,6 +68,10 @@ export function makeWater(engine, shape, photo, rocks) {
         // rings of broken water around the rocks
         float ring = 0.; for (int i = 0; i < ${MOST_ROCKS}; i++) { vec2 d = vW.xz - uRocks[i].xy; float l = length(d) - uRocks[i].z; ring = max(ring, smoothstep(.24, .02, l + .10 * n.x)); n += d / max(.1, length(d)) * smoothstep(.35, 0., abs(l)) * .35 * sin(l * 38. - t * 5.); }
 
+        if (uFall.w > 0.) { // under a waterfall the water boils, and rings run outwards
+          vec2 d = vW.xz - uFall.xy; float l = length(d * vec2(.8, 1.1)); ring = max(ring, 1.5 * smoothstep(uFall.z, uFall.z * .25, l + (r.z - .5) * 1.6)); n += d / max(.2, l) * sin(l * 5.5 - t * 7. + n.x * 2.) * .32 * smoothstep(uFall.z * 2.6, uFall.z * .6, l);
+        }
+
         vec3 V = cameraPosition - vW; float far = length(V); V /= far;
         float calm = 1. / (1. + far * .045); vec3 N = normalize(vec3(n.x * .26 * calm, 1., n.y * .26 * calm)); // far ripples flatten, or they would flicker
         float po; vec4 bk = bakeAt(vW.xz, po); float open = smoothstep(.02, .7, pow(bk.x, .72));
@@ -77,13 +81,15 @@ export function makeWater(engine, shape, photo, rocks) {
         // low rays meet the dark trees of the other bank, high ones the open sky between the crowns
         float round = atan(R.z, R.x), tree = nz(vec2(round * 1.9, R.y * .35)).r * .6 + nz(vec2(round * 5.3, R.y * 1.1)).g * .4, gap = smoothstep(.30, .62, R.y * 1.15 + (tree - .5) * 1.1);
         vec3 mirror = mix(vec3(.050, .058, .030) * uSkyC + domeAt(R, uSunD) * .10, domeAt(R, uSunD), gap) * (.45 + .55 * open);
+        if (uFall.w > 0. && R.z < -.02) { // the waterfall in the mirror
+          vec3 hit = vW + R * ((uFall.y - .4 - vW.z) / R.z); float seen = smoothstep(1.75, 1.05, abs(hit.x - uFall.x) + .25 * n.x) * smoothstep(uFall.w, uFall.w - 1., hit.y); mirror = mix(mirror, vec3(.80, .86, .90) * (uSkyC * .40 + uSunC * .055), seen * .85); }
         float shade = sunDappled(vW), glint = pow(max(dot(R, uSunD), 0.), 900. * calm + 60.) * (.6 + 40. * calm * calm);
         vec3 L = uLampP - vW; float d2 = dot(L, L); vec3 l = L / sqrt(d2);
         vec3 light = mirror * F + uSunC * shade * glint * .055 * (.15 + F) * 6. + LAMPC * uLit.x * bk.z / (d2 + 2.) * pow(max(dot(R, l), 0.), 70.) * 1.6;
 
         // the water itself: the deeper, the darker and greener
         float murk = 1. - exp(-max(depth, 0.) * 4.2), body = clamp(murk * (1.2 - .35 * facing), 0., .93);
-        vec3 inside = vec3(.030, .040, .020) * (uSkyC * bk.x * 1.6 + uSunC * (shade * .10 + bk.y * .5)) + vec3(.03, .035, .018) * LAMPC * uLit.x * bk.z / (d2 + 1.);
+        vec3 inside = uDeep * (uSkyC * bk.x * 1.6 + uSunC * (shade * .10 + bk.y * .5)) + vec3(.03, .035, .018) * LAMPC * uLit.x * bk.z / (d2 + 1.);
         vec3 c = light + inside * body; float cover = F + (1. - F) * body;
 
         // foam at the banks and around rocks

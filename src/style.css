@@ -61,6 +61,8 @@ h1 + p { margin: 10px 0 26px; max-width: 30ch; opacity: .86 }
   bottom: calc(36px + var(--bottom)); width: fit-content; max-width: min(34em, 100vw - 48px); padding: 6px 16px; border-radius: 10px;
   font-size: var(--text); line-height: 1.35; text-wrap: balance; background: rgb(8 12 8 / .58); transition-duration: .25s;
 }
+#subtitle.faint { background: none; font-style: italic; text-shadow: 0 0 8px rgb(0 0 0 / .9) }
+#subtitle.faint.show { opacity: .72 }
 #subtitle b { font-weight: 400; color: #d9b98a; margin-right: .6em }
 #turn { top: 38%; font-size: 20px; width: fit-content; padding: 10px 20px; border-radius: 24px; background: rgb(8 12 8 / .72) }
 @media (orientation: portrait) { .touch.begun #turn { opacity: 1; transition-delay: 1.2s } } /* waits, because the browser may be turning it already */
@@ -97,7 +99,11 @@ h1 + p { margin: 10px 0 26px; max-width: 30ch; opacity: .86 }
 #voice, #jump { font-size: 12.5px; letter-spacing: -.02em; text-shadow: 0 0 4px rgb(0 0 0 / .8), 0 1px 2px rgb(0 0 0 / .7) }
 #voice:active, #jump:active { background: rgb(244 234 214 / .30) }
 #voice .word { transition: opacity .75s, filter .75s }
+#jump, body:not(.touch) #jump { transition: opacity .8s, visibility 0s }
+.calm #jump, body.calm:not(.touch) #jump, .calm #voice, body.calm:not(.touch) #voice { opacity: 0; visibility: hidden; transition: opacity 1.2s, visibility 0s 1.2s }
 #voice.melting .word { opacity: 0; filter: blur(5px) }
+#voice, body:not(.touch) #voice { transition: opacity .25s, background-color 1.2s, color 1.2s, border-color 1.2s }
+#voice.open, body:not(.touch) #voice.open { background: var(--flame); color: var(--dark); border-color: transparent; opacity: 1; text-shadow: none } /* somebody is listening */
 #voice.spoken { animation: spoken .5s }
 @keyframes spoken { from { box-shadow: 0 0 0 0 rgb(244 234 214 / .5) } to { box-shadow: 0 0 0 18px rgb(244 234 214 / 0) } }
 
@@ -115,6 +121,19 @@ h1 + p { margin: 10px 0 26px; max-width: 30ch; opacity: .86 }
 .choice { flex-wrap: wrap; justify-content: flex-end }
 .paused #skip, .paused #hint, .paused #subtitle, .paused #buttons, .paused #pause { visibility: hidden }
 .touch #subtitle { max-width: min(34em, 100vw - 2 * (28px + 84px + 16px + 60px + 16px)) } /* clear of the buttons on both sides */
+
+/* ---------- a question with answers to choose from ---------- */
+#ask { position: fixed; left: 0; right: 0; bottom: calc(26px + var(--bottom)); padding: 0 calc(20px + var(--right)) 0 calc(20px + var(--left)); text-align: center; pointer-events: none; animation: rise .6s }
+#ask p { width: fit-content; max-width: min(34em, 100%); margin: 0 auto 14px; padding: 6px 16px; border-radius: 10px; font-size: calc(var(--text) + 2px); line-height: 1.35; text-wrap: balance; background: rgb(8 12 8 / .58) }
+#ask div { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px }
+#ask button {
+  display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 6px 24px; border-radius: 26px; font-size: calc(var(--text) + 1px); line-height: 1.2;
+  background: rgb(10 14 10 / .72); border: 1px solid var(--rim); pointer-events: auto; touch-action: manipulation; transition: background-color .2s, color .2s;
+}
+#ask button:hover, #ask button:active { background: var(--flame); color: var(--dark); border-color: transparent }
+@keyframes rise { from { opacity: 0; transform: translateY(14px) } }
+.asking #buttons { opacity: 0; visibility: hidden }
+.paused #ask { visibility: hidden }
 
 /* ---------- buttons, PC: small key hints in a row ---------- */
 body:not(.touch) #action, body:not(.touch) #voice, body:not(.touch) #jump { flex-direction: row; gap: 9px; width: auto; height: 40px; padding: 0 16px; border-radius: 20px; font-size: 16px }

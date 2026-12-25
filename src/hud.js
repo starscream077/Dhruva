@@ -7,6 +7,9 @@ const ICONS = { // 24 x 24 line drawings
   fruit: 'M12 8c-4.5-2-7.5 1-7 5 .5 4 3.5 6.5 7 6.5s6.5-2.5 7-6.5c.5-4-2.5-7-7-5zM12 8c0-2 1-3.5 3-4.5',
   wind: 'M3 9.5h10.5a2.5 2.5 0 1 0-2.5-2.5M3 13.5h15a2.7 2.7 0 1 1-2.7 2.7M3 17.5h7.5',
   sandal: 'M9 3.5c3-1 5.5 1.5 5.5 5 0 3-1 4-1 6.5 0 3-1 5.5-3.300 5.5S7 18 7 15.5 5.5 11 5.5 8 7 4.200 9 3.5zM10 7.5v1.5',
+  pot: 'M8.5 4h7M9.5 4v2.500C6.500 7.500 4.500 10 4.500 13c0 4 3 7 7.500 7s7.500-3 7.500-7c0-3-2-5.500-5-6.500V4',
+  turban: 'M4 15.500c0-5.500 3.500-9 8-9s8 3.500 8 9c-2.500 2-5 3-8 3s-5.500-1-8-3zM4.500 14c4-3.500 9.500-5 14.500-3.500M6.500 10c4 .5 8.500 3 11.500 7M12 6.500c0-2 1-3.500 2.500-4',
+  bow: 'M12 4.500a2 2 0 1 0 0-.01M12 9c-3 1.500-4.500 4-4 7h8c.5-3-1-5.500-4-7zM8 16l-2.500 4h13L16 16',
   moon: 'M19 14.5A8 8 0 0 1 9.5 5a8 8 0 1 0 9.5 9.5z',
   flame: 'M12 3c.8 3.6 5.5 5.7 5.5 10.5a5.5 5.5 0 0 1-11 0c0-2.2 1.2-3.6 2.3-4.8.3 1.5 1 2.3 1.9 2.7C10.2 8.3 10.7 5.2 12 3z',
 };
@@ -17,10 +20,12 @@ export function createHud({ settings, phone }) {
   const action = $('action'), voice = $('voice'), ring = action.querySelector('.ring'), icon = action.querySelector('.icon path');
   const word = action.querySelector('.word'), voiceWord = voice.querySelector('.word');
   const hintBox = $('hint'), subtitleBox = $('subtitle');
+  const askBox = $('ask'), askText = askBox.querySelector('p'), askAnswers = askBox.querySelector('div');
   const speaker = subtitleBox.querySelector('b'), line = subtitleBox.querySelector('span');
   let shown = null, shownDone = -1, voiceTimer = 0, lesson = null;
   let hintLeft = 0;                 // seconds that the hint still stays
   let pages = [], pageLeft = 0;     // a long line is shown in parts: [{ text, seconds }]
+  let choose = null;                // what to do with the answer while a question is on the screen
   ring.style.strokeDasharray = RING;
 
   // Cuts a line into parts of at most two rows on this screen, at the best place near the middle.
@@ -57,12 +62,18 @@ export function createHud({ settings, phone }) {
     },
 
     // The word is Dhruva's character. It dissolves and forms again; nobody explains it. '' leaves the button blank.
-    setVoice(text) {
+    // `now`: without dissolving, at the start of a scene
+    setVoice(text, now = false) {
+      if (now) { clearTimeout(voiceTimer); voiceWord.textContent = text; voice.classList.remove('melting', 'open'); return; }
       if (text === voiceWord.textContent && !voice.classList.contains('melting')) return;
       clearTimeout(voiceTimer);
       voice.classList.add('melting');
       voiceTimer = setTimeout(() => { voiceWord.textContent = text; voice.classList.remove('melting'); }, 750);
     },
+    // nothing but Action, for moments when nothing else matters
+    onlyAction(yes) { document.body.classList.toggle('calm', yes); },
+    // somebody would listen if he spoke to them now
+    openVoice(yes) { if (yes !== voice.classList.contains('open')) voice.classList.toggle('open', yes); },
     pressVoice() { voice.classList.remove('spoken'); void voice.offsetWidth; voice.classList.add('spoken'); },
 
     // a quiet word from the game itself, at the top
@@ -89,9 +100,10 @@ export function createHud({ settings, phone }) {
       if (next) hud.hint(next.text, 14); else lesson = null;
     },
 
-    // a spoken line; who is the speaker's name
-    subtitle(who, text, seconds) {
+    // a spoken line; who is the speaker's name; faint: only a memory
+    subtitle(who, text, seconds, faint = false) {
       if (!settings.subtitles) return;
+      subtitleBox.classList.toggle('faint', faint);
       speaker.textContent = who;
       const parts = split(text);
       pages = parts.map(part => ({ text: part, seconds: seconds * part.length / text.length }));
@@ -112,10 +124,41 @@ export function createHud({ settings, phone }) {
       if (pageLeft > 0 && (pageLeft -= dt) <= 0) hud.turnPage();
     },
 
+    // A question that waits as long as it likes. `chosen` gets the number of the answer, straight from the tap or the key.
+    ask(question, answers, chosen) {
+      hud.hideSubtitle();
+      askText.textContent = question;
+      askAnswers.replaceChildren(...answers.map((text, i) => {
+        const button = document.createElement('button'), key = document.createElement('kbd'), words = document.createElement('span');
+        button.type = 'button';
+        button.tabIndex = -1;
+        key.textContent = i + 1;
+        words.textContent = text;
+        button.append(key, words);
+        button.onclick = () => answer(i);
+        return button;
+      }));
+      choose = chosen;
+      askBox.hidden = false;
+      document.body.classList.add('asking');
+    },
+    get asking() { return !!choose; },
+    endAsking() { choose = null; askBox.hidden = true; document.body.classList.remove('asking'); },
+
     // a short buzz for a useful press
     buzz(ms = 12) { if (phone) navigator.vibrate?.(ms); },
 
-    clear() { lesson = null; hud.hideHint(); hud.hideSubtitle(); hud.setAction(null); },
+    clear() { lesson = null; hud.hideHint(); hud.hideSubtitle(); hud.setAction(null); hud.openVoice(false); hud.onlyAction(false); hud.endAsking(); },
   };
+  function answer(i) {
+    const then = choose;
+    if (!then || i >= askAnswers.children.length) return;
+    hud.endAsking();
+    then(i);
+  }
+  addEventListener('keydown', e => {
+    const number = /^(?:Digit|Numpad)([1-9])$/.exec(e.code);
+    if (number && !e.repeat && !document.body.classList.contains('paused')) answer(number[1] - 1);
+  });
   return hud;
 }

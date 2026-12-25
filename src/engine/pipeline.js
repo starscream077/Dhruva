@@ -28,16 +28,17 @@ export function createPipeline(engine, { phone, still, calm }) {
   const bright = step('glow', BRIGHT, { tScene: picture(), tMist: picture(), uPx: v2(), sS: v4(), sM: v4() });
   const down = step('glow', DOWN, { tIn: picture(), uPx: v2(), sI: v4() });
   const up = step('glow', UP, { tIn: picture(), tAdd: picture(), uPx: v2(), sI: v4(), sA: v4() });
-  const film = step('film colours', FINAL, { tIn: picture(), tMist: picture(), tDepth: picture(), tBloom: picture(), uPx: v2(), uMx: v2(), uNF, sS: v4(), sM: v4(), sB: v4(), uFade: { value: 1 }, uExp: { value: 1 }, uWarm: { value: 0 } });
+  const film = step('film colours', FINAL, { tIn: picture(), tMist: picture(), tDepth: picture(), tBloom: picture(), uPx: v2(), uMx: v2(), uNF, sS: v4(), sM: v4(), sB: v4(), uFade: { value: 1 }, uExp: { value: 1 }, uWarm: { value: 0 }, uColour: { value: 1.10 } });
   const edges = step('smooth edges', EDGES, { tIn: picture(), uPx: v2(), sI: v4() });
-  const last = step('enlarging', SCREEN, { tIn: picture(), uPx: v2(), sI: v4(), uT: { value: 0 }, uCrisp: { value: 0 }, tPaper: picture(), uNoise: U.uNoise, uPaint: { value: 0 }, uWide: { value: 1 } }, { defines: slow ? { SLOW: 1 } : {} });
+  const last = step('enlarging', SCREEN, { tIn: picture(), uPx: v2(), sI: v4(), uT: { value: 0 }, uCrisp: { value: 0 }, tPaper: picture(), uNoise: U.uNoise, uPaint: { value: 0 }, uWide: { value: 1 }, uDrops: { value: 0 } }, { defines: slow ? { SLOW: 1 } : {} });
 
   const mostPixels = slow ? 1.2e6 : phone ? 2.1e6 : 2.6e6, screenPixels = slow ? 1.2e6 : phone ? 3.6e6 : 4.2e6; // the most that is drawn, and the most that is shown
   const density = Math.min(devicePixelRatio || 1, 3);
   const START = phone || slow ? .80 : 1, LOWEST = slow ? .55 : .45; // the share to begin with, and the smallest; pace.js moves it up or down
   const all = [], rt = { glow: [], sum: [] };
   const size = { part: START, height: 0 };
-  const look = { exposure: film.uniforms.uExp, warmth: film.uniforms.uWarm, fade: film.uniforms.uFade };
+  const look = { exposure: film.uniforms.uExp, warmth: film.uniforms.uWarm, fade: film.uniforms.uFade, colour: film.uniforms.uColour, // colour: 1.1 is a bright day; an eye sees less of it by moonlight
+    drops: last.uniforms.uDrops };
   // the change between paint and real: `amount` 1 shows the picture in `paper`, 0 shows the real one
   const paper = { amount: last.uniforms.uPaint, paper: last.uniforms.tPaper, wide: last.uniforms.uWide };
 
