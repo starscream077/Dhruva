@@ -1,0 +1,154 @@
+:root {
+  color-scheme: dark;
+  --ink: #f4ead6;
+  --flame: #ffb65c;
+  --dark: #24160a;
+  --dusk: #0c100c;
+  --glass: rgb(244 234 214 / .12);
+  --rim: rgb(244 234 214 / .30);
+  --text: 18px; /* subtitles; the text size setting changes it */
+  /* notches and rounded corners */
+  --top: env(safe-area-inset-top, 0px);
+  --right: env(safe-area-inset-right, 0px);
+  --bottom: env(safe-area-inset-bottom, 0px);
+  --left: env(safe-area-inset-left, 0px);
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent }
+[hidden] { display: none !important }
+html, body {
+  margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none;
+  background: var(--dusk); color: var(--ink);
+  font: 17px/1.5 "Tiro Devanagari Hindi", "Iowan Old Style", Georgia, serif;
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+button { font: inherit; color: inherit; cursor: pointer; border: 0; padding: 0; background: none }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--flame); outline-offset: 4px }
+svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+kbd {
+  font: 13px/1 system-ui, sans-serif; padding: 5px 7px; border-radius: 5px;
+  color: var(--ink); background: rgb(10 14 10 / .55); border: 1px solid var(--rim);
+}
+.touch kbd { display: none }
+
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; opacity: 0; transition: opacity 1.6s }
+.ready #view { opacity: 1 }
+
+/* ---------- title ---------- */
+#title {
+  position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; text-align: center;
+  padding: 24px 24px calc(56px + var(--bottom));
+  background: linear-gradient(to top, rgb(8 12 8 / .82), rgb(8 12 8 / .30) 42%, transparent 66%);
+  transition: opacity .9s;
+}
+.begun #title { opacity: 0; visibility: hidden; transition: opacity .9s, visibility 0s .9s }
+h1 { font-weight: 400; font-size: clamp(40px, 11vw, 68px); line-height: 1.05; margin: 0; text-shadow: 0 2px 30px rgb(0 0 0 / .5) }
+h1 + p { margin: 10px 0 26px; max-width: 30ch; opacity: .86 }
+#bar { width: 200px; height: 2px; background: rgb(244 234 214 / .2) }
+#bar::after { content: ""; display: block; height: 100%; background: var(--flame); transform-origin: left; transform: scaleX(var(--f, 0)); transition: transform .3s }
+#stage { margin: 12px 0 0; min-height: 1.5em; font-size: 15px; opacity: .75; max-width: 34ch }
+#starts { display: none; flex-flow: row-reverse wrap; justify-content: center; gap: 14px }
+#starts button, #resume { min-height: 52px; padding: 0 30px; border-radius: 26px; background: var(--flame); color: var(--dark); font-size: 18px }
+.saved #enter { background: rgb(10 14 10 / .62); color: var(--ink) }
+#tip { margin: 14px 0 0; font-size: 14px; opacity: .75 }
+.ready #starts { display: flex }
+.ready #bar, .ready #stage { display: none }
+
+/* ---------- words over the picture ---------- */
+#hint, #turn, #subtitle { position: fixed; left: 24px; right: 24px; margin: 0 auto; text-align: center; pointer-events: none; opacity: 0; transition: opacity .6s }
+#hint { top: calc(64px + var(--top)); width: fit-content; padding: 4px 18px; border-radius: 20px; font-size: 19px; background: rgb(8 12 8 / .42) }
+#hint.show, #subtitle.show { opacity: 1 }
+#subtitle {
+  bottom: calc(36px + var(--bottom)); width: fit-content; max-width: min(34em, 100vw - 48px); padding: 6px 16px; border-radius: 10px;
+  font-size: var(--text); line-height: 1.35; text-wrap: balance; background: rgb(8 12 8 / .58); transition-duration: .25s;
+}
+#subtitle b { font-weight: 400; color: #d9b98a; margin-right: .6em }
+#turn { top: 38%; font-size: 20px; width: fit-content; padding: 10px 20px; border-radius: 24px; background: rgb(8 12 8 / .72) }
+@media (orientation: portrait) { .touch.begun #turn { opacity: 1; transition-delay: 1.2s } } /* waits, because the browser may be turning it already */
+
+/* ---------- buttons, phone ---------- */
+#stick {
+  position: fixed; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%;
+  background: rgb(244 234 214 / .10); border: 1px solid var(--rim); box-shadow: inset 0 0 26px rgb(0 0 0 / .30); pointer-events: none; opacity: 0; transition: opacity .2s;
+}
+#stick.show { opacity: 1 }
+#stick.run { border-color: var(--flame) }
+#stick i { position: absolute; left: 31px; top: 31px; width: 56px; height: 56px; border-radius: 50%; background: rgb(244 234 214 / .62); box-shadow: 0 1px 10px rgb(0 0 0 / .40) }
+#stick.run i { background: var(--flame) }
+
+#buttons, #pause { opacity: 0; visibility: hidden; transition: opacity .6s }
+.playing #buttons, .begun #pause { opacity: 1; visibility: visible }
+#action, #voice, #jump { position: fixed; display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 50%; background: var(--glass); border: 1px solid var(--rim); box-shadow: inset 0 0 18px rgb(0 0 0 / .30), 0 0 12px rgb(0 0 0 / .20); touch-action: none; transition: opacity .25s, background-color .25s, color .25s }
+#buttons { --side: calc(28px + var(--right)); --low: calc(28px + var(--bottom)) }
+#action { right: var(--side); bottom: var(--low); width: 84px; height: 84px; opacity: .4 }
+#voice { right: calc(var(--side) + 84px + 16px); bottom: calc(var(--low) + 6px); width: 60px; height: 60px }
+#jump { right: calc(var(--side) + 12px); bottom: calc(var(--low) + 84px + 16px); width: 60px; height: 60px }
+.left #buttons { --side: calc(28px + var(--left)) }
+.left #action { right: auto; left: var(--side) }
+.left #voice { right: auto; left: calc(var(--side) + 84px + 16px) }
+.left #jump { right: auto; left: calc(var(--side) + 12px) }
+
+#action .word { font-size: 13px; line-height: 1.1; max-width: 66px; text-align: center }
+#action:not(.ready) .word, #action:not(.ready) .icon { visibility: hidden }
+#action .icon { width: 28px; height: 28px }
+#action .around { position: absolute; inset: -7px; transform: rotate(-90deg); pointer-events: none }
+#action .ring { stroke: var(--flame); stroke-width: 5; stroke-dashoffset: 290 }
+#action.ready { opacity: 1; background: var(--flame); color: var(--dark); border-color: transparent }
+#action.ready:active { background: #ffcb8a }
+#voice, #jump { font-size: 12.5px; letter-spacing: -.02em; text-shadow: 0 0 4px rgb(0 0 0 / .8), 0 1px 2px rgb(0 0 0 / .7) }
+#voice:active, #jump:active { background: rgb(244 234 214 / .30) }
+#voice .word { transition: opacity .75s, filter .75s }
+#voice.melting .word { opacity: 0; filter: blur(5px) }
+#voice.spoken { animation: spoken .5s }
+@keyframes spoken { from { box-shadow: 0 0 0 0 rgb(244 234 214 / .5) } to { box-shadow: 0 0 0 18px rgb(244 234 214 / 0) } }
+
+#pause { position: fixed; right: calc(12px + var(--right)); top: calc(12px + var(--top)); width: 44px; height: 44px; padding: 10px }
+.begun #pause { opacity: .75 }
+#pause svg { width: 24px; height: 24px; stroke-width: 2.4; filter: drop-shadow(0 1px 3px rgb(0 0 0 / .7)) }
+.locked #pause { visibility: hidden } /* a hidden mouse cannot click it; Esc pauses */
+
+#skip {
+  position: fixed; right: calc(24px + var(--right)); bottom: calc(24px + var(--bottom)); display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 22px;
+  border-radius: 22px; font-size: 16px; background: rgb(10 14 10 / .62); opacity: 0; visibility: hidden; transition: opacity .6s;
+}
+.skippable #skip { opacity: .9; visibility: visible }
+.painted.touch #subtitle { max-width: min(38em, 100vw - 2 * 130px) } /* only Skip is in the way here */
+.choice { flex-wrap: wrap; justify-content: flex-end }
+.paused #skip, .paused #hint, .paused #subtitle, .paused #buttons, .paused #pause { visibility: hidden }
+.touch #subtitle { max-width: min(34em, 100vw - 2 * (28px + 84px + 16px + 60px + 16px)) } /* clear of the buttons on both sides */
+
+/* ---------- buttons, PC: small key hints in a row ---------- */
+body:not(.touch) #action, body:not(.touch) #voice, body:not(.touch) #jump { flex-direction: row; gap: 9px; width: auto; height: 40px; padding: 0 16px; border-radius: 20px; font-size: 16px }
+body:not(.touch) #action .icon { display: none }
+body:not(.touch) #action .word { font-size: 18px; max-width: none }
+body:not(.touch) #action { left: 50%; right: auto; bottom: 84px; height: 50px; padding: 0 24px 0 16px; border-radius: 25px; transform: translateX(-50%); opacity: 0; overflow: hidden }
+body:not(.touch) #action.ready { opacity: 1 }
+body:not(.touch) #action .around { display: none }
+body:not(.touch) #action::after { content: ""; position: absolute; left: 0; bottom: 0; height: 5px; width: 100%; background: var(--dark); transform-origin: left; transform: scaleX(var(--done, 0)) }
+body:not(.touch) #voice { right: 24px; bottom: 24px; background: rgb(10 14 10 / .38); border-color: transparent; opacity: .8 }
+body:not(.touch) #jump { right: 24px; bottom: 72px; background: rgb(10 14 10 / .38); border-color: transparent; opacity: .8 }
+
+/* ---------- pause screen ---------- */
+#menu {
+  position: fixed; inset: 0; display: grid; grid-template-columns: minmax(190px, 260px) minmax(0, 640px); justify-content: center; align-content: center; gap: 24px 48px;
+  padding: calc(20px + var(--top)) calc(24px + var(--right)) calc(20px + var(--bottom)) calc(24px + var(--left)); background: rgb(8 12 8 / .80);
+}
+#menu h2 { font-weight: 400; font-size: 34px; line-height: 1.1; margin: 0 0 20px }
+#choices { display: flex; flex-direction: column; align-items: stretch; align-self: center }
+#restart { min-height: 48px; margin-top: 10px; border-radius: 24px; border: 1px solid var(--rim) }
+#settings { max-height: calc(100dvh - 40px - var(--top) - var(--bottom)); overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; scrollbar-width: thin; padding: 0 10px 22px 0; mask-image: linear-gradient(to top, transparent, #000 30px) }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 20px; min-height: 50px; border-bottom: 1px solid rgb(244 234 214 / .12) }
+.row small { display: block; font-size: 14px; line-height: 1.25; opacity: .75 }
+.row small[hidden] { display: none }
+.row input { width: min(230px, 45%); height: 44px; margin: 0; accent-color: var(--flame); touch-action: none }
+.switch { position: relative; width: 74px; height: 44px; flex: none }
+.switch::before { content: ""; position: absolute; left: 11px; top: 8px; width: 52px; height: 28px; border-radius: 14px; background: var(--glass); border: 1px solid var(--rim) }
+.switch::after { content: ""; position: absolute; left: 15px; top: 12px; width: 20px; height: 20px; border-radius: 50%; background: var(--ink); transition: transform .2s }
+.switch[aria-checked=true]::before { background: var(--flame) }
+.switch[aria-checked=true]::after { transform: translateX(24px); background: var(--dark) }
+.choice { display: flex; gap: 6px }
+.choice button { min-width: 64px; min-height: 40px; padding: 0 12px; border-radius: 20px; border: 1px solid var(--rim) }
+.choice button[aria-pressed=true] { background: var(--flame); color: var(--dark); border-color: transparent }
+
+@media (max-width: 620px) { #menu { grid-template-columns: minmax(0, 1fr); align-content: start } #settings { max-height: none; overflow: visible } #menu { overflow-y: auto; touch-action: pan-y } }
+@media (max-height: 480px) { #title { padding-bottom: 28px } h1 { font-size: 40px } h1 + p { margin: 6px 0 16px } .touch #subtitle { bottom: calc(20px + var(--bottom)) } #hint { top: calc(20px + var(--top)) } .row { min-height: 45px } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important } }

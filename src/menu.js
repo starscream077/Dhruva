@@ -1,0 +1,81 @@
+// The pause screen and its settings.
+import { save, setSetting, onSetting } from './save.js';
+import { reachedScenes } from './story.js';
+
+// `waits` settings are saved already but stay hidden until the stage that needs them. Then delete the word.
+const ROWS = [
+  { name: 'subtitles', label: 'Subtitles', kind: 'switch' },
+  { name: 'textSize', label: 'Text size', kind: 'choice', options: [[1, 'Small'], [2, 'Medium'], [3, 'Large']] },
+  { name: 'lookSpeed', label: 'Look speed', kind: 'slider', min: .4, max: 2 },
+  { name: 'invertLook', label: 'Invert look', kind: 'switch' },
+  { name: 'leftHanded', label: 'Left-handed buttons', kind: 'switch', only: 'phone' },
+  { name: 'aimHelp', label: 'Aim help', kind: 'switch', waits: 'Stage 7, the bow' },
+  { name: 'picture', label: 'Picture quality', kind: 'choice', options: [['auto', 'Auto'], ['light', 'Light'], ['full', 'Full']], note: 'Complete when you open the game again' },
+  { name: 'softLightning', label: 'Soft lightning', kind: 'switch', waits: 'Stage 5, the storm' },
+  { name: 'soundAll', label: 'Sound', kind: 'slider', min: 0, max: 1 },
+  { name: 'soundVoices', label: 'Voices', kind: 'slider', min: 0, max: 1 },
+  { name: 'soundMusic', label: 'Music', kind: 'slider', min: 0, max: 1 },
+];
+
+function make(tag, props = {}, ...children) {
+  const el = Object.assign(document.createElement(tag), props);
+  el.append(...children);
+  return el;
+}
+
+const CONTROLS = {
+  switch({ name, label }) {
+    const button = make('button', { type: 'button', className: 'switch' });
+    button.setAttribute('role', 'switch');
+    button.setAttribute('aria-label', label);
+    const show = () => button.setAttribute('aria-checked', save.settings[name]);
+    button.onclick = () => { setSetting(name, !save.settings[name]); show(); };
+    show();
+    return button;
+  },
+  choice({ name, label, options }) {
+    const group = make('div', { className: 'choice' });
+    group.setAttribute('role', 'group');
+    group.setAttribute('aria-label', label);
+    const show = () => [...group.children].forEach((b, i) => b.setAttribute('aria-pressed', save.settings[name] === options[i][0]));
+    for (const [value, text] of options) {
+      group.append(make('button', { type: 'button', textContent: text, onclick() { setSetting(name, value); show(); } }));
+    }
+    show();
+    return group;
+  },
+  slider({ name, label, min, max }) {
+    const slider = make('input', { type: 'range', min, max, step: .05, value: save.settings[name] });
+    slider.setAttribute('aria-label', label);
+    slider.oninput = () => setSetting(name, +slider.value);
+    return slider;
+  },
+};
+
+export function createMenu({ phone, onResume, onRestart, onReplay }) {
+  const menu = document.getElementById('menu'), resume = document.getElementById('resume');
+  const list = document.getElementById('settings');
+  for (const row of ROWS) {
+    if (row.waits || (row.only === 'phone' && !phone)) continue;
+    const label = make('span', { textContent: row.label });
+    list.append(make('div', { className: 'row' }, label, CONTROLS[row.kind](row)));
+    if (!row.note) continue;
+    const note = make('small', { textContent: row.note, hidden: true }), before = save.settings[row.name];
+    label.append(note);
+    onSetting((name, value) => { if (name === row.name) note.hidden = value === before; });
+  }
+  // scenes that were reached once can be played again
+  const scenes = make('div', { className: 'choice' }), sceneRow = make('div', { className: 'row' }, make('span', { textContent: 'Play again' }), scenes);
+  list.append(sceneRow);
+  function listScenes() {
+    const reached = reachedScenes();
+    sceneRow.hidden = !reached.length;
+    scenes.replaceChildren(...reached.map(scene => make('button', { type: 'button', textContent: scene.name, onclick() { onReplay(scene); } })));
+  }
+  resume.onclick = onResume;
+  document.getElementById('restart').onclick = onRestart;
+  return {
+    open() { listScenes(); menu.hidden = false; list.scrollTop = 0; resume.focus({ preventScroll: true }); },
+    close() { menu.hidden = true; document.activeElement?.blur(); },
+  };
+}

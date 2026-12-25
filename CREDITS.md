@@ -1,0 +1,22 @@
+# Credits
+
+Add a line here for every file that enters the game: what it is, where it came from, and its licence.
+
+| What | Source | Licence |
+|---|---|---|
+| Stone and bark textures, rainforest light | Poly Haven and ambientCG; the mossy bark `bark0` is "Jolcham Oak Bark 01" from Poly Haven | CC0 (free for any use) |
+| Forest floor: `litter`, `moss` | Poly Haven: "Forest Leaves 03" by Rob Tuytel and Dimitrios Savva, "Forest Leaves 02" by Rob Tuytel | CC0 |
+| Grass in `grass.webp`, fern in `leaves.webp` | Poly Haven: "Grass Medium 01", "Fern 02" | CC0 |
+| Single leaves in `leaves.webp`: broad plants, and the twigs of sal, peepal, jamun and small trees that `npm run twigs` builds from them | ambientCG: LeafSet002, LeafSet022, LeafSet023, LeafSet024 | CC0 |
+| `three` 0.180.0 | three.js authors | MIT, text in `node_modules/three/LICENSE` |
+| Tiro Devanagari Hindi font | The Indigo Project Authors | SIL Open Font License 1.1 |
+| Temple, camp, hut, stream, trees, plants, lamp, fire, stars, mist and light; `awake.mp4`, `awake.webm` (a silent black film) | Made in code for this game | Yours |
+| Forest, tanpura, footstep and lamp sounds | Made in code for this game | Yours |
+| The painted scroll: all pictures in `public/scroll/` | Painted with Nano Banana Pro (Google) through fal.ai, cut into layers by `npm run scroll` | Marked "Commercial use" on fal.ai, checked 25 December 2026 |
+| All voices in `public/voice/` | ElevenLabs Eleven v4 through fal.ai, voices Bill, Liam and Daniel. The parrot is Dhruva's voice, changed by `npm run voices` | The same |
+| Deer, monkey, both parrots, pot, sandals and basket in `public/models/` | Pictures by Nano Banana Pro and Nano Banana 2 (Google); 3D models by Hunyuan3D 3.1 Pro (Tencent: deer, monkey) and Tripo P1 (Tripo: the others), all through fal.ai, 25 December 2026 | The same |
+| `flute.mp3` | One note by ElevenLabs Music through fal.ai, played as a melody by `npm run flute`. The melody was written for this game | The same. The melody is yours |
+| `stream`, `night`, `fire`, `bell`, `drink`, `sparks`, `catch`, `blow`, `hiss`, `rustle`, `lay`, `slide`, `stick`, `slip`, `clack`, `wings`, `squawk`, `monkey`, `sniff`, `roast`, `koel`, `peacock`, `frog` in `public/snd/` | ElevenLabs Sound Effects v2 through fal.ai | The same |
+| `hum.mp3`, `drum.mp3`, `unroll.mp3` | ElevenLabs Sound Effects v2 through fal.ai. The tune of `hum.mp3` was written for this game | The same. The tune is yours |
+
+The three.js licence asks that its text travels with the game. The credits screen in Stage 8 must include it, along with the font's.

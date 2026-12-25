@@ -1,0 +1,27 @@
+# Only the game, and the tools that make its pictures, sounds and light, go into Git. The project on GitHub is public.
+# The first line skips everything. Each line with "!" lets one thing in again.
+# So a new file or folder at this level stays out until it is named here.
+/*
+
+!/.gitignore
+!/.node-version
+!/index.html
+!/package.json
+!/package-lock.json
+!/vite.config.js
+# licences that must travel with the game
+!/CREDITS.md
+!/src/
+!/public/
+!/tools/
+# builds the game and puts it online
+!/.github/
+
+# docs/, CLAUDE.md and START_HERE.md stay out on purpose: they are private notes. Keep your own backup of them.
+
+# never, wherever they are
+.env
+.env.*
+.gitkeep
+.DS_Store
+*.log

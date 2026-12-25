@@ -1,0 +1,44 @@
+{
+  "name": "dhruva-exile",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "predev": "node tools/check.mjs",
+    "dev": "node node_modules/vite/bin/vite.js --host",
+    "prebuild": "node tools/check.mjs",
+    "build": "node node_modules/vite/bin/vite.js build",
+    "prepreview": "node tools/check.mjs",
+    "preview": "node node_modules/vite/bin/vite.js preview --host",
+    "bake": "node tools/bake.mjs",
+    "shrink": "node tools/shrink.mjs",
+    "shot": "node tools/shot.mjs",
+    "shot:firefox": "node tools/shot-firefox.mjs",
+    "lines": "node tools/lines.mjs",
+    "voices": "node tools/voices.mjs",
+    "scroll": "node tools/scroll.mjs",
+    "tune": "node tools/tune.mjs",
+    "flute": "node tools/flute.mjs",
+    "sounds": "node tools/sounds.mjs",
+    "textures": "node tools/textures.mjs",
+    "twigs": "node tools/twigs.mjs",
+    "speed": "node tools/speed.mjs"
+  },
+  "engines": {
+    "node": ">=20.19"
+  },
+  "dependencies": {
+    "@fontsource/tiro-devanagari-hindi": "^5.3.1",
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@gltf-transform/functions": "^4.5.1",
+    "draco3dgltf": "^1.5.9",
+    "meshoptimizer": "^1.3.0",
+    "playwright": "^1.66.1",
+    "sharp": "^0.35.6",
+    "vite": "^8.4.6"
+  }
+}

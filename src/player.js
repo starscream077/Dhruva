@@ -1,0 +1,147 @@
+// The player's body: walking, running, hopping, looking. The camera is the player's eyes.
+import { clamp } from './world.js';
+
+const EYES = 1.62;               // metres above the feet
+const WALK = 2.1, RUN = 3.6;     // metres a second
+const STRIDE = .78, RUN_STRIDE = 1.15;
+const STEP_UP = .3;              // the highest edge he walks over without jumping
+const GRAVITY = 9.8, HOP = Math.sqrt(2 * GRAVITY * .45); // a hop of 0.45 m
+const LOOK_DOWN = -1.2, LOOK_UP = 1.3;
+const SLIP = .85;                // seconds a slip lasts
+
+// the directions in which somebody at `from` sees the point x, y, z; the same object every time
+const aimed = { yaw: 0, pitch: 0 };
+export function aimAt(from, x, y, z) {
+  const dx = x - from.x, dy = y - from.y, dz = z - from.z;
+  aimed.yaw = Math.atan2(-dx, -dz);
+  aimed.pitch = Math.atan2(dy, Math.hypot(dx, dz));
+  return aimed;
+}
+
+export class Player {
+  constructor({ camera, sound, calm }) {
+    this.camera = camera;
+    this.sound = sound;
+    this.calm = calm; // the person asked their device for less motion: no head bob
+    this.shoes = null; // 'wood' for the golden sandals, 'bare' without them, null where it does not matter
+    this.x = this.z = this.y = 0;
+    this.stand(0, 0, 0, 0, 0);
+  }
+
+  // put him somewhere, standing still
+  stand(x, z, floor, yaw, pitch) {
+    this.x = x;
+    this.z = z;
+    this.y = floor + EYES; // eye height, follows the ground softly
+    this.yaw = this.toYaw = yaw;
+    this.pitch = this.toPitch = pitch;
+    this.vx = this.vz = 0;
+    this.air = this.rise = 0; // height above the ground while hopping, and speed upward
+    this.stride = 0;
+    this.bob = 0;
+    this.idle = 0;
+    this.used = false; // true once the player has walked by themselves
+    this.low = this.sunk = 0; // how far he should kneel down, in metres, and how far he has
+    this.still = false;       // busy with his hands: he stays where he is
+    this.slipping = 0;        // seconds left of a slip
+    this.tilt = 0;
+  }
+
+  get inAir() { return this.air > 0 || this.rise > 0; }
+
+  jump() {
+    if (this.inAir || this.still || this.low > .2) return false;
+    this.rise = HOP;
+    return true;
+  }
+
+  // his feet go one way and the view leans the other; no fall
+  slip() {
+    if (this.slipping > 0) return;
+    this.slipping = SLIP;
+    this.side = Math.random() < .5 ? -1 : 1;
+    const speed = Math.max(1.5, Math.hypot(this.vx, this.vz) * 1.1), way = Math.atan2(this.vx, this.vz) + this.side * .35;
+    this.slideX = Math.sin(way) * speed;
+    this.slideZ = Math.cos(way) * speed;
+  }
+
+  // may he stand at x, z, coming from where he is now?
+  canGo(place, x, z) {
+    if (!place.canStand(x, z)) return false;
+    if (Math.abs(place.floorAt(x, z) - place.floorAt(this.x, this.z)) > STEP_UP + this.air) return false;
+    for (const [bx, bz, r] of place.blocks) { // round things; he may always walk away from one, never deeper in
+      const d = (x - bx) ** 2 + (z - bz) ** 2;
+      if (d < r * r && d < (this.x - bx) ** 2 + (this.z - bz) ** 2) return false;
+    }
+    return true;
+  }
+
+  // guide: null, or { vx, vz, yaw, pitch } while the place leads him along by itself
+  update(dt, input, place, guide) {
+    const ease = 1 - Math.exp(-dt * 6);
+
+    this.toYaw += input.turnYaw;
+    this.toPitch = clamp(this.toPitch + input.turnPitch, LOOK_DOWN, LOOK_UP);
+    if (guide) {
+      this.toYaw += Math.atan2(Math.sin(guide.yaw - this.yaw), Math.cos(guide.yaw - this.yaw)) * dt * 1.1;
+      this.toPitch += (guide.pitch - this.toPitch) * dt * 1.1;
+    }
+    const glide = 1 - Math.exp(-dt * (input.locked ? 45 : 20)); // a mouse should answer at once, a thumb should feel smooth
+    this.yaw += (this.toYaw - this.yaw) * glide;
+    this.pitch += (this.toPitch - this.pitch) * glide;
+
+    const forward = this.still ? 0 : input.forward, side = this.still ? 0 : input.side;
+    const pushing = Math.abs(forward) + Math.abs(side) > .05;
+    if (pushing || input.looking) this.idle = 0; else this.idle += dt;
+    if (pushing) this.used = true;
+
+    if (guide) {
+      this.vx += (guide.vx - this.vx) * ease;
+      this.vz += (guide.vz - this.vz) * ease;
+    } else {
+      const speed = (input.run ? RUN : WALK) * (this.shoes === 'bare' ? 1.1 : 1) * (1 - .6 * Math.min(1, this.sunk)) / Math.max(1, Math.hypot(forward, side));
+      const sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
+      this.vx += ((-sin * forward + cos * side) * speed - this.vx) * ease;
+      this.vz += ((-cos * forward - sin * side) * speed - this.vz) * ease;
+    }
+    if (this.slipping > 0) {
+      this.slipping = Math.max(0, this.slipping - dt);
+      const k = (this.slipping / SLIP) ** 1.5; // fast at first, then the foot finds hold
+      this.vx = this.slideX * k;
+      this.vz = this.slideZ * k;
+    }
+
+    // walk; along a wall, slide
+    const oldX = this.x, oldZ = this.z, x = oldX + this.vx * dt, z = oldZ + this.vz * dt;
+    if (this.canGo(place, x, z)) { this.x = x; this.z = z; }
+    else if (this.canGo(place, x, oldZ)) this.x = x;
+    else if (this.canGo(place, oldX, z)) this.z = z;
+    const moved = Math.hypot(this.x - oldX, this.z - oldZ), pace = moved / dt;
+
+    if (this.inAir) {
+      this.rise -= GRAVITY * dt;
+      this.air = Math.max(0, this.air + this.rise * dt);
+      if (this.air === 0) { this.rise = 0; this.step(place); }
+    } else {
+      const before = Math.floor(this.stride);
+      this.stride += moved / (pace > (WALK + RUN) / 2 ? RUN_STRIDE : STRIDE);
+      if (Math.floor(this.stride) !== before) this.step(place);
+    }
+
+    const floor = place.floorAt(this.x, this.z) + EYES;
+    this.y += (floor - this.y) * (1 - Math.exp(-dt * 9));
+    this.sunk += (this.low - this.sunk) * (1 - Math.exp(-dt * 4.5));
+    const lean = this.slipping > 0 && !this.calm ? Math.sin((1 - this.slipping / SLIP) * Math.PI) * .07 * this.side : 0; // 4 degrees
+    this.tilt += (lean - this.tilt) * (1 - Math.exp(-dt * 16));
+    const bob = this.calm || this.inAir ? 0 : Math.min(1, pace / 1.5 || 0);
+    this.bob += (bob - this.bob) * ease;
+    const swing = this.stride * Math.PI;
+    this.camera.position.set(
+      this.x + Math.cos(swing) * .012 * this.bob * Math.cos(this.yaw),
+      this.y - this.sunk + this.air + (Math.abs(Math.sin(swing)) - .5) * .034 * this.bob,
+      this.z);
+    this.camera.rotation.set(this.pitch, this.yaw, Math.cos(swing) * .0025 * this.bob + this.tilt, 'YXZ');
+  }
+
+  step(place) { this.sound.step(place.surfaceAt(this.x, this.z) === 'stone', this.shoes); }
+}

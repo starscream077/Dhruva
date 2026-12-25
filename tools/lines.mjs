@@ -1,0 +1,49 @@
+// Reads every spoken line from the tables in docs/STORY.md and writes src/lines.js: "npm run lines".
+// So the script lives in one place. Change a line in STORY.md, run this, and the subtitle follows.
+// It also says which recordings no longer match what is written.
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+
+const STORY = 'docs/STORY.md', VOICE = 'public/voice/', SPOKEN = 'tools/spoken.json';
+
+// { s0a: { who: 'N', text: 'In Anandarajya, ...' }, ... } in the order of the story
+export function readScript() {
+  const lines = {};
+  for (const row of readFileSync(STORY, 'utf8').split('\n')) {
+    const cells = row.split('|').map(c => c.trim());
+    if (cells.length < 5 || !/^s\d+[a-z]+$/.test(cells[1])) continue;
+    const said = cells[3]
+      .replace(/\*?\((?:[^()]|\([^()]*\))*\)\*?/g, ' ') // stage directions and answers stand in brackets
+      .replace(/\*\*?/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const [, who, text] = said.match(/^(DK|[NDPKYSG]):\s*(.+)$/) ?? [];
+    if (!who) { console.log(`! ${cells[1]}: no speaker found in "${cells[3]}"`); continue; }
+    if (lines[cells[1]]) console.log(`! ${cells[1]} appears twice`);
+    lines[cells[1]] = { who, text };
+  }
+  return lines;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const script = readScript(), spoken = existsSync(SPOKEN) ? JSON.parse(readFileSync(SPOKEN, 'utf8')) : {};
+  const quote = s => `'${s.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+  let voiced = 0;
+  const rows = Object.entries(script).map(([id, { who, text }]) => {
+    const file = `${VOICE}${id}.mp3`;
+    let voice = 0;
+    if (existsSync(file)) {
+      voice = +(statSync(file).size * 8 / 64000).toFixed(1); // the files are always 64 kbit a second
+      voiced++;
+      if (spoken[id] !== text) console.log(`! ${id} was changed after it was recorded. Record it again:\n    said    ${spoken[id]}\n    script  ${text}`);
+    }
+    return `  ${id}: { who: '${who}', text: ${quote(text)}${voice ? `, voice: ${voice}` : ''} },`;
+  });
+  writeFileSync('src/lines.js', `// Made by "npm run lines" from the tables in docs/STORY.md. Do not edit here: change the line there and run it again.
+// voice: length of public/voice/<id>.mp3 in seconds; left out while a line has no recording.
+export const LINES = {
+${rows.join('\n')}
+};
+`);
+  console.log(`src/lines.js: ${rows.length} lines, ${voiced} with a voice`);
+}

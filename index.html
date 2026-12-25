@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dhruva: Exile</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0c100c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="icon" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<canvas id="view" aria-label="A clearing beside a forest stream at sunset"></canvas>
+
+<main id="title">
+  <h1>Dhruva: Exile</h1>
+  <p>A prince who only knew how to give orders learns to ask.</p>
+  <div id="bar"></div>
+  <p id="stage" role="status">Finding the path</p>
+  <div id="starts">
+    <button id="enter">Enter the forest</button>
+    <button id="continue" hidden>Continue</button>
+  </div>
+  <p id="tip" hidden>For full screen on an iPhone, tap Share, then Add to Home Screen.</p>
+</main>
+
+<p id="hint" role="status"></p>
+<p id="turn">Turn your phone sideways.</p>
+<p id="subtitle" aria-live="polite"><b></b><span></span></p>
+
+<div id="stick" aria-hidden="true"><i></i></div>
+<div id="buttons">
+  <button id="action" tabindex="-1">
+    <svg class="around" viewBox="0 0 100 100" aria-hidden="true"><circle class="ring" cx="50" cy="50" r="46"/></svg>
+    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path/></svg>
+    <kbd>E</kbd><span class="word"></span>
+  </button>
+  <button id="voice" tabindex="-1"><kbd>Q</kbd><span class="word">Command</span></button>
+  <button id="jump" tabindex="-1"><kbd>Space</kbd><span class="word">Jump</span></button>
+</div>
+<button id="skip" tabindex="-1"><kbd>Space</kbd><span>Skip</span></button>
+<button id="pause" tabindex="-1" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 5.5v13M15.5 5.5v13"/></svg></button>
+
+<section id="menu" aria-label="Paused" hidden>
+  <div id="choices">
+    <h2>Paused</h2>
+    <button id="resume">Resume</button>
+    <button id="restart">Back to the title</button>
+  </div>
+  <div id="settings"></div>
+</section>
+
+<script type="module" src="/src/main.js"></script>
+</body>
+<!-- Textures and leaves: Poly Haven and ambientCG (CC0). Library: three.js (MIT). Everything else: CREDITS.md -->
+</html>

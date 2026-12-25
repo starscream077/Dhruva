@@ -1,0 +1,464 @@
+// Start-up, and the order in which things happen: title, scroll, walk in, play, travel, pause.
+import '@fontsource/tiro-devanagari-hindi';
+import * as THREE from 'three';
+import { createEngine } from './engine/engine.js';
+import { createPipeline } from './engine/pipeline.js';
+import { createPace } from './engine/pace.js';
+import { wentBadly } from './engine/speed.js';
+import { halve } from './engine/assets.js';
+import { shrinkPictures } from './models.js';
+import { makeMarker } from './engine/effects.js';
+import { Sound } from './audio.js';
+import { Player } from './player.js';
+import { Things } from './things.js';
+import { createInput } from './input.js';
+import { createHud } from './hud.js';
+import { createMenu } from './menu.js';
+import { createScroll } from './scroll.js';
+import { save, onSetting, startOver } from './save.js';
+import { SCENES, sceneById, sceneAfter, savedScene, askedScene, reach, createSay } from './story.js';
+import { fillScreen, keepAwake, letSleep, toggleFullScreen, whenScreenShrinks, isPhone, isApple, isInstalled } from './screen.js';
+import camp from './places/camp.js';
+import temple from './places/temple.js';
+
+const PLACES = { camp, temple }; // every built place, by the name that story.js uses
+
+const $ = id => document.getElementById(id), page = document.body.classList;
+const still = !!window.__still; // set by "npm run shot": hold still for a picture
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const phone = isPhone || still;
+const settings = save.settings;
+const TO_REAL = 2;              // seconds for the paint to become real
+const MIST_CLOSES = 1.5;        // seconds for the mist to hide a change of place
+
+const rest = () => new Promise(r => setTimeout(r, 0)); // lets the loading bar move
+function progress(share, text) {
+  $('bar').style.setProperty('--f', share);
+  if (text) $('stage').textContent = text;
+}
+function fail(text) {
+  page.remove('ready', 'begun', 'playing', 'paused', 'painted');
+  $('stage').textContent = text;
+  $('bar').hidden = true;
+}
+
+async function start() {
+  const engine = createEngine($('view'), { phone });
+  const { camera, canvas, renderer, scene, U } = engine;
+  if (engine.slow) shrinkPictures(picture => halve(picture, engine));
+  const pipeline = createPipeline(engine, { phone, still, calm });
+  const sound = new Sound();
+  const player = new Player({ camera, sound, calm });
+  const things = new Things(camera);
+  const hud = createHud({ settings, phone });
+  const say = createSay({ sound, hud });
+  const input = createInput({ canvas, stick: $('stick'), buttons: hud, phone, settings });
+  const marker = makeMarker(engine);
+  scene.add(marker.dot);
+  const scroll = createScroll({ engine, sound, hud, say, calm });
+  const ctx = { engine, pipeline, sound, player, things, hud, input, settings, say, phone, calm, progress, rest, goTo, film };
+  const asked = askedScene();
+  // the place where the player will go on, or the forest behind the title; test pictures may ask for another one
+  let place = PLACES[still ? window.__place : (asked.scene ?? savedScene())?.place] ?? PLACES[sceneAfter('scroll').place];
+  let mist = null; // a change of place that is under way: { to, thick, closing, waiting }
+
+  function draw(time, everything) {
+    place.light(ctx, time);
+    if (mist) pipeline.look.exposure.value *= 1 - .55 * mist.thick; // thick mist in front of the sun would be blinding
+    marker.pixels.value = pipeline.size.height;
+    camera.updateMatrixWorld();
+    place.sift(everything);
+    pipeline.draw(time);
+  }
+
+  await open(place);
+  // Builds a place and gets the graphics card ready for it.
+  async function open(next) {
+    await next.build(ctx);
+    if (!pipeline.ready) pipeline.resize();
+    progress(.95);
+    await rest();
+    camera.position.set(0, 1.6, 17);
+    camera.rotation.set(0, 0, 0);
+    camera.updateMatrixWorld();
+    await renderer.compileAsync(scene, camera);
+    place = next;
+    await rehearse();
+  }
+
+  // Draws the main views once, lamp lit and firefly out, and waits for the graphics card to finish each one.
+  // What is still hidden is drawn too: the deer must not make the picture stumble at the moment she appears.
+  async function rehearse() {
+    const gl = renderer.getContext(), one = new Uint8Array(4), hidden = new THREE.WebGLRenderTarget(4, 4), shy = [], culled = [];
+    scene.traverse(o => {
+      if (!o.visible && !o.isInstancedMesh) shy.push(o);
+      if (o.isMesh && !o.isInstancedMesh && o.frustumCulled) culled.push(o);
+    });
+    shy.forEach(o => { o.visible = true; });
+    culled.forEach(o => { o.frustumCulled = false; });
+    for (const [x, y, z, yaw] of place.rehearsal) {
+      camera.position.set(x, y, z);
+      camera.rotation.set(0, yaw, 0);
+      place.light(ctx, 0);
+      U.uLit.value.set(10, 1, 0, 1);
+      camera.updateMatrixWorld();
+      place.sift(true);
+      pipeline.draw(0, page.contains('ready') ? hidden : null); // during play nobody may see this
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, one);
+      progress(.97);
+      await rest();
+    }
+    shy.forEach(o => { o.visible = false; });
+    culled.forEach(o => { o.frustumCulled = true; });
+    hidden.dispose();
+  }
+
+  // ---------- scenes ----------
+  //   title    the menu            scroll   the painted scroll
+  //   arrive   the camera walks in           play     the player walks
+  //   film     the place moves the camera, for example while he falls asleep
+  let mode = 'title', paused = false, redraw = false;
+  let clock = 0, modeTime = 0; // seconds; they stop while paused
+  let paint = 0;               // how much of the picture is still painted, 1 to 0
+  let paper = null;            // the painted picture while it is becoming real
+  let current = null;          // the scene that is being played
+  let filmStep = null;         // moves the camera in a film: (seconds) => true when it is over
+
+  // Must run straight from the tap: full screen, sound and hiding the mouse are refused otherwise.
+  function begin(scene, fresh) {
+    if (mode !== 'title') return;
+    keepAwake();
+    fillScreen();
+    input.hideMouse();
+    sound.start();
+    if (fresh) startOver();
+    page.add('begun');
+    enterScene(scene);
+    // Whoever goes on from a saved scene does not see the scroll: give its memory back.
+    if (scene.id !== 'scroll') scroll.load().then(() => { if (current === scene && mode !== 'title') scroll.free(); }, () => {});
+  }
+
+  // Starts a scene in the place that is already open.
+  function enterScene(scene) {
+    reach(scene.id);
+    current = scene;
+    modeTime = 0;
+    if (scene.id === 'scroll') {
+      mode = 'scroll';
+      page.add('painted');
+      page.remove('playing');
+      sound.only({ tanpura: .16 }, 2);
+      scroll.load().catch(e => { console.error(e); scrollEnds(); }); // without its pictures, go straight into the forest
+      scroll.begin();
+      return;
+    }
+    sound.only({ forest: .9, tanpura: .22 }, 4);
+    pipeline.look.fade.value = 1;
+    place.enter(ctx);
+    play();
+  }
+
+  // The torn end of the scroll becomes the forest, and we are already walking into it.
+  function scrollEnds() {
+    if (mode !== 'scroll') return;
+    const next = sceneAfter('scroll');
+    reach(next.id);
+    current = next;
+    page.remove('painted', 'skippable');
+    sound.only({ forest: .9, tanpura: .22 }, 3);
+    mode = 'arrive';
+    modeTime = 0;
+    place.cameraJumped();
+    if (!scroll.ready) return;
+    const { width, height } = canvas;
+    paper = new THREE.WebGLRenderTarget(width, height, { depthBuffer: false });
+    pipeline.paint.paper.value = paper.texture;
+    pipeline.paint.wide.value = innerWidth / innerHeight;
+    paint = 1;
+  }
+  function paintIsGone() {
+    paint = pipeline.paint.amount.value = 0;
+    pipeline.paint.paper.value = null;
+    paper?.dispose();
+    paper = null;
+    scroll.free();
+  }
+
+  function play() {
+    mode = 'play';
+    place.cameraJumped();
+    input.release();
+    input.on = !paused;
+    page.add('playing');
+    const from = { x: player.x, z: player.z };
+    const [walkingThumb, lookingThumb] = settings.leftHanded ? ['Right', 'Left'] : ['Left', 'Right'];
+    let turned = 0;
+    hud.teach([
+      { text: phone ? `${walkingThumb} thumb to walk` : 'W A S D to walk', done: () => player.used && Math.hypot(player.x - from.x, player.z - from.z) > 1 },
+      { text: phone ? `${lookingThumb} thumb to look` : input.locked ? 'Mouse to look' : 'Drag to look', done: () => (turned += Math.abs(input.turnYaw)) > .5 },
+      ...place.lessons?.(ctx) ?? [],
+    ]);
+  }
+
+  // The place takes the camera. When `step` returns true, the scene is over.
+  function film(step) {
+    mode = 'film';
+    modeTime = 0;
+    filmStep = step;
+    input.on = false;
+    input.release();
+    hud.clear();
+    page.remove('playing');
+  }
+  function sceneEnds() {
+    const next = sceneAfter(current.id);
+    if (next) { goTo(next.id); return; }
+    backToTitle();
+    letSleep();
+    hud.hint(`Next comes: ${SCENES[SCENES.indexOf(current) + 1]?.name.toLowerCase() ?? 'the end'}. It is still being built.`, 14);
+  }
+
+  // Goes to another scene. Mist thickens, the place is exchanged behind it, and the mist thins again.
+  function goTo(id) {
+    if (mist || mode === 'title') return;
+    const scene = sceneById(id);
+    mist = { to: scene, thick: 0, closing: true, waiting: false };
+    input.on = false;
+    input.release();
+    hud.clear();
+  }
+  function driftMist(dt) {
+    if (!mist || mist.waiting) return;
+    mist.thick = Math.min(1, Math.max(0, mist.thick + (mist.closing ? dt : -dt) / MIST_CLOSES));
+    U.uThick.value = mist.thick ** 3 * 1.6;
+    if (mist.closing && mist.thick === 1) {
+      mist.waiting = true;
+      const { to } = mist; // after this frame, so that nothing is taken apart while it is being drawn
+      setTimeout(() => changePlace(to).catch(e => { console.error(e); fail('The next place could not load. Check your connection and reload.'); }));
+    } else if (!mist.closing && mist.thick === 0) mist = null;
+  }
+  async function changePlace(scene) {
+    const job = mist, next = PLACES[scene.place] ?? place;
+    if (next !== place || mist.fresh) {
+      place.leave(ctx);
+      await open(next);
+      place.cameraJumped();
+    } else place.reset();
+    if (mist !== job) return; // the player went back to the title meanwhile
+    mist.waiting = false;
+    mist.closing = false;
+    enterScene(scene);
+  }
+
+  function backToTitle() {
+    mode = 'title';
+    modeTime = 0;
+    input.on = false;
+    input.release();
+    input.freeMouse();
+    hud.clear();
+    sound.hush();
+    sound.only({ forest: .9, tanpura: .22 }, 2);
+    if (paper) paintIsGone();
+    mist = null;
+    U.uThick.value = 0;
+    place.reset();
+    place.cameraJumped();
+    page.remove('begun', 'playing', 'painted', 'skippable');
+    offerStart();
+    prepareScroll();
+  }
+
+  // What the title offers: go on from the last scene, or start from the beginning.
+  function offerStart() {
+    const saved = asked.scene ?? savedScene();
+    $('continue').hidden = !saved;
+    $('continue').textContent = asked.scene ? `Test: ${asked.scene.name}` : 'Continue';
+    $('enter').textContent = saved ? 'Start again' : 'Enter the forest';
+    page.toggle('saved', !!saved);
+    if (asked.problem) hud.hint(asked.problem, 12);
+  }
+  const goOn = () => begin(asked.scene ?? savedScene(), false);
+  const startNew = () => begin(SCENES[0], true);
+
+  // The scroll is fetched while the title is showing, so that Start never has to wait for it.
+  function prepareScroll() { if (!still) scroll.load().catch(e => console.error(e)); }
+
+  // ---------- pause ----------
+  const menu = createMenu({
+    phone,
+    onResume: resume,
+    onRestart() { closeMenu(); sound.resume(); backToTitle(); letSleep(); },
+    onReplay(scene) { // straight from the tap, like `begin`
+      closeMenu();
+      sound.resume();
+      backToTitle();
+      begin(scene, false);
+    },
+  });
+
+  function pause() {
+    if (paused || mode === 'title') return;
+    paused = true;
+    input.on = false;
+    input.release();
+    input.freeMouse();
+    sound.pause();
+    letSleep();
+    page.add('paused');
+    menu.open();
+  }
+  function closeMenu() {
+    paused = false;
+    page.remove('paused');
+    menu.close();
+  }
+  function resume() { // straight from the tap, like `begin`
+    if (!paused) return;
+    keepAwake();
+    fillScreen();
+    input.hideMouse();
+    sound.resume();
+    closeMenu();
+    input.on = mode === 'play' && !mist;
+  }
+
+  whenScreenShrinks(pause);
+  input.onPause = pause;
+  input.onMouseFree = pause; // Esc, or another window
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { pause(); sound.pause(); } else if (!paused) sound.resume();
+  });
+
+  // ---------- Voice and Jump ----------
+  input.onVoice = () => { hud.pressVoice(); hud.buzz(); place.voice?.(ctx); };
+  input.onJump = () => { if (player.jump()) hud.buzz(); };
+
+  // ---------- buttons, keys and settings ----------
+  $('tip').hidden = !(isPhone && isApple && !isInstalled);
+  $('enter').onclick = startNew;
+  $('continue').onclick = goOn;
+  $('pause').onclick = pause;
+  $('skip').onclick = () => scroll.skip();
+  addEventListener('keydown', e => {
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === 'KeyF') toggleFullScreen();
+    if (e.code === 'Escape' && (mode === 'arrive' || mode === 'scroll')) pause();
+    if (mode === 'scroll' && !paused && (e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); scroll.skip(); }
+    if (mode === 'title' && page.contains('ready') && document.activeElement === document.body && ['Enter', 'Space', 'KeyE'].includes(e.code)) {
+      e.preventDefault();
+      if ($('continue').hidden) startNew(); else goOn();
+    }
+  });
+
+  function apply(name) {
+    const value = settings[name];
+    if (name === 'textSize') document.documentElement.style.setProperty('--text', ['18px', '23px', '29px'][value - 1] ?? '18px');
+    if (name === 'leftHanded') page.toggle('left', value);
+    if (name === 'subtitles' && !value) hud.hideSubtitle();
+    if (name === 'picture') { pace.setQuality(value); redraw = true; }
+    if (name.startsWith('sound')) sound.setLevel(name, value);
+  }
+
+  // ---------- the loop ----------
+  function show(everything) {
+    if (mode === 'scroll') { scroll.draw(); return; }
+    if (paint > 0 && paper) { // first the painting, then the real picture that grows through it
+      scroll.draw(paper);
+      pipeline.paint.amount.value = paint;
+    }
+    draw(clock, everything);
+  }
+  function frame(dt) {
+    if (paused) { // the last picture stays on the screen, and the phone rests
+      if (!redraw) return false;
+      redraw = false;
+      show(true);
+      return false;
+    }
+    if (mist?.waiting) return false; // a new place is being built behind the mist
+    clock += dt;
+    modeTime += dt;
+    hud.update(dt);
+
+    if (mode === 'scroll') {
+      const over = scroll.update(dt);
+      page.toggle('skippable', scroll.canSkip);
+      if (over) scrollEnds();
+      show();
+      return false; // light work; it says nothing about how fast the forest can be drawn
+    }
+    if (paint > 0) {
+      scroll.update(dt);
+      paint -= dt / TO_REAL;
+      if (paint <= 0) paintIsGone();
+    }
+    driftMist(dt);
+    if (mode === 'title') {
+      place.title(ctx, modeTime);
+      pipeline.look.fade.value = Math.min(1, modeTime / 1.6);
+    }
+    if (mode === 'arrive' && place.arrive(ctx, modeTime)) play();
+    if (mode === 'play') {
+      input.update(dt);
+      player.update(dt, input, place, place.guide(ctx));
+      things.update(dt, input.action);
+      hud.setAction(mist ? null : things.current);
+      hud.learn(dt);
+      place.update(ctx, dt);
+    }
+    if (mode === 'film') {
+      place.update(ctx, dt);
+      if (!mist && filmStep(modeTime)) sceneEnds();
+    }
+    marker.update(dt, mode === 'play' && !mist ? things.current ?? place.goal?.(ctx) : null);
+    show();
+    return paint <= 0;
+  }
+
+  const pace = createPace(engine, pipeline, { isWaiting: () => mode === 'title', onLean: yes => place.lean(yes) });
+  let resizing = 0;
+  addEventListener('resize', () => {
+    clearTimeout(resizing);
+    resizing = setTimeout(() => { pipeline.resize(); pipeline.paint.wide.value = innerWidth / innerHeight; place.cameraJumped(); redraw = true; }, 120);
+  });
+  canvas.addEventListener('webglcontextlost', e => {
+    e.preventDefault();
+    renderer.setAnimationLoop(null);
+    wentBadly();
+    fail('The picture was lost to save memory. Reload to start again.');
+  });
+
+  page.toggle('touch', phone);
+  place.title(ctx, 0);
+  draw(0, true);
+  progress(1);
+  offerStart();
+  page.add('ready');
+
+  if (still) { // "npm run shot" takes over
+    window.game = {
+      ctx, place, draw, rehearse, scroll, pipeline, Target: THREE.WebGLRenderTarget,
+      picture([x, y, z, atX, atY, atZ], time, lit) {
+        place.pretend(lit);
+        camera.position.set(x, y, z);
+        camera.lookAt(atX, atY, atZ);
+        draw(time, true);
+        return { triangles: pipeline.triangles, calls: pipeline.calls };
+      },
+      // the scroll at this second of the opening
+      async scrollPicture(seconds) { await scroll.load(); scroll.jump(seconds); scroll.draw(); },
+    };
+    return;
+  }
+  if (import.meta.env.DEV) { // only while developing
+    window.game = { ctx, scroll, pace, frame, get place() { return place; }, now: () => ({ mode, paused, clock, paint, mist: !!mist }), rebuild(id) { goTo(id); mist.fresh = true; } };
+  }
+  Object.keys(settings).forEach(apply);
+  onSetting(apply);
+  pace.start(frame);
+  prepareScroll();
+}
+
+if (!document.createElement('canvas').getContext('webgl2')) fail('This scene needs WebGL 2, which this browser does not offer.');
+else start().catch(e => { console.error(e); fail('The scene could not load. Check your connection and reload.'); });

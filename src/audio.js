@@ -1,0 +1,152 @@
+// All sound is played from finished clips (public/snd/ and public/voice/), so the phone does no sound-making while it draws.
+//
+//   forest, stream, steps, clips ─┐
+//   tanpura, flute ─ music ───────┴─ world ─┐      `world` goes down while somebody speaks
+//   voices ─────────────────────────────────┴─ out
+// seconds in each loop; the files are .4 s longer so the join cannot be heard
+const LOOPS = { forest: 32, tanpura: 19.2, stream: 20, night: 22, fire: 15 };
+const MUSIC = ['tanpura', 'flute'];
+const LOUDEST = .85, BEHIND_A_VOICE = .5;    // .5 is 6 decibels down
+
+export class Sound {
+  constructor() {
+    this.clips = {};
+    this.levels = { soundAll: 1, soundVoices: 1, soundMusic: 1 };
+    this.wanted = {}; // how loud each loop should be; kept here until there is sound at all
+    this.loops = {};  // the loops that are running: { volume, side, source }
+    this.speaking = null;
+  }
+
+  // Fetch and unpack while something else is on the screen. Names with "voice/" in front come from public/voice/.
+  async load(names, tick) {
+    const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    this.unpacker ??= Offline && new Offline(2, 1, 48000);
+    await Promise.all(names.map(async name => {
+      if (!this.clips[name]) try {
+        const file = await (await fetch(name.startsWith('voice/') ? `./${name}.mp3` : `./snd/${name}.mp3`)).arrayBuffer();
+        this.clips[name] = await new Promise((ok, no) => this.unpacker.decodeAudioData(file, ok, no));
+      } catch { /* the game still plays without this clip */ }
+      tick?.();
+    }));
+  }
+  forget(names) {
+    for (const name of names) {
+      delete this.clips[name];
+      delete this.wanted[name];
+      if (!this.loops[name]) continue;
+      this.loops[name].source.stop();
+      this.loops[name].side.disconnect();
+      delete this.loops[name];
+    }
+  }
+
+  // must be called straight from a tap
+  start() {
+    if (this.context) { this.resume(); return; }
+    const Context = window.AudioContext || window.webkitAudioContext;
+    if (!Context) return;
+    const c = this.context = new Context({ latencyHint: 'playback' }); // keeps a deep buffer, so a busy moment cannot break the sound
+    const bus = (gain, to) => { const g = c.createGain(); g.gain.value = gain; g.connect(to); return g; };
+    this.out = bus(LOUDEST * this.levels.soundAll, c.destination);
+    this.voices = bus(this.levels.soundVoices, this.out);
+    this.world = bus(1, this.out);
+    this.music = bus(this.levels.soundMusic, this.world);
+    this.mood(this.wanted, 1.5);
+    c.resume();
+  }
+
+  // a loop starts running the first time it is needed, and then only changes its loudness
+  loop(name) {
+    if (this.loops[name] || !this.context || !this.clips[name]) return this.loops[name];
+    const c = this.context, volume = c.createGain(), side = c.createStereoPanner ? c.createStereoPanner() : c.createGain(), source = c.createBufferSource();
+    volume.gain.value = 0;
+    source.buffer = this.clips[name];
+    source.loop = true;
+    source.loopStart = .2;
+    source.loopEnd = .2 + LOOPS[name];
+    source.connect(volume).connect(side).connect(MUSIC.includes(name) ? this.music : this.world);
+    source.start(c.currentTime, .2);
+    return (this.loops[name] = { volume, side, source });
+  }
+
+  fade(volume, to, seconds) {
+    const now = this.context.currentTime, g = volume.gain;
+    g.cancelScheduledValues(now);
+    g.setValueAtTime(g.value, now);
+    g.linearRampToValueAtTime(to, now + seconds);
+  }
+
+  // How loud some loops should be from now on, for example { forest: .9, tanpura: .2 }. The others stay as they are.
+  mood(levels, seconds) {
+    for (const [name, level] of Object.entries(levels)) {
+      this.wanted[name] = level;
+      const loop = this.loop(name);
+      if (loop) this.fade(loop.volume, level, seconds);
+    }
+  }
+  // the same, but every other loop falls silent
+  only(levels, seconds) { this.mood({ ...Object.fromEntries(Object.keys(this.wanted).map(name => [name, 0])), ...levels }, seconds); }
+
+  // for a loop that has a place in the world: call often. side: -1 is fully left, 1 fully right
+  near(name, level, side) {
+    this.wanted[name] = level;
+    const loop = this.loop(name);
+    if (!loop) return;
+    loop.volume.gain.setTargetAtTime(level, this.context.currentTime, .15);
+    loop.side.pan?.setTargetAtTime(side, this.context.currentTime, .15);
+  }
+
+  play(name, gain, from = 0, length, to = MUSIC.includes(name) ? this.music : this.world) {
+    if (!this.context || !this.clips[name]) return null;
+    const source = this.context.createBufferSource(), volume = this.context.createGain();
+    source.buffer = this.clips[name];
+    volume.gain.value = gain;
+    source.connect(volume).connect(to);
+    source.start(0, from, length ?? source.buffer.duration);
+    source.onended = () => volume.disconnect();
+    return { source, volume };
+  }
+
+  // Plays a recorded line. Only one person speaks at a time.
+  speak(id) {
+    this.hush();
+    const voice = this.play('voice/' + id, 1, 0, undefined, this.voices);
+    if (!voice) return;
+    this.speaking = voice;
+    this.world.gain.setTargetAtTime(BEHIND_A_VOICE, this.context.currentTime, .07);
+    voice.source.onended = () => {
+      voice.volume.disconnect();
+      if (this.speaking !== voice) return;
+      this.speaking = null;
+      this.world.gain.setTargetAtTime(1, this.context.currentTime, .3);
+    };
+  }
+  hush() {
+    if (!this.speaking) return;
+    const { source, volume } = this.speaking, now = this.context.currentTime;
+    this.speaking = null;
+    volume.gain.setTargetAtTime(0, now, .04);
+    source.stop(now + .2);
+    this.world.gain.setTargetAtTime(1, now, .3);
+  }
+
+  // one footstep; steps.mp3 holds five on leaves, then four on stone, half a second apart
+  step(onStone, shoes) {
+    let k;
+    do k = onStone ? 5 + (Math.random() * 4 | 0) : Math.random() * 5 | 0; while (k === this.lastStep);
+    this.lastStep = k;
+    this.play('steps', (onStone ? .5 : .42) * (shoes === 'bare' ? .5 : 1) * (.85 + .3 * Math.random()), k * .5 + .03, .47);
+    if (shoes === 'wood') this.play('clack', (onStone ? .5 : .20) * (.8 + .4 * Math.random())); // golden soles
+  }
+
+  // name: soundAll, soundVoices or soundMusic; level: 0 to 1
+  setLevel(name, level) {
+    this.levels[name] = level;
+    if (!this.context) return;
+    const [node, most] = { soundAll: [this.out, LOUDEST], soundVoices: [this.voices, 1], soundMusic: [this.music, 1] }[name];
+    node.gain.setTargetAtTime(most * level, this.context.currentTime, .05);
+  }
+
+  pause() { this.context?.suspend(); }
+  resume() { this.context?.resume(); }
+}

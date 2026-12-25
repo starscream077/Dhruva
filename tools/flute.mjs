@@ -1,0 +1,62 @@
+// Plays the evening flute: "npm run flute". It is heard once at the camp, while the sun goes down.
+// One real bansuri note, held for a minute (models-raw/sound/flute.mp3), is bent into a melody. A flute player also
+// slides from note to note, so the whole piece is one long note whose pitch and breath change all the time.
+// The key is the tanpura's, C sharp. The scale is Bhupali, five notes, made for the first hours of the night.
+// It must not sound like the storyteller's hum (tune.mjs).
+import { read, write, filter, tidy, pitch, cut, seconds, RATE } from './sound.mjs';
+
+const SA = 61, RE = 63, GA = 65, PA = 68, DHA = 70, HIGH_SA = 73, LOW_DHA = 58, LOW_PA = 56;
+// Phrases with silence between them. Each note: [key, seconds, loudness, how it is reached: seconds of sliding]
+const PHRASES = [
+  { rest: .5, notes: [[LOW_PA, .5, .5], [LOW_DHA, .5, .6, .14], [SA, 2.6, .8, .20]] },
+  { rest: 1.9, notes: [[SA, .4, .6], [RE, .45, .7, .10], [GA, 2.4, .9, .24], [RE, .5, .6, .16], [SA, 1.6, .6, .20]] },
+  { rest: 2.4, notes: [[GA, .5, .7], [PA, 2.0, 1, .26], [GA, .4, .7, .12], [RE, .4, .6, .10], [GA, 1.9, .8, .18]] },
+  { rest: 2.2, notes: [[GA, .3, .7], [PA, .4, .8, .10], [DHA, 1.9, 1, .22], [PA, 1.3, .8, .26], [GA, .5, .6, .16], [RE, 1.7, .7, .20]] },
+  { rest: 2.8, notes: [[PA, .45, .8], [DHA, .35, .85, .08], [HIGH_SA, 3.0, 1, .32], [DHA, .6, .7, .18], [PA, 1.5, .7, .24]] },
+  { rest: 2.4, notes: [[GA, .5, .7], [RE, .5, .6, .12], [LOW_DHA, .6, .55, .30], [SA, 3.6, .65, .30]] },
+];
+
+const raw = read('models-raw/sound/flute.mp3');
+const START = 3, END = 63;                          // the steady part of the recording
+// How the recorded note itself wanders in pitch and loudness, measured every tenth of a second, to be taken out again.
+const STEP = .1, keys = [], loud = [];
+for (let t = START; t < END; t += STEP) {
+  const x = cut(raw, t, t + .2);
+  let e = 0;
+  for (const v of x) e += v * v;
+  loud.push(Math.sqrt(e / x.length));
+  keys.push(pitch(x));
+}
+const middle = [...keys].sort((a, b) => a - b)[keys.length >> 1];
+const at = (list, t) => { const i = Math.min(list.length - 1.001, Math.max(0, (t - START) / STEP)), k = i | 0; return list[k] + (list[k + 1] - list[k]) * (i - k); };
+for (let i = 0; i < keys.length; i++) if (Math.abs(keys[i] - middle) > 1) keys[i] = middle; // a misheard moment
+
+const total = PHRASES.reduce((s, p) => s + p.rest + p.notes.reduce((n, [, length]) => n + length, 0), 1.5);
+const out = new Float32Array(Math.ceil(total * RATE));
+let now = 0, from = START;                          // seconds in the piece, seconds in the recording
+for (const { rest, notes } of PHRASES) {
+  now += rest;
+  const length = notes.reduce((n, [, s]) => n + s, 0), n = Math.round(length * RATE), first = Math.round(now * RATE);
+  if (from + length * 2.3 > END) from = START + .7; // not enough of the recording left for this phrase: use its beginning again
+  let k = 0, began = 0, key = notes[0][0] - .5, breath = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / RATE;
+    while (k < notes.length - 1 && t >= began + notes[k][1]) began += notes[k++][1];
+    const [to, lasts, strength, slide = .08] = notes[k], into = t - began, before = k ? notes[k - 1][0] : to - .6;
+    const s = Math.min(1, into / slide), eased = s * s * (3 - 2 * s);
+    key = before + (to - before) * eased;
+    const swell = Math.max(0, Math.min(1, (into - .7) / .8)); // long notes begin to tremble after a while
+    key += swell * .16 * Math.sin(2 * Math.PI * 5.1 * t) * Math.min(1, (lasts - into) / .3);
+    breath += (strength * (.86 + .14 * Math.min(1, into / .5)) - breath) * (1 - Math.exp(-1 / (RATE * .07)));
+    const edge = Math.min(1, t / .09) * Math.min(1, (length - t) / .34);
+    const rate = 2 ** ((key - at(keys, from)) / 12), p = from * RATE, j = p | 0;
+    out[first + i] += (raw[j] + (raw[j + 1] - raw[j]) * (p - j)) / at(loud, from) * .1 * breath * edge * edge;
+    from += rate / RATE;
+  }
+  now += length;
+}
+// the forest answers a little
+const wet = filter(out, 'highpass=f=150,lowpass=f=5200,aecho=0.85:0.6:190|310|520:0.22|0.15|0.09');
+const flute = tidy(wet, { level: -23, before: .3, after: 1.2 });
+write('public/snd/flute.mp3', flute, 96);
+console.log(`public/snd/flute.mp3  ${seconds(flute).toFixed(1)} s; the recorded note was key ${middle.toFixed(2)}`);
