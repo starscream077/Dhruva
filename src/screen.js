@@ -4,41 +4,24 @@ export const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigato
 export const isInstalled = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone === true;
 
 // ---------- awake ----------
-// Browsers have a wish for this, the wake lock, but only on https addresses. On the home network (http://192.168...)
-// there is none. There a tiny black, silent film plays in a loop: no phone turns its screen off during a film.
-// It is 4 seconds long, because from 5 seconds on Android shows a "now playing" message.
-let wanted = false, lock = null, film = null;
+// The browser is asked to leave the screen on: the wake lock. It exists only on https addresses, so on the home network
+// (http://192.168...) the phone turns its screen off after its usual time.
+let wanted = false, lock = null;
 
 export async function keepAwake() {
   wanted = true;
-  if (navigator.wakeLock) {
-    try {
-      if (!lock || lock.released) lock = await navigator.wakeLock.request('screen');
-      if (!wanted) letSleep();
-      return;
-    } catch { lock = null; } // for example when the battery is almost empty; then try the film
-  }
-  if (!film) {
-    film = document.createElement('video');
-    film.setAttribute('playsinline', '');
-    film.loop = true;
-    film.title = 'Dhruva';
-    film.style.cssText = 'position: fixed; left: 0; top: 0; width: 1px; height: 1px; opacity: .01; pointer-events: none';
-    for (const [type, name] of [['video/mp4', 'awake.mp4'], ['video/webm', 'awake.webm']]) {
-      film.append(Object.assign(document.createElement('source'), { type, src: './' + name }));
-    }
-    document.body.append(film);
-  }
-  try { await film.play(); } catch { /* the screen may turn off; nothing else can be done */ }
+  if (!navigator.wakeLock) return;
+  try {
+    if (!lock || lock.released) lock = await navigator.wakeLock.request('screen');
+  } catch { lock = null; } // for example when the battery is almost empty
   if (!wanted) letSleep();
 }
 export function letSleep() { // while the game is paused, the phone may rest
   wanted = false;
   lock?.release().catch(() => {});
   lock = null;
-  film?.pause();
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden && wanted) keepAwake(); }); // both are lost when the page is hidden
+document.addEventListener('visibilitychange', () => { if (!document.hidden && wanted) keepAwake(); }); // it is lost when the page is hidden
 
 // ---------- full screen ----------
 export async function fillScreen() {

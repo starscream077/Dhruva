@@ -13,7 +13,7 @@ Add a line here for every file that enters the game: what it is, where it came f
 | The lamp icon: `favicon.png`, `icon-192.png`, `icon-512.png`, `apple-touch-icon.png`. The carved patterns on the temple: `carve.webp` | Made in code for this game | Yours |
 | `three` 0.180.0 | three.js authors | MIT, text in `node_modules/three/LICENSE` |
 | Tiro Devanagari Hindi font | The Indigo Project Authors | SIL Open Font License 1.1 |
-| Temple, camp, river, waterfall, hut, stream, trees, plants, lamp, fire, stars, night sky, snow peaks, sea of cloud, palace gate, smoke, steam, the wave, the smoke in the valley, mist, rain, lightning and light; bow, arrows and straw targets; `awake.mp4`, `awake.webm` (a silent black film) | Made in code for this game | Yours |
+| Temple, camp, river, waterfall, hut, stream, trees, plants, lamp, fire, stars, night sky, snow peaks, sea of cloud, palace gate, smoke, steam, the wave, the smoke in the valley, mist, rain, lightning and light; bow, arrows and straw targets | Made in code for this game | Yours |
 | Forest, tanpura, footstep and lamp sounds: `forest`, `tanpura`, `steps`, `light` in `public/snd/` | Made in code for this game | Yours |
 | The painted scrolls and the painted armies: all pictures in `public/scroll/` | Painted with Nano Banana Pro (Google) through fal.ai, cut into layers by `npm run scroll` and `npm run armies` | Marked "Commercial use" on fal.ai, checked 25 December 2026 |
 | All voices in `public/voice/` | ElevenLabs Eleven v4 through fal.ai, voices Bill, Liam, Daniel, Callum, Adam, George and Brian. The parrot and the frog are Dhruva's voice, and the Demon King is a lowered voice, both changed by `npm run voices` | The same |
