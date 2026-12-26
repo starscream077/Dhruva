@@ -10,6 +10,7 @@ const ICONS = { // 24 x 24 line drawings
   pot: 'M8.5 4h7M9.5 4v2.500C6.500 7.500 4.500 10 4.500 13c0 4 3 7 7.500 7s7.500-3 7.500-7c0-3-2-5.500-5-6.500V4',
   turban: 'M4 15.500c0-5.500 3.500-9 8-9s8 3.500 8 9c-2.500 2-5 3-8 3s-5.500-1-8-3zM4.500 14c4-3.500 9.500-5 14.500-3.500M6.500 10c4 .5 8.500 3 11.500 7M12 6.500c0-2 1-3.500 2.500-4',
   bow: 'M12 4.500a2 2 0 1 0 0-.01M12 9c-3 1.500-4.500 4-4 7h8c.5-3-1-5.500-4-7zM8 16l-2.500 4h13L16 16',
+  arrow: 'M4 20 19 5M13 4.5l6.500 0 0 6.500M4 20l.5-4M4 20l4-.5M6.500 17.500l.5-4M6.500 17.500l4-.5',
   moon: 'M19 14.5A8 8 0 0 1 9.5 5a8 8 0 1 0 9.5 9.5z',
   flame: 'M12 3c.8 3.6 5.5 5.7 5.5 10.5a5.5 5.5 0 0 1-11 0c0-2.2 1.2-3.6 2.3-4.8.3 1.5 1 2.3 1.9 2.7C10.2 8.3 10.7 5.2 12 3z',
 };
@@ -19,6 +20,8 @@ export function createHud({ settings, phone }) {
   const $ = id => document.getElementById(id);
   const action = $('action'), voice = $('voice'), ring = action.querySelector('.ring'), icon = action.querySelector('.icon path');
   const word = action.querySelector('.word'), voiceWord = voice.querySelector('.word');
+  const aimDot = $('aim');
+  let aimed = -1;
   const hintBox = $('hint'), subtitleBox = $('subtitle');
   const askBox = $('ask'), askText = askBox.querySelector('p'), askAnswers = askBox.querySelector('div');
   const speaker = subtitleBox.querySelector('b'), line = subtitleBox.querySelector('span');
@@ -145,10 +148,22 @@ export function createHud({ settings, phone }) {
     get asking() { return !!choose; },
     endAsking() { choose = null; askBox.hidden = true; document.body.classList.remove('asking'); },
 
+    // the dot he aims with: a ring that closes, from 0 to 1; -1 is none
+    aim(share) {
+      if (share === aimed) return;
+      if ((share < 0) !== (aimed < 0)) aimDot.classList.toggle('show', share >= 0);
+      if ((share === 1) !== (aimed === 1)) aimDot.classList.toggle('full', share === 1);
+      aimed = share;
+      if (share >= 0) aimDot.style.setProperty('--open', (1 - share) ** 1.5);
+    },
+
+    // he was struck: the edges of the picture grow dark and clear again
+    hurt(much) { const edge = $('hurt'); edge.style.transition = 'none'; edge.style.opacity = much; void edge.offsetWidth; edge.style.transition = ''; edge.style.opacity = 0; },
+
     // a short buzz for a useful press
     buzz(ms = 12) { if (phone) navigator.vibrate?.(ms); },
 
-    clear() { lesson = null; hud.hideHint(); hud.hideSubtitle(); hud.setAction(null); hud.openVoice(false); hud.onlyAction(false); hud.endAsking(); },
+    clear() { lesson = null; hud.hideHint(); hud.hideSubtitle(); hud.setAction(null); hud.openVoice(false); hud.onlyAction(false); hud.aim(-1); hud.endAsking(); },
   };
   function answer(i) {
     const then = choose;

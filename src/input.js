@@ -9,6 +9,8 @@ const MOUSE_DRAG = .0036;       // the same for a mouse button drag, used when t
 const MOUSE = .0022;            // the same for a hidden mouse
 const ARROW_TURN = 1.4;         // radians a second
 const SLIP = 6;                 // px a thumb may slip on a button before it counts as aiming
+const EDGE = 18;                // px from the edge of the screen: a thumb that holds a button and has no room left keeps turning the view
+const EDGE_TURN = 1.25, EDGE_TILT = .55; // radians a second
 
 export function createInput({ canvas, stick, buttons, phone, settings }) {
   const keys = new Set();       // keys that are down
@@ -18,7 +20,7 @@ export function createInput({ canvas, stick, buttons, phone, settings }) {
   let thumb = null;             // the pointer on the stick: { id, x, y, dx, dy }
   let addYaw = 0, addPitch = 0; // turning collected since the last frame
   let spinYaw = 0, spinPitch = 0; // the view glides on a little after a thumb flick
-  let pressed = false;
+  let pressed = false, lost = false;
 
   const input = {
     on: false,                  // false on the title and while paused
@@ -26,7 +28,7 @@ export function createInput({ canvas, stick, buttons, phone, settings }) {
     turnYaw: 0, turnPitch: 0, looking: false, locked: false,
     showMouse: false,           // true while there is something to click on the screen
     turnsOnly: false,           // true while he stands with his hands full: then the walking thumb turns him, because the other one is holding Action
-    action: { down: false, pressed: false },
+    action: { down: false, pressed: false, lost: false }, // lost: not let go, but taken away, for example because the game paused
     onVoice() {}, onJump() {}, onPause() {}, onMouseFree() {},
     update, release, hideMouse, freeMouse,
   };
@@ -48,6 +50,11 @@ export function createInput({ canvas, stick, buttons, phone, settings }) {
     input.run = run || keys.has('ShiftLeft') || keys.has('ShiftRight');
     input.looking = looks.size > 0;
 
+    for (const l of looks.values()) if (l.edge && !l.slip) {
+      const way = settings.invertLook ? -1 : 1;
+      if (l.x > innerWidth - EDGE) addYaw += EDGE_TURN * dt * way; else if (l.x < EDGE) addYaw -= EDGE_TURN * dt * way;
+      if (l.y > innerHeight - EDGE) addPitch += EDGE_TILT * dt * way; else if (l.y < EDGE) addPitch -= EDGE_TILT * dt * way;
+    }
     if (!input.looking) { addYaw += spinYaw * dt; addPitch += spinPitch * dt; }
     const slow = Math.exp(-dt * (input.looking ? 14 : 5.5));
     spinYaw *= slow;
@@ -59,6 +66,8 @@ export function createInput({ canvas, stick, buttons, phone, settings }) {
     input.action.down = holders.size > 0;
     input.action.pressed = pressed; // true for one frame, even if the tap was over before the frame came
     pressed = false;
+    input.action.lost = lost;
+    lost = false;
   }
 
   function hold(who) { holders.add(who); pressed = true; }
@@ -69,6 +78,7 @@ export function createInput({ canvas, stick, buttons, phone, settings }) {
     dropStick();
     addYaw = addPitch = spinYaw = spinPitch = 0;
     pressed = false;
+    lost = true;
   }
 
   // ---------- the stick appears where the thumb lands ----------
@@ -112,7 +122,7 @@ export function createInput({ canvas, stick, buttons, phone, settings }) {
   }
   // A drag from a button turns the view too, so one thumb can hold and aim. It stops dead when let go, or the aim would drift.
   function startLook(e, fromButton) {
-    looks.set(e.pointerId, { x: e.clientX, y: e.clientY, t: e.timeStamp, slip: fromButton, glide: !fromButton });
+    looks.set(e.pointerId, { x: e.clientX, y: e.clientY, t: e.timeStamp, slip: fromButton, glide: !fromButton, edge: fromButton && e.pointerType !== 'mouse' });
     spinYaw = spinPitch = 0;
   }
 
@@ -154,7 +164,7 @@ export function createInput({ canvas, stick, buttons, phone, settings }) {
     });
     button.addEventListener('pointermove', e => { if (looks.has(e.pointerId)) drag(e); });
     button.addEventListener('pointerup', lift);
-    button.addEventListener('pointercancel', lift);
+    button.addEventListener('pointercancel', e => { lost = true; lift(e); });
     button.addEventListener('contextmenu', e => e.preventDefault()); // a long press must not open the browser's menu
   }
   wire(buttons.action, e => hold(e.pointerId));

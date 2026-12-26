@@ -16,6 +16,7 @@ import { makeWater } from '../engine/water.js';
 import { makeRain } from '../engine/rain.js';
 import { createStorm } from '../engine/storm.js';
 import { createEvening, EVENING_SOUNDS } from './camp.evening.js';
+import { createPractice, PRACTICE_SOUNDS } from './camp.bow.js';
 import { createSnare, SNARE_SOUNDS, SNARE_MODELS } from './camp.snare.js';
 
 const TEXTURES = {
@@ -23,7 +24,7 @@ const TEXTURES = {
   bark0: 'color', bark0_n: 'data', bark1: 'color', bark1_n: 'data', leaves: 'color', leaves_n: 'data', grass: 'color', env: 'data',
 };
 const SOUNDS = ['forest', 'tanpura', 'steps', 'stream', 'night', 'fire'];
-const soundsOf = scene => [...SOUNDS, ...scene === 'snare' ? SNARE_SOUNDS : EVENING_SOUNDS];
+const soundsOf = scene => [...SOUNDS, ...{ snare: SNARE_SOUNDS, bow: PRACTICE_SOUNDS, demon: PRACTICE_SOUNDS }[scene] ?? EVENING_SOUNDS];
 const START_Z = 13.2;           // where the walk in ends and play begins
 const FIRE_LIGHT = 20;          // how strongly the fire shines when it burns well
 const SHADOWS = { middle: [0, 2, -1], left: -19, right: 19, bottom: -9, top: 17, near: 1, far: 95, distance: 50 };
@@ -35,7 +36,7 @@ const EVENING = [
   { at: 0, sun: [11.5, 5.0, 1.6], sky: [1.35, 1.0, .74], tint: [.78, .45, .23], top: [.42, .27, .24], glow: [.80, .34, .10], mist: [.56, .38, .28], exposure: .98, stars: 0 },
   { at: .4, sun: [7.5, 2.3, .5], sky: [.82, .60, .55], tint: [.48, .25, .17], top: [.26, .16, .22], glow: [.80, .22, .06], mist: [.40, .25, .26], exposure: 1.1, stars: 0 },
   { at: .65, sun: [0, 0, 0], sky: [.21, .21, .29], tint: [.09, .10, .15], top: [.06, .08, .17], glow: [.12, .06, .07], mist: [.095, .115, .20], exposure: 1.65, stars: .15 },
-  { at: 1, sun: [.75, 1.0, 1.45], sky: [.060, .070, .105], tint: [.010, .015, .028], top: [.007, .012, .030], glow: [.05, .07, .11], mist: [.030, .045, .085], exposure: 2.0, stars: 1 },
+  { at: 1, sun: [.20, .27, .40], sky: [.060, .071, .108], tint: [.0045, .007, .013], top: [.003, .0055, .014], glow: [.006, .009, .015], mist: [.013, .019, .036], exposure: 2.05, stars: 7 },
 ];
 
 // The second evening, from a grey dusk (0) through the first rain (.5) to a night of storm (1). No stars, and nothing that throws a shadow.
@@ -44,6 +45,10 @@ const GREY = [
   { at: .5, sun: [.18, .19, .24], sky: [.31, .34, .42], tint: [.095, .105, .14], top: [.085, .10, .145], glow: [.04, .035, .045], mist: [.11, .13, .18], exposure: 1.85, stars: 0 },
   { at: 1, sun: [.16, .21, .31], sky: [.175, .215, .305], tint: [.032, .041, .064], top: [.030, .040, .066], glow: [.014, .018, .030], mist: [.052, .068, .105], exposure: 2.2, stars: 0 },
 ];
+// For trying the bow: a clear, plain afternoon. The targets stand against the sun, so golden light and mist would hide the arrows.
+const CLEAR = [0, 1].map(at => ({ at, sun: [4.4, 3.9, 3.2], sky: [1.35, 1.36, 1.36], tint: [.36, .40, .36], top: [.34, .42, .52], glow: [.06, .05, .035], mist: [.34, .39, .40], exposure: 1.02, stars: 0 }));
+// The morning after the first night: pale, with mist over the water. He wakes where he fell asleep.
+const MORNING = [0, 1].map(at => ({ at, sun: [3.0, 2.7, 2.2], sky: [1.12, 1.16, 1.14], tint: [.42, .47, .42], top: [.34, .41, .48], glow: [.14, .12, .085], mist: [.37, .42, .43], exposure: 1.0, stars: 0 }));
 const FLAME = [1, .52, .19], FIREFLIES = [.95, 1, .60]; // colours of light
 const FLASH = { sun: [4.6, 5.6, 7.8], sky: [.34, .41, .58], dome: [.20, .24, .35], mist: [.10, .125, .19] }; // what one flash of lightning adds
 
@@ -72,7 +77,7 @@ export default {
   files: scene => [...scene === 'snare' ? SNARE_MODELS.map(name => `models/${name}.glb`) : [], ...soundsOf(scene).map(name => name.startsWith('voice/') ? `./${name}.mp3` : `./snd/${name}.mp3`)],
 
   async build(ctx) {
-    const { engine, sound, progress, rest } = ctx, { scene, U } = engine, second = ctx.scene === 'snare', TIMES = second ? GREY : EVENING, SOUNDS = this.sounds = soundsOf(ctx.scene);
+    const { engine, sound, progress, rest } = ctx, { scene, U } = engine, second = ctx.scene === 'snare', practice = ctx.scene === 'bow' || ctx.scene === 'demon', TIMES = practice ? CLEAR : second ? GREY : EVENING, SOUNDS = this.sounds = soundsOf(ctx.scene);
     this.bed = second ? { forest: .55, tanpura: .16 } : undefined;
     const total = Object.keys(TEXTURES).length + 2 + SOUNDS.length;
     let loaded = 0;
@@ -89,6 +94,7 @@ export default {
     U.uBakeG.value = baked.ground;
     engine.setSun(W.SUN, new THREE.Color(...TIMES[0].sun));
     describe(U);
+    if (practice) U.uClearing.value.set(.5, -1, 420, .93); // hardly any mist between him and the targets
     const skyLight = lightFromPhoto(engine, tex.env, 2.7);
     root.add(makeDome(engine, tex.env));
     const stars = makeStars(2600);
@@ -138,7 +144,7 @@ export default {
       ...[0, .17, .33, .5, .67, .83, 1].map(t => [...[0, 1].map(k => W.LOG[0][k] + (W.LOG[1][k] - W.LOG[0][k]) * t), .36]),
       ...world.trunks.map(([x, z, r]) => [x, z, r > 1 ? .95 : r > .4 ? .55 : .2]),
     ];
-    here.evening = await (second ? createSnare : createEvening)(ctx, { rain, storm, world, root, tex, fire, blocks: this.blocks, dusk: () => here.dusk, setDusk(to, seconds) { here.toDusk = to; here.duskSpeed = 1 / seconds; } });
+    here.evening = await ({ snare: createSnare, bow: createPractice, demon: createPractice }[ctx.scene] ?? createEvening)(ctx, { rain, storm, world, root, tex, fire, blocks: this.blocks, dusk: () => here.dusk, setDusk(to, seconds) { here.toDusk = to; here.duskSpeed = 1 / seconds; } });
     progress(.92, 'Waiting for sunset');
     await rest();
     here.shadow = drawSunShadow(engine, SHADOWS);
@@ -193,7 +199,7 @@ export default {
   // The light of this moment: sun, sky, backdrop, mist and fire.
   light(ctx, time) {
     const { U, sun } = ctx.engine, look = ctx.pipeline.look, { fire, stars, dusk } = here;
-    const { TIMES, rain, storm } = here;
+    const { rain, storm } = here, TIMES = here.evening.morning ? MORNING : here.TIMES;
     let i = 0;
     while (i < TIMES.length - 2 && TIMES[i + 1].at < dusk) i++;
     const a = TIMES[i], b = TIMES[i + 1], k = clamp((dusk - a.at) / (b.at - a.at));
@@ -230,6 +236,7 @@ export default {
     stars.pixels.value = fire.pixels.value = here.motes.pixels.value = ctx.pipeline.size.height;
     const flicker = 1 + .09 * Math.sin(time * 9.3) * Math.sin(time * 3.7 + 1) + .07 * Math.sin(time * 19.1) + .04 * Math.sin(time * 31.7);
     fire.show(here.evening.state.began < 0);
+    here.evening.posing?.();
     fire.wind.value = (storm ? .35 : 0) + .12 * Math.sin(time * .7) + .06 * Math.sin(time * 1.9);
     const flame = Math.max(fire.burn.value, here.evening.spark);
     U.uLit.value.set(FIRE_LIGHT * flame * flicker + 1.1 * fire.coals.value * (1 - flame), dusk > .7 && !rain ? (dusk - .7) * 1.5 : 0, time, 1);

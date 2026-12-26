@@ -7,6 +7,11 @@
 //             t    seconds since the panel arrived; below 0 while it is still sliding in
 //             s    seconds since the line began
 //             long how many seconds the line takes
+//   stays   for a panel without words: how many seconds it is looked at       torn   the scroll ends here in a ragged edge
+//   cues    [seconds after it has come, sound, loudness]
+//   layers  [panel, figure] borrowed from other panels       rows   many small figures, see src/crowd.js: { list, move(p, t), front }
+//           In a list x and y are from 0 to 1 across the panel (y is where the feet are, from the top), tall and speed in heights of a panel
+//   dust    how thick the dust is, from 0 to 1, for (seconds)
 const { sin, abs, min, max, exp, PI } = Math;
 const ease = (a, b, t) => { const k = min(1, max(0, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
 // Shadow puppets are moved by sticks: they hurry from one pose to the next and rest there a little.
@@ -20,9 +25,16 @@ function walkIn(p, t, far, from, to) {
   p.turn += going * .035 * sin(t * 7);
 }
 
+// A book is everything a file like this one gives away: SCORE, FIRST_WORD, TRAVEL and SOUNDS, and if wanted
+//   CUES     [seconds, sound, loudness] from the beginning      DRUM   seconds after the last panel has come, when a drum makes the lamp flinch
+//   OPENS    seconds until the first panel lies open            INK    true: the scroll appears from under black ink
+//   OPEN     true: it lies open and lit from the first moment
+//   ROLLS_UP seconds in which the cloth rolls up at the end
+export const SOUNDS = ['hum', 'drum', 'unroll'];
+export const CUES = [[.7, 'hum', .9], [1.2, 'unroll', .8]];
+export const DRUM = [.5, 2.1];   // two beats, after the torn end has arrived
 export const FIRST_WORD = 5.7;   // seconds of lamp, humming and unrolling before the storyteller speaks
 export const TRAVEL = 1.7;       // seconds from one panel to the next
-export const FOREST_STAYS = 5.4; // seconds with the torn end before the paint becomes real
 
 export const SCORE = [
   {
@@ -99,5 +111,5 @@ export const SCORE = [
       prince(p, t, s, long) { p.turn += -.03 * ease(.1, .5, s); const go = ease(long + .2, long + 2.6, s); p.x += .13 * go; p.y += (go > 0 && go < 1 ? 1 : 0) * abs(sin(t * 6)) * .008; },
     },
   },
-  { panel: 's0i', look: [[.47, .5, 1.02], [.487, .43, 2.3]] }, // the torn end: no words, a far drum
+  { panel: 's0i', torn: true, stays: 5.4, look: [[.47, .5, 1.02], [.487, .43, 2.3]] }, // the torn end: no words, a far drum
 ];

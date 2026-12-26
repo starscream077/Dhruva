@@ -40,7 +40,7 @@ export function makeNightSky(engine, { peaks, count = 2600 }) {
     void main() {
       vec3 d = normalize(vD); float up = max(d.y, 0.), toMoon = max(dot(d, uSunD), 0.);
       vec3 c = mix(uHorizon, uZenith, 1. - pow(1. - up, 3.2));
-      c += uSunC * uMoon * (.010 * pow(toMoon, 6.) + .035 * pow(toMoon, 60.) + .30 * pow(toMoon, 1400.)); // light around the moon
+      c += uSunC * uMoon * (.005 * pow(toMoon, 6.) + .020 * pow(toMoon, 60.) + .30 * pow(toMoon, 1400.)); // light around the moon
       if (d.y > 0. && uMilky > 0.) {
         vec3 q = turned(d, -uTurn); float w = dot(q, ${vec(BAND)}), a = atan(dot(q, ${vec(ALONG)}), dot(q, ${vec(CLOSE)})) / 6.2831853;
         vec4 big = nz(vec2(a * 3., w * .9 + .3)), mid = nz(vec2(a * 9. + .2, w * 2.7)), fine = nz(vec2(a * 26., w * 8.));

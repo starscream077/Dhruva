@@ -412,7 +412,7 @@ export function createElephant(engine, { stand, shape, sound }) {
   });
 
   const at = new THREE.Vector3(), path = [], tip = new THREE.Vector3();
-  let time = 0, turn = 0, speed = 0, step = 0, look = 0, lift = 0, wantedLift = 0, spraying = -1, ear = 0, wantedEar = 0, tail = 0, done = null, busy = null, joy = 0;
+  let time = 0, turn = 0, speed = 0, step = 0, look = 0, lift = 0, wantedLift = 0, spraying = -1, ear = 0, wantedEar = 0, tail = 0, done = null, busy = null, joy = 0, pace = .75;
   const local = (x, y, z, out) => out.set(at.x + x * Math.cos(turn) + z * Math.sin(turn), at.y + y, at.z - x * Math.sin(turn) + z * Math.cos(turn));
   return {
     group, at, mud: uMud.value, wet: uSoaked,
@@ -420,7 +420,10 @@ export function createElephant(engine, { stand, shape, sound }) {
     get spraying() { return spraying >= 0; },
     appear(x, y, z, facing) { at.set(x, y, z); turn = facing; speed = joy = 0; spraying = -1; path.length = 0; group.visible = true; },
     vanish() { group.visible = false; path.length = 0; done = null; },
-    walk(points, then) { path.push(...points); done = then ?? null; },
+    // fast: metres a second, if she is in a hurry
+    walk(points, then, fast = .75) { path.push(...points); done = then ?? null; pace = fast; },
+    // towards one point that may move from frame to frame
+    runTo(x, z, fast) { path.length = 0; path.push([x, z]); done = null; pace = fast; },
     // where patch i is in the world, and the tip of the trunk
     patch(i, out) { return local(...shape.mud[i], out); },
     trunkTip(out = tip) { const th = lift, r = Math.abs(th) < .01 ? long : Math.sin(th) / th * long, o = Math.abs(th) < .01 ? 0 : (1 - Math.cos(th)) / th * long; return local(tx + Math.sin(look) * (tz + o - shape.neck), ty - r, shape.neck + Math.cos(look) * (tz + o - shape.neck), out); },
@@ -435,15 +438,15 @@ export function createElephant(engine, { stand, shape, sound }) {
       const goal = path[0], towards = Math.atan2(eye.x - at.x, eye.z - at.z);
       if (goal) {
         const dx = goal[0] - at.x, dz = goal[1] - at.z, heading = Math.atan2(dx, dz), off = Math.abs(Math.atan2(Math.sin(heading - turn), Math.cos(heading - turn)));
-        turn = turnTo(turn, heading, dt * 1.1);
-        wanted = off > .9 ? .15 : .75;
+        turn = turnTo(turn, heading, dt * (1.1 + .5 * (pace - .75)));
+        wanted = off > .9 && pace < 2 ? .15 : pace;
         if (Math.hypot(dx, dz) < .25) { path.shift(); if (!path.length) { const then = done; done = null; then?.(); } }
       } else if (spraying >= 0) turn = turnTo(turn, towards, dt * .9);
       speed += (wanted - speed) * (1 - Math.exp(-dt * 2.5));
       at.x += Math.sin(turn) * speed * dt;
       at.z += Math.cos(turn) * speed * dt;
       at.y = floorAt(at.x, at.z);
-      step = (step + speed * dt / shape.pace) % 1;
+      step = (step + speed * dt / (shape.pace * (1 + .28 * Math.max(0, speed - .75)))) % 1; // longer steps when she runs
       const side = Math.atan2(Math.sin(towards - turn), Math.cos(towards - turn));
       look += (clamp(goal ? 0 : side, -.62, .62) - look) * (1 - Math.exp(-dt * 2.2));
       joy = Math.max(0, joy - dt);

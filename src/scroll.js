@@ -1,17 +1,15 @@
 // The painted scroll. It unrolls by lamplight, its figures move like shadow puppets, and its torn end becomes the forest.
-// What happens on it is written in scroll.score.js. The layers are made by "npm run scroll".
+// There are three scrolls. What happens on each is written in scroll.score.js, scroll.war.js and scroll.last.js, at whose top one finds
+// what such a book may contain. The layers are made by "npm run scroll", the armies by "npm run armies".
 import * as THREE from 'three';
 import { PANEL, LAYERS } from './scroll.layers.js';
-import { SCORE, FIRST_WORD, TRAVEL, FOREST_STAYS } from './scroll.score.js';
+import { crowdGeometry, PUPPET, CROWD } from './crowd.js';
 import { LINES } from './lines.js';
 import { voicesOf } from './story.js';
 
 const PX = 1 / PANEL.h, WIDE = PANEL.w * PX;   // a panel is 1 high
-const LAST = SCORE.length - 1;
 const SKIP_AFTER = 3;                          // seconds before the player may skip
 const ROLL = .068;                             // thickness of the rolled-up cloth
-const DRUM = [.5, 2.1];                        // two beats, after the torn end has arrived
-const SOUNDS = ['hum', 'drum', 'unroll'];
 const smooth = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 const mix = (a, b, k) => a + (b - a) * k;
 
@@ -33,7 +31,8 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * w;
 }`;
 
-export function createScroll({ engine, sound, hud, say, calm }) {
+export function createScroll({ engine, sound, hud, say, calm }, book) {
+  const { SCORE, FIRST_WORD, TRAVEL, SOUNDS, DRUM = [], OPENS = 4.2, INK = false, OPEN = INK, ROLLS_UP = 0 } = book, LAST = SCORE.length - 1;
   const { renderer, U } = engine;
   const shared = { uLamp: { value: new THREE.Vector3() }, uGlow: { value: 0 }, uNow: { value: 0 }, uOpen: { value: new THREE.Vector2() }, uNoise: U.uNoise };
   const camera = new THREE.PerspectiveCamera(30, 1, .1, 30);
@@ -43,23 +42,25 @@ export function createScroll({ engine, sound, hud, say, calm }) {
   // when each panel slides in, speaks and leaves
   let end = 0;
   const parts = SCORE.map((part, i) => {
-    const from = i ? end : 0, arrives = i ? from + TRAVEL : 4.2, long = part.say ? LINES[part.say].voice ?? 4 : 0;
+    const from = i ? end : 0, arrives = i ? from + TRAVEL : OPENS, long = part.say ? LINES[part.say].voice ?? 4 : 0;
     const speaks = i ? from + TRAVEL * .8 : FIRST_WORD;
-    end = part.say ? speaks + long + part.after : arrives + FOREST_STAYS;
+    end = part.say ? speaks + long + part.after : arrives + part.stays;
     return { ...part, x: i * WIDE, from, arrives, speaks, long, leaves: end };
   });
-  const turns = end; // the moment when the paint starts to become real
+  const closes = end;            // the moment when the cloth begins to roll up, if this scroll does
+  const turns = end + ROLLS_UP;  // the moment when the paint starts to become real, or when all is over
 
   const cues = [
-    [.7, () => sound.play('hum', .9)],
-    [1.2, () => sound.play('unroll', .8)],
+    ...(book.CUES ?? []).map(([at, name, gain, ...more]) => [at, () => sound.play(name, gain, ...more)]),
+    ...ROLLS_UP ? [[closes + .2, () => sound.play('unroll', .8)]] : [],
+    ...parts.flatMap(p => (p.cues ?? []).map(([at, name, gain, ...more]) => [p.arrives + at, () => sound.play(name, gain, ...more)])),
     ...parts.slice(1).map(p => [p.from, () => sound.play('unroll', .55)]),
     ...parts.filter(p => p.say).map(p => [p.speaks, () => say(p.say)]),
     ...DRUM.map((s, i) => [parts[LAST].arrives + s, () => sound.play('drum', i ? 1 : .85)]),
   ].sort((a, b) => a[0] - b[0]);
 
   let stage = null, loading = null, ready = false;
-  let panels = [], rolls = [], owned = [];
+  let panels = [], rolls = [], owned = [], ink = null;
   let t = 0, next = 0, skipping = -1;
 
   // ---------- building ----------
@@ -101,6 +102,7 @@ export function createScroll({ engine, sound, hud, say, calm }) {
         gl_FragColor = finish(light(vec3(.050, .024, .012) * (.4 + 1.1 * n)) * min(1., .25 + shade), 1.);
       }`), 0, 8, 0, -.05));
 
+    let crowd = null;
     const border = await picture('border');
     const { inner } = PANEL, under = 12; // the picture reaches a little under its border
     await Promise.all(parts.map(async part => {
@@ -110,7 +112,7 @@ export function createScroll({ engine, sound, hud, say, calm }) {
       stage.add(group);
       panels[parts.indexOf(part)] = { group, figures };
 
-      if (part === parts[LAST]) {
+      if (part.torn) {
         // The torn end. Its leaves begin to stir, more and more. The little torches along the lower border flicker.
         const forest = material(/* glsl */`uniform sampler2D map, uNoise; uniform float uStir;
           void main() {
@@ -137,9 +139,9 @@ export function createScroll({ engine, sound, hud, say, calm }) {
 
       // puppets, hung a little in front of the cloth, each with its own soft shadow; the first one named hangs in front
       const clip = { value: new THREE.Vector4(part.x + localX(inner.x), part.x + localX(inner.x + inner.w), localY(inner.y + inner.h), localY(inner.y)) };
-      const layers = LAYERS[part.panel];
+      const layers = part.layers ? part.layers.map(([panel, name]) => ({ panel, ...LAYERS[panel].find(l => l.name === name) })) : LAYERS[part.panel] ?? [];
       await Promise.all(layers.map(async (layer, k) => {
-        const map = { value: await picture(`${part.panel}_${layer.name}`) }, w = layer.w * PX, h = layer.h * PX, front = layers.length - k;
+        const map = { value: await picture(`${layer.panel ?? part.panel}_${layer.name}`) }, w = layer.w * PX, h = layer.h * PX, front = layers.length - k;
         const [px, py] = layer.pivot ?? [layer.x + layer.w / 2, layer.y + layer.h]; // turns about its feet, unless it says otherwise
         const pivot = new THREE.Group(), depth = .02 + .006 * front;
         pivot.position.set(localX(px), localY(py), 0);
@@ -154,6 +156,32 @@ export function createScroll({ engine, sound, hud, say, calm }) {
         figures.push({ pivot, at: pivot.position.clone(), move: part.moves?.[layer.name] });
       }));
 
+      // rows of small figures, each row one drawing. Later rows hang in front
+      for (const [k, row] of (part.rows ?? []).entries()) {
+        const rowClip = 'uniform vec4 uClip; bool outside() { return vP.x < uClip.x || vP.x > uClip.y || vP.y < uClip.z || vP.y > uClip.w || vP.x < uOpen.x || vP.x > uOpen.y; }', beat = { value: 0 };
+        const uniforms = { ...shared, map: { value: crowd ??= await picture(CROWD) }, uClip: clip, uBeat: beat };
+        const m = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false, uniforms,
+          vertexShader: `${LAMP}${PUPPET} void main() { vUv = uv; vec2 q = puppet(); vec4 w = modelMatrix * vec4(stands + vec3(q, 0.), 1.); vP = w.xyz; vN = vec3(0., 0., 1.); gl_Position = projectionMatrix * viewMatrix * w; }`,
+          fragmentShader: `${LAMP} uniform sampler2D map; varying vec2 vCard; varying float vShade; ${rowClip}
+            void main() { vec4 c = texture2D(map, vCard); if (c.a < .02 || outside()) discard; float fire = smoothstep(.62, .85, c.r) * smoothstep(.45, .25, c.b) * smoothstep(.98, .80, c.g) * step(.25, vShade);
+              vec3 x = light(mix(c.rgb, vec3(.030, .022, .026), vShade * (1. - fire))) * underRolls(); x += c.rgb * fire * vec3(1.6, 1.1, .7) * uGlow; gl_FragColor = finish(x, c.a); }` });
+        const mesh = new THREE.Mesh(crowdGeometry(row.list.map(o => ({ ...o, x: o.x * WIDE - WIDE / 2, y: .5 - o.y, from: (o.from ?? 0) * WIDE - WIDE / 2, to: (o.to ?? 1) * WIDE - WIDE / 2, speed: (o.speed ?? 0) }))), m);
+        owned.push(m, mesh.geometry);
+        mesh.frustumCulled = false;
+        mesh.renderOrder = (row.front ? 7.5 : 1.5) + k * .05;
+        mesh.position.z = .01;
+        group.add(mesh);
+        figures.push({ pivot: mesh, at: mesh.position.clone(), move: row.move, beat, row: true });
+      }
+      if (part.dust) { // clouds of dust between two armies
+        const dust = material(/* glsl */`uniform sampler2D uNoise; uniform vec4 uClip; uniform float uThickness;
+          void main() { if (vP.x < uClip.x || vP.x > uClip.y || vP.y < uClip.z || vP.y > uClip.w) discard; vec2 u = (vUv - .5) * vec2(2.36, 1.);
+            float n = texture2D(uNoise, u * .55 + vec2(uNow * .010, -uNow * .035)).r * .6 + texture2D(uNoise, u * 1.4 - vec2(uNow * .02, uNow * .05)).g * .4, curl = smoothstep(.40, .47, n);
+            float a = curl * uThickness * smoothstep(.10, .30, vUv.y) * exp(-pow((vUv.x - .5) * 2.6, 2.)) * smoothstep(1., .55, vUv.y); gl_FragColor = finish(light(mix(vec3(.30, .19, .12), vec3(.72, .53, .35), smoothstep(.40, .50, n) * (.62 + .38 * smoothstep(.62, .56, n)))), a * .92); }`, { uClip: clip, uThickness: { value: 0 } });
+        group.add(plane(WIDE, 1, dust, 7, 0, 0, .012));
+        panels[parts.indexOf(part)].dust = dust.uniforms.uThickness;
+      }
+
       if (part.star) {
         const star = plane(.42, .42, material(/* glsl */`uniform float uShine;
           void main() { vec2 q = (vUv - .5) * 2.; float r = length(q), a = atan(q.y, q.x), rays = pow(abs(cos(a * 2.)), 40.) + .5 * pow(abs(cos(a * 2. + .785)), 60.);
@@ -162,6 +190,17 @@ export function createScroll({ engine, sound, hud, say, calm }) {
         panels[parts.indexOf(part)].shine = star.material.uniforms.uShine;
       }
     }));
+
+    if (INK) { // black ink that has poured over everything, and runs off again
+      ink = material(/* glsl */`uniform sampler2D uNoise; uniform float uInk, uWide;
+        void main() { vec2 u = vUv * vec2(uWide, 1.); float n = texture2D(uNoise, u * .42).r * .62 + texture2D(uNoise, u * 1.7 + .3).g * .26 + texture2D(uNoise, u * 7.).b * .12, k = uInk * 1.7 - n - .35 * (1. - vUv.y);
+          float a = smoothstep(-.012, .012, k); if (a <= 0.) discard; gl_FragColor = vec4(vec3(.012, .009, .014) + vec3(.05, .03, .03) * exp(-k * 14.), a); }`, { uInk: { value: 1 }, uWide: { value: 2 } }, { vertexShader: 'varying vec2 vUv; varying vec3 vP, vN; void main() { vUv = uv; vP = position; vN = normal; gl_Position = vec4(position.xy * 2., 0., 1.); }' });
+      const sheet = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), ink);
+      owned.push(sheet.geometry);
+      sheet.renderOrder = 20;
+      sheet.frustumCulled = false;
+      stage.add(sheet);
+    }
 
     // the two rolls, cloth wound on wooden rods
     const round = (fragment, uniforms) => material(fragment, uniforms, { vertexShader: LAMP + 'void main() { vUv = uv; vec4 w = modelMatrix * vec4(position, 1.); vP = w.xyz; vN = mat3(modelMatrix) * normal; gl_Position = projectionMatrix * viewMatrix * w; }' });
@@ -213,9 +252,10 @@ export function createScroll({ engine, sound, hud, say, calm }) {
     camera.updateProjectionMatrix();
 
     // the cloth is open between the two rolls; the right one runs ahead, the left one follows
-    const left = p => p.x - WIDE / 2 - ROLL * .5, right = p => p === parts[LAST] ? p.x + WIDE * 2 : p.x + WIDE / 2 + ROLL * .5;
-    if (i === 0) shared.uOpen.value.set(left(part), mix(left(part) + .2, right(part), smooth(1.2, 4.2, t)));
+    const left = p => p.x - WIDE / 2 - ROLL * .5, right = p => p.torn ? p.x + WIDE * 2 : p.x + WIDE / 2 + ROLL * .5;
+    if (i === 0) shared.uOpen.value.set(left(part), OPEN ? right(part) : mix(left(part) + .2, right(part), smooth(1.2, OPENS, t)));
     else shared.uOpen.value.set(mix(left(parts[i - 1]), left(part), smooth(.12, 1, sliding)), mix(right(parts[i - 1]), right(part), smooth(0, .88, sliding)));
+    if (ROLLS_UP) { const k = smooth(closes, closes + ROLLS_UP * .82, t); shared.uOpen.value.y = mix(shared.uOpen.value.y, shared.uOpen.value.x + .10, k); } // and at the very end it rolls up again
     [shared.uOpen.value.x, shared.uOpen.value.y].forEach((x, k) => {
       rolls[k].group.position.set(x + (k ? 1 : -1) * ROLL * .55, 0, ROLL * .8);
       rolls[k].turn.value = x / (2 * Math.PI * ROLL);
@@ -226,23 +266,26 @@ export function createScroll({ engine, sound, hud, say, calm }) {
     let beat = 0;
     for (const s of DRUM) { const since = t - parts[LAST].arrives - s; if (since > 0) beat = Math.max(beat, Math.exp(-since * 3.2)); }
     const hop = skipping < 0 ? 1 : Math.abs(1 - 2 * Math.min(1, skipping)); // skipping dims the lamp and brings it back
-    shared.uGlow.value = smooth(.1, 2.2, t) * (calm ? 1 : flicker) * (1 - .35 * beat) * hop;
+    shared.uGlow.value = (INK ? smooth(0, .8, t) : OPEN ? 1 : smooth(.1, 2.2, t)) * (ROLLS_UP ? 1 - smooth(turns - .9, turns, t) : 1) * (calm ? 1 : flicker) * (1 - .35 * beat) * hop;
     shared.uNow.value = t;
+    if (ink) { ink.uniforms.uInk.value = 1.05 * (1 - smooth(.3, 3.4, t)); ink.uniforms.uWide.value = camera.aspect; }
     shared.uLamp.value.set(here.x - .20 + .012 * Math.sin(t * 5.3), here.y - .12 + .010 * Math.sin(t * 7.9), .92);
 
-    panels.forEach(({ group, figures, shine, forest }, k) => {
+    panels.forEach(({ group, figures, shine, forest, dust }, k) => {
       group.visible = k === i || (k === i - 1 && sliding < 1);
       if (!group.visible) return;
       const p = parts[k];
-      for (const { pivot, at, move } of figures) {
+      for (const { pivot, at, move, beat } of figures) {
         pose.x = pose.y = pose.turn = 0;
         pose.size[0] = pose.size[1] = 1;
         move?.(pose, t - p.arrives, t - p.speaks, p.long);
-        pivot.position.set(at.x + pose.x, at.y + pose.y, 0);
+        if (beat) beat.value = Math.max(0, t - p.from);
+        pivot.position.set(at.x + pose.x, at.y + pose.y, beat ? at.z : 0);
         pivot.rotation.z = pose.turn;
         pivot.scale.set(pose.size[0], pose.size[1], 1);
       }
       if (shine) shine.value = .30 + 1.1 * smooth(p.long * .62, p.long * .9, t - p.speaks);
+      if (dust) dust.value = p.dust(t - p.arrives);
       if (forest) forest.uniforms.uStir.value = smooth(p.arrives + 1.2, p.leaves + .6, t);
     });
   }
@@ -252,7 +295,7 @@ export function createScroll({ engine, sound, hud, say, calm }) {
     load() { return loading ??= build().catch(e => { loading = null; throw e; }); },
     get ready() { return ready; },
     get time() { return t; },
-    get canSkip() { return ready && t > SKIP_AFTER && t < parts[LAST].from && skipping < 0; },
+    get canSkip() { return ready && LAST > 0 && t > SKIP_AFTER && t < parts[LAST].from && skipping < 0; },
     parts, turns,
 
     begin() { t = 0; next = 0; skipping = -1; },
@@ -286,13 +329,14 @@ export function createScroll({ engine, sound, hud, say, calm }) {
     jump(seconds) { t = seconds; next = cues.findIndex(c => c[0] > t); if (next < 0) next = cues.length; skipping = -1; },
 
     // gives the memory back; the next load() starts afresh
-    free() {
+    // keep: names of sounds that somebody else still needs
+    free(keep = []) {
       if (!ready) return;
       owned.forEach(o => o.dispose());
-      sound.forget([...SOUNDS, ...voicesOf(parts.filter(p => p.say).map(p => p.say))]);
+      sound.forget([...SOUNDS, ...voicesOf(parts.filter(p => p.say).map(p => p.say))].filter(name => !keep.includes(name)));
       stage = loading = null;
       ready = false;
-      panels = []; rolls = []; owned = [];
+      panels = []; rolls = []; owned = []; ink = null;
     },
   };
   return scroll;

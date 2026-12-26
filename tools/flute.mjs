@@ -1,4 +1,4 @@
-// Plays the flute: "npm run flute" for the evening at the camp, "npm run flute -- river" for the morning at the river, "npm run flute -- hill" for the night on the hill.
+// Plays the flute: "npm run flute" for the evening at the camp, "npm run flute -- river" for the morning at the river, "npm run flute -- hill" for the night on the hill, "npm run flute -- dawn" for the morning after it.
 // One real bansuri note, held for a minute (models-raw/sound/flute.mp3), is bent into a melody. A flute player also
 // slides from note to note, so the whole piece is one long note whose pitch and breath change all the time.
 // The key is the tanpura's, C sharp. The scale is Bhupali, five notes, made for the first hours of the night.
@@ -6,7 +6,7 @@
 // Neither may sound like the storyteller's hum (tune.mjs).
 import { read, write, filter, tidy, pitch, cut, seconds, RATE } from './sound.mjs';
 
-const SA = 61, RE = 63, GA = 65, PA = 68, DHA = 70, HIGH_SA = 73, HIGH_RE = 75, LOW_DHA = 58, LOW_PA = 56;
+const SA = 61, RE = 63, GA = 65, PA = 68, DHA = 70, HIGH_SA = 73, HIGH_RE = 75, LOW_DHA = 58, LOW_PA = 56, HIGH_GA = 77;
 // Phrases with silence between them. Each note: [key, seconds, loudness, how it is reached: seconds of sliding]
 const EVENING = [
   { rest: .5, notes: [[LOW_PA, .5, .5], [LOW_DHA, .5, .6, .14], [SA, 2.6, .8, .20]] },
@@ -31,7 +31,17 @@ const HILL = [
   { rest: 4.0, notes: [[SA, .8, .5], [PA, 6.5, .85, .50], [GA, 1.2, .55, .40], [SA, 3.6, .55, .45]] },
   { rest: 4.2, notes: [[LOW_DHA, 1.2, .45], [SA, 7.5, .60, .35]] },
 ];
-const which = process.argv.includes('river') ? 'river' : process.argv.includes('hill') ? 'hill' : '', PHRASES = { river: MORNING, hill: HILL }[which] ?? EVENING, FILE = `public/snd/flute${which && '_' + which}.mp3`;
+// The morning after: it begins with the two notes of the night, Pa and Sa, and then climbs with the light, a little higher in every phrase, until the sun is up.
+const DAWN = [
+  { rest: .4, notes: [[LOW_PA, 1.0, .5], [LOW_DHA, .5, .55, .16], [SA, 3.4, .75, .30]] },
+  { rest: 1.5, notes: [[SA, .5, .6], [RE, .5, .7, .12], [GA, 2.8, .85, .26], [RE, .45, .6, .14], [GA, 1.7, .75, .18]] },
+  { rest: 1.4, notes: [[GA, .4, .7], [PA, .6, .8, .12], [DHA, 2.6, .95, .24], [PA, .45, .75, .14], [GA, .45, .7, .12], [PA, 2.0, .8, .20]] },
+  { rest: 1.2, notes: [[PA, .35, .75], [DHA, .35, .85, .08], [HIGH_SA, 3.4, 1, .30], [DHA, .4, .75, .14], [HIGH_SA, 1.4, .9, .16]] },
+  { rest: 1.0, notes: [[DHA, .35, .8], [HIGH_SA, .35, .9, .08], [HIGH_RE, .8, .95, .12], [HIGH_GA, 2.8, 1, .28], [HIGH_RE, .5, .85, .14], [HIGH_SA, 2.4, .9, .22]] },
+  { rest: 1.5, notes: [[HIGH_SA, .4, .8], [DHA, .5, .75, .12], [PA, .5, .7, .12], [GA, 1.3, .75, .16], [PA, .4, .7, .10], [DHA, .5, .8, .10], [PA, 1.8, .75, .22]] },
+  { rest: 1.7, notes: [[PA, .4, .65], [GA, .5, .65, .12], [RE, .5, .6, .12], [LOW_DHA, .7, .55, .24], [SA, 4.4, .70, .32]] },
+];
+const PIECES = { river: MORNING, hill: HILL, dawn: DAWN }, which = Object.keys(PIECES).find(name => process.argv.includes(name)) ?? '', PHRASES = PIECES[which] ?? EVENING, FILE = `public/snd/flute${which && '_' + which}.mp3`;
 
 const raw = read('models-raw/sound/flute.mp3');
 const START = 3, END = 63;                          // the steady part of the recording

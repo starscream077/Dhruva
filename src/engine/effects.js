@@ -42,12 +42,47 @@ export function makeFlames(spots) {
   };
 }
 
+// Real tongues of fire on several places at once, each a few flames thick: fire bowls, or somebody who burns.
+// spots: a list of [[x, y, z], width, height]. `burning[i]` from 0 to 1 says how strongly each one burns.
+export function makeBlaze(engine, spots, tongues = 3) {
+  const n = spots.length * tongues, g = new THREE.InstancedBufferGeometry(), at = new Float32Array(n * 4), how = new Float32Array(n * 4), random = rng(71);
+  g.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, -1, 1, 0, 1, 1, 0], 3));
+  g.setIndex([0, 1, 2, 1, 3, 2]);
+  const places = new THREE.InstancedBufferAttribute(at, 4).setUsage(THREE.DynamicDrawUsage), looks = new THREE.InstancedBufferAttribute(how, 4);
+  g.setAttribute('at', places);
+  g.setAttribute('how', looks);
+  g.instanceCount = n;
+  const uWind = { value: new THREE.Vector2() }, uTime = { value: 0 }, burning = new Float32Array(spots.length).fill(1);
+  const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
+    name: 'blaze', transparent: true, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending, uniforms: { uNoise: engine.U.uNoise, uWind, uTime },
+    vertexShader: `attribute vec4 at, how; varying vec2 v; varying float k, on; uniform vec2 uWind;
+      void main() { v = position.xy; k = how.z * 17.; on = at.w; vec3 r = normalize(vec3(viewMatrix[0][0], 0., viewMatrix[2][0])), p = at.xyz + r * position.x * how.x * (.6 + .4 * on) + vec3(uWind.x * position.y * position.y, position.y * how.y * (.35 + .65 * on), uWind.y * position.y * position.y); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`,
+    fragmentShader: `varying vec2 v; varying float k, on; uniform sampler2D uNoise; uniform float uTime;
+      void main() {
+        float t = uTime, y = v.y, a = texture2D(uNoise, vec2(v.x * .10 + k, y * .16 - t * .34 + k)).r, b = texture2D(uNoise, vec2(v.x * .26 + k * 2., y * .34 - t * .72)).g;
+        float x = v.x + (a - .5) * 1.5 * y, wide = pow(max(0., 1. - y), .75) * sqrt(y * 1.4 + .12) * .92;
+        float f = wide - abs(x) + (b - .5) * 1.15 * y, body = smoothstep(.0, .34, f) * smoothstep(0., .10, y) * smoothstep(1., .78, y), core = smoothstep(.18, .62, f) * smoothstep(.95, .25, y);
+        gl_FragColor = vec4(mix(vec3(1., .20, .02) * 2.2, vec3(1., .58, .18) * 9., core) * body * on, 1.);
+      }`,
+  }));
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 5;
+  const dice = Array.from({ length: n }, () => [random() - .5, random() - .5, random(), .7 + .6 * random()]);
+  const blaze = {
+    mesh, burning, time: uTime, wind: uWind.value,
+    move(i, x, y, z, size = 1) { const w = spots[i][1] * size, h = spots[i][2] * size; for (let k = 0; k < tongues; k++) { const q = i * tongues + k, d = dice[q]; places.setXYZW(q, x + d[0] * w * .9, y, z + d[1] * w * .9, Math.min(1, burning[i] * d[3] * 1.2)); looks.setXYZW(q, w * (.55 + .4 * d[2]), h * d[3], d[2], 0); } },
+    changed() { places.needsUpdate = looks.needsUpdate = true; },
+  };
+  spots.forEach(([p], i) => blaze.move(i, ...p));
+  return blaze;
+}
+
 // A campfire. `burn`, `smoke` and `coals` are strengths from 0 to 1; the fire on the wood, the smoke above it, the glow underneath.
-//   at: [x, y, z] on the ground in the middle of the fire
-export function makeFire(engine, at) {
+//   at: [x, y, z] on the ground in the middle of the fire      size: 1 is a fire to cook on
+export function makeFire(engine, at, size = 1) {
   const group = new THREE.Group(), { uNoise, uSkyC, uLit } = engine.U;
-  const burn = { value: 0 }, smoke = { value: 0 }, coals = { value: 0 }, wind = { value: 0 }, pixels = { value: 800 }, uAt = { value: new THREE.Vector3(...at) };
-  const uniforms = { uNoise, uSkyC, uLit, uBurn: burn, uSmoke: smoke, uCoals: coals, uWind: wind, uPix: pixels, uAt };
+  const burn = { value: 0 }, smoke = { value: 0 }, coals = { value: 0 }, wind = { value: 0 }, pixels = { value: 800 }, uAt = { value: new THREE.Vector3(...at) }, uSize = { value: size };
+  const uniforms = { uSize, uNoise, uSkyC, uLit, uBurn: burn, uSmoke: smoke, uCoals: coals, uWind: wind, uPix: pixels, uAt };
   const square = [-1, 0, 0, 1, 0, 0, -1, 1, 0, 1, 1, 0];
   const cards = (list, size, vertexShader, fragmentShader, more) => {
     const g = new THREE.InstancedBufferGeometry();
@@ -62,10 +97,10 @@ export function makeFire(engine, at) {
   };
   // tongues of flame: x, z, width, height
   const flames = cards([0, 0, .30, .86, -.13, .07, .20, .58, .14, .03, .19, .62, .02, -.12, .21, .50, -.02, .14, .17, .40], 4,
-    `attribute vec4 s; varying vec2 v; varying float k; uniform vec3 uAt; uniform float uBurn, uWind;
+    `attribute vec4 s; varying vec2 v; varying float k; uniform vec3 uAt; uniform float uBurn, uWind, uSize;
       void main() {
         v = position.xy; k = s.x * 17. + s.y * 31. + 3.; vec3 r = normalize(vec3(viewMatrix[0][0], 0., viewMatrix[2][0]));
-        float tall = s.w * (.25 + .75 * uBurn); vec3 p = uAt + vec3(s.x, .03, s.y) * (.5 + .5 * uBurn) + r * position.x * s.z * (.5 + .5 * uBurn) + vec3(uWind * position.y * position.y * .3, position.y * tall, 0.);
+        float tall = s.w * (.25 + .75 * uBurn); vec3 p = uAt + (vec3(s.x, .03, s.y) * (.5 + .5 * uBurn) + r * position.x * s.z * (.5 + .5 * uBurn) + vec3(uWind * position.y * position.y * .3, position.y * tall, 0.)) * uSize;
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
       }`,
     `varying vec2 v; varying float k; uniform sampler2D uNoise; uniform vec4 uLit; uniform float uBurn;
@@ -79,12 +114,12 @@ export function makeFire(engine, at) {
 
   // smoke: puffs that rise, widen and thin out. s: where in its life each one starts, and its own dice
   const puffs = cards(Array.from({ length: 9 }, (_, i) => [i / 9, i * .618 % 1]).flat(), 2,
-    `attribute vec2 s; varying vec2 v; varying float k, life; uniform vec3 uAt; uniform vec4 uLit; uniform float uWind;
+    `attribute vec2 s; varying vec2 v; varying float k, life; uniform vec3 uAt; uniform vec4 uLit; uniform float uWind, uSize;
       void main() {
         v = vec2(position.x, position.y * 2. - 1.); k = s.y; life = fract(uLit.z * .15 + s.x); float big = .10 + .62 * life;
         vec3 r = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]), u = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
         vec3 c = uAt + vec3((.25 + uWind) * life * life + .12 * sin(life * 7. + k * 20.), .10 + 2.5 * life, .10 * cos(life * 6. + k * 30.) - .2 * life);
-        gl_Position = projectionMatrix * viewMatrix * vec4(c + (r * v.x + u * v.y) * big, 1.);
+        gl_Position = projectionMatrix * viewMatrix * vec4(uAt + (c - uAt + (r * v.x + u * v.y) * big) * uSize, 1.);
       }`,
     `varying vec2 v; varying float k, life; uniform sampler2D uNoise; uniform vec3 uSkyC; uniform vec4 uLit; uniform float uSmoke;
       void main() {
@@ -95,12 +130,12 @@ export function makeFire(engine, at) {
   puffs.renderOrder = 6;
 
   // glowing coals, flat on the ground
-  const bed = new THREE.Mesh(new THREE.CircleGeometry(.40, 20).rotateX(-Math.PI / 2).translate(at[0], at[1] + .035, at[2]), new THREE.ShaderMaterial({
+  const bed = new THREE.Mesh(new THREE.CircleGeometry(.40 * size, 20).rotateX(-Math.PI / 2).translate(at[0], at[1] + .035, at[2]), new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, toneMapped: false, uniforms,
     vertexShader: 'varying vec3 p; void main() { p = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }',
-    fragmentShader: `varying vec3 p; uniform sampler2D uNoise; uniform vec3 uAt; uniform vec4 uLit; uniform float uCoals;
+    fragmentShader: `varying vec3 p; uniform sampler2D uNoise; uniform vec3 uAt; uniform vec4 uLit; uniform float uCoals, uSize;
       void main() {
-        vec2 q = p.xz - uAt.xz; float r = length(q) / .40, n = texture2D(uNoise, q * 1.3 + .4).r, m = texture2D(uNoise, q * 3.1 - uLit.z * .02).g;
+        vec2 q = (p.xz - uAt.xz) / uSize; float r = length(q) / .40, n = texture2D(uNoise, q * 1.3 + .4).r, m = texture2D(uNoise, q * 3.1 - uLit.z * .02).g;
         float hot = smoothstep(.42, .75, n * .6 + m * .5 - r * .25) * uCoals * (.8 + .2 * sin(uLit.z * 2.3 + n * 20.)), ash = smoothstep(1., .55, r + (n - .5) * .5);
         gl_FragColor = vec4(vec3(.016, .014, .012) + vec3(1., .22, .03) * hot * 7., ash * .92);
       }`,
@@ -115,10 +150,10 @@ export function makeFire(engine, at) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(seeds, 3));
   const embers = new THREE.Points(g, new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, toneMapped: false, blending: THREE.AdditiveBlending, uniforms,
-    vertexShader: `varying vec3 c; uniform vec3 uAt; uniform vec4 uLit; uniform float uBurn, uPix, uWind;
+    vertexShader: `varying vec3 c; uniform vec3 uAt; uniform vec4 uLit; uniform float uBurn, uPix, uWind, uSize;
       void main() {
         float life = fract(uLit.z * (.22 + .25 * position.x) + position.y), a = position.z * 40.;
-        vec3 p = uAt + vec3((position.x - .5) * .35 + .22 * sin(life * 6. + a) * life + uWind * life, .15 + 2.1 * life * (.5 + position.z), (position.y - .5) * .35 + .22 * cos(life * 5. + a) * life);
+        vec3 p = uAt + vec3((position.x - .5) * .35 + .22 * sin(life * 6. + a) * life + uWind * life, .15 + 2.1 * life * (.5 + position.z), (position.y - .5) * .35 + .22 * cos(life * 5. + a) * life) * uSize;
         vec4 v = viewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * v; gl_PointSize = clamp(uPix * .009 / max(.3, -v.z), 1.2, 7.);
         c = vec3(1., .38, .08) * 9. * uBurn * (1. - life) * step(.35, fract(position.z * 7. + floor(uLit.z * (.22 + .25 * position.x) + position.y) * .37));
       }`,

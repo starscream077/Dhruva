@@ -7,6 +7,7 @@
 //   npm run shot -- --light                         the light version for slow devices
 //   npm run shot -- --start                         taps Start, then shows the buttons as a player sees them
 //   npm run shot -- --scroll 8,20,31                the painted scroll at these seconds of the opening
+//   npm run shot -- --scroll 5,12 --book war        the same for the second scroll; `last` is the closing one
 //   npm run shot -- --out shots/before              saves in another folder
 import { chromium } from 'playwright';
 import { createServer } from 'vite';
@@ -71,7 +72,7 @@ async function picturesOfViews(page, size) {
   // no buttons, and no fade: the page brightens slowly, which made early pictures too dark
   await page.addStyleTag({ content: 'body > *:not(canvas) { display: none !important } #view { transition: none !important; opacity: 1 !important }' });
   for (const s of seconds ?? []) {
-    await page.evaluate(s => window.game.scrollPicture(s), s);
+    await page.evaluate(([s, book]) => window.game.scrollPicture(s, book), [s, option('book', 'first')]);
     await page.screenshot({ path: `${out}/scroll-${String(s).padStart(2, '0')}-${size}.png` });
     console.log(`${out}/scroll-${String(s).padStart(2, '0')}-${size}.png`);
   }

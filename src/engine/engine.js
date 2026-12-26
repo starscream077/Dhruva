@@ -68,7 +68,7 @@ export function createEngine(canvas, { phone }) {
   const old = [];
   function clear(root) {
     scene.remove(root);
-    root.traverse(o => { o.geometry?.dispose(); if (o.material) old.push(o.material); o.dispose?.(); });
+    root.traverse(o => { o.geometry?.dispose(); o.skeleton?.dispose(); if (o.material) old.push(o.material); o.dispose?.(); });
   }
   function sweep() { old.forEach(m => m.dispose()); old.length = 0; dropSpares(); }
 

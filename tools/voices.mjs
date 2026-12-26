@@ -15,11 +15,12 @@ const PARROT = {
   s1l: { from: 's1k', words: 'meant to be black', times: 1 },
   s1o: { from: 's1n', words: 'send for somebody', times: 1 },
   s2f: { from: 's2e', words: 'come back here', times: 1 },
+  s7d: { from: 's7c', words: 'need any help', times: 2 },
 };
 const SQUAWK = 'rubberband=pitch=1.498:tempo=1.06,vibrato=f=24:d=0.22,highpass=f=520,equalizer=f=2600:t=q:w=1.1:g=7,asoftclip=type=tanh:threshold=0.55,lowpass=f=8200';
 
 // Recordings where he says it twice: only these seconds are used.
-const PART = { s2la: [0, .95], s2ma: [0, 1.85], s3d: [0, 1.95], s3e: [0, 1.3], s4e: [0, 1.8], s4i: [2.6, 9], s5a: [.85, 9], s5c: [1.75, 9], s5g: [1.35, 9] };
+const PART = { s2la: [0, .95], s2ma: [0, 1.85], s3d: [0, 1.95], s3e: [0, 1.3], s4e: [0, 1.8], s4i: [2.6, 9], s5a: [.85, 9], s5c: [1.75, 9], s5g: [1.35, 9], s6f: [0, 1.05], s6g: [1.55, 9], s6h: [1.5, 9], s6i: [4.0, 5.8], s7a: [0, 2.5] };
 // What he can say as a frog: his orders, and what he says when he notices. Each becomes a second file, for example s1c_frog.mp3
 const FROG = ['s1c', 's1d', 's1e', 's1f', 's2r', 's2s', 's2t', 's2u', 's2y'], ALWAYS_FROG = ['s2z'];
 const CROAKY = 'rubberband=pitch=0.72:formant=shifted,tremolo=f=27:d=0.82,vibrato=f=6:d=0.25,highpass=f=150,equalizer=f=750:t=q:w=1.2:g=7,asoftclip=type=tanh:threshold=0.6,lowpass=f=5200';
@@ -28,6 +29,13 @@ const FAR = ['s1d', 's1h', 's0f', 's0h'];
 const DISTANT = 'highpass=f=380,lowpass=f=2600,aecho=0.8:0.75:97|211|383|640|910:0.42|0.34|0.26|0.18|0.11';
 // The Yaksha speaks from the hollow behind the waterfall.
 const HOLLOW = 'highpass=f=90,aecho=0.9:0.8:43|91|157|241|367:0.30|0.24|0.18|0.13|0.08,lowpass=f=7800';
+
+// Lines that the parrot says of his own accord: spoken by Dhruva, squawked by him.
+const BIRD = ['s6c'];
+// The one who stands higher than the wall: lower than any man, with a little of a great empty place around him.
+const VAST = 'rubberband=pitch=0.76:formant=shifted,equalizer=f=170:t=q:w=1:g=5,aecho=0.9:0.8:71|163|311|523:0.34|0.26|0.18|0.11';
+// The sage is not there; only his voice is.
+const INWARD = 'highpass=f=140,aecho=0.9:0.7:61|149|283:0.26|0.17|0.09';
 
 mkdirSync(OUT, { recursive: true });
 const script = readScript(), spoken = existsSync(SPOKEN) ? JSON.parse(readFileSync(SPOKEN, 'utf8')) : {};
@@ -45,6 +53,9 @@ for (const file of readdirSync(RAW).sort()) {
   if (!file.endsWith('.mp3') || !script[id] || PARROT[id] || !wanted(id)) continue;
   const x = cut(read(RAW + file), ...(PART[id] ?? [0, 1e4]));
   if (script[id].who === 'Y') save(id, tidy(filter(tidy(x, { after: .7 }), HOLLOW), { after: .45 }));
+  else if (BIRD.includes(id)) save(id, tidy(filter(x, SQUAWK), { level: -18, after: .05 }));
+  else if (script[id].who === 'DK') save(id, tidy(filter(tidy(x, { after: .9 }), VAST), { level: -17, after: .6 }));
+  else if (script[id].who === 'G') save(id, tidy(filter(tidy(x, { after: .6 }), INWARD), { after: .4 }));
   else save(id, ALWAYS_FROG.includes(id) ? asFrog(x) : tidy(x));
   if (FROG.includes(id)) write(`${OUT}${id}_frog.mp3`, asFrog(x));
   if (FAR.includes(id)) write(`${OUT}${id}_far.mp3`, tidy(filter(tidy(x, { after: 1.6 }), DISTANT), { level: -23, after: .6 }));

@@ -4,18 +4,23 @@ import { save, write } from './save.js';
 
 // `place` is the file in src/places/ where a scene happens. A scene counts as built once it says so here.
 // `voice` is the word on the Voice button when it begins; without it, Command.
+// `scroll` is painted first (see `books` in main.js), `last` afterwards. `silent`: no mist and no birds on the way there.
+// `busy`: no lessons in walking, there is no time for them.
 export const SCENES = [
-  { id: 'scroll', name: 'The painted scroll', built: true },
+  { id: 'scroll', name: 'The painted scroll', scroll: 'first', built: true },
   { id: 'camp', name: 'Nobody comes', place: 'camp', built: true },
   { id: 'river', name: 'The river', place: 'river', built: true },
   { id: 'snare', name: 'The snare', place: 'camp', built: true },
   { id: 'storm', name: 'The temple in the storm', place: 'temple', voice: 'Ask', built: true },
   { id: 'star', name: 'The star', place: 'hill', voice: 'Ask', built: true },
-  { id: 'war', name: 'The war', place: 'gate', stage: 7 },
-  { id: 'dawn', name: 'Dawn', place: 'hill', stage: 7 },
+  { id: 'war', name: 'The war', place: 'gate', voice: 'Ask', scroll: 'war', silent: true, busy: true, built: true },
+  { id: 'dawn', name: 'Dawn', place: 'hill', voice: 'Bow', last: 'last', silent: true, busy: true, built: true },
 ];
-export const sceneById = id => SCENES.find(s => s.id === id);
-export const sceneAfter = id => SCENES.slice(SCENES.findIndex(s => s.id === id) + 1).find(s => s.built);
+// Only for trying the bow; it belongs to no story and is never saved.
+const PRACTICE = [{ id: 'bow', name: 'The bow' }, { id: 'demon', name: 'The small demon' }].map(p => ({ ...p, place: 'camp', built: true, practice: true }));
+const practice = id => PRACTICE.find(p => p.id === id);
+export const sceneById = id => practice(id) ?? SCENES.find(s => s.id === id);
+export const sceneAfter = id => practice(id) ? undefined : SCENES.slice(SCENES.findIndex(s => s.id === id) + 1).find(s => s.built);
 
 // The scene to continue from, or null. A save may name a scene that no longer exists.
 export const savedScene = () => { const s = sceneById(save.scene); return s?.built ? s : null; };
@@ -23,10 +28,14 @@ export const reachedScenes = () => SCENES.filter(s => s.built && save.reached.in
 
 // Call at the start of every scene. This is the point the player comes back to.
 export function reach(id) {
+  if (practice(id)) return;
   save.scene = id;
   if (!save.reached.includes(id)) save.reached.push(id);
   write();
 }
+
+// The chapter is over: the title begins anew, and every scene can be played again.
+export function finished() { save.scene = null; write(); }
 
 // Hidden deeds (GAMEPLAY.md, section 5). Saved quietly. Nothing on screen may ever mention them.
 const DEEDS = ['parrotFed', 'elephantClean', 'monkeyKind', 'askedPond', 'thankedTree'];

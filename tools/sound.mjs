@@ -61,3 +61,15 @@ export function pitch(x) {
   const [p, q, r] = [at(lag - 1), at(lag), at(lag + 1)];
   return 69 + 12 * Math.log2(RATE / (lag + (p - r) / (2 * (p - 2 * q + r))) / 440);
 }
+
+// Phones and laptops can hardly play anything below 200 Hz, and that is where nearly all of a big drum or a giant's step is. So its overtones are added,
+// made out of the sound itself: a small speaker plays those, and the ear hears the deep sound in them. `bite` is how loud they are.
+export function forSmallSpeakers(x, bite) {
+  const top = loudness(x), push = 10 ** ((-9 - top) / 20) * 2.4, y = filter(x, 'lowpass=f=420');
+  for (let i = 0; i < y.length; i++) { const v = y[i] * push; y[i] = Math.tanh(v + .35 * v * v); }
+  const over = filter(y, 'highpass=f=230,highpass=f=230,lowpass=f=2600'), skin = filter(x, 'highpass=f=260'); // `skin`: what the recording itself has up there
+  const k = 10 ** ((top + bite - loudness(over)) / 20);
+  const out = new Float32Array(Math.min(x.length, over.length, skin.length));
+  for (let i = 0; i < out.length; i++) out[i] = x[i] + over[i] * k + skin[i] * 1.5;
+  return out;
+}

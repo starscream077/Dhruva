@@ -2,14 +2,13 @@
 import { save, setSetting, onSetting } from './save.js';
 import { reachedScenes } from './story.js';
 
-// `waits` settings are saved already but stay hidden until the stage that needs them. Then delete the word.
 const ROWS = [
   { name: 'subtitles', label: 'Subtitles', kind: 'switch' },
   { name: 'textSize', label: 'Text size', kind: 'choice', options: [[1, 'Small'], [2, 'Medium'], [3, 'Large']] },
   { name: 'lookSpeed', label: 'Look speed', kind: 'slider', min: .4, max: 2 },
   { name: 'invertLook', label: 'Invert look', kind: 'switch' },
   { name: 'leftHanded', label: 'Left-handed buttons', kind: 'switch', only: 'phone' },
-  { name: 'aimHelp', label: 'Aim help', kind: 'switch', waits: 'Stage 7, the bow' },
+  { name: 'aimHelp', label: 'Aim help', kind: 'switch' },
   { name: 'picture', label: 'Picture quality', kind: 'choice', options: [['auto', 'Auto'], ['light', 'Light'], ['full', 'Full']], note: 'Complete when you open the game again' },
   { name: 'softLightning', label: 'Soft lightning', kind: 'switch' },
   { name: 'soundAll', label: 'Sound', kind: 'slider', min: 0, max: 1 },
@@ -56,7 +55,7 @@ export function createMenu({ phone, onResume, onRestart, onReplay }) {
   const menu = document.getElementById('menu'), resume = document.getElementById('resume');
   const list = document.getElementById('settings');
   for (const row of ROWS) {
-    if (row.waits || (row.only === 'phone' && !phone)) continue;
+    if (row.only === 'phone' && !phone) continue;
     const label = make('span', { textContent: row.label });
     list.append(make('div', { className: 'row' }, label, CONTROLS[row.kind](row)));
     if (!row.note) continue;

@@ -8,7 +8,7 @@ export const DEFAULTS = {
   lookSpeed: 1,         // 0.4 to 2
   invertLook: false,
   leftHanded: false,
-  aimHelp: true,        // used from Stage 7, by the bow
+  aimHelp: true,        // the bow: arrows bend a little towards a target
   picture: 'auto',      // 'auto', 'light' or 'full'
   softLightning: false, // one slow glow instead of flashes
   soundAll: 1,          // sound levels, 0 to 1

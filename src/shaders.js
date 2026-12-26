@@ -50,7 +50,11 @@ export const LIGHT_END = /* glsl */`
 export const TANGENT = /* glsl */`
 vec3 bend(vec3 N, vec2 uv, vec2 t, float k) { vec3 a = dFdx(vW), b = dFdy(vW); vec2 p = dFdx(uv), q = dFdy(uv); vec3 S = a * q.y - b * p.y, T = -a * q.x + b * p.x; float d = p.x * q.y - q.x * p.y; S = normalize(S * sign(d) + 1e-9); T = normalize(T * sign(d) + 1e-9); return normalize(N + (S * t.x + T * t.y) * k); }`;
 export const STONE = /* glsl */`
-vec3 N = normalize(vN), w3 = pow(abs(N), vec3(5.)); w3 = max(w3 / (w3.x + w3.y + w3.z) - .03, 0.); w3 /= w3.x + w3.y + w3.z; vec3 P = vW * .46; vec2 gx = dFdx(vUv2), gy = dFdy(vUv2);
+vec3 facing = vN;
+#ifdef PAVED // a floor of slabs: far away the joints are thinner than a dot and would flicker, so there their sides get the light of the top
+{ float far = smoothstep(3.5, 8., distance(vW, cameraPosition)) * (1. - smoothstep(.35, .85, vN.y)); facing = mix(vN, vec3(0., 1., 0.), far); bk = mix(bk, vec4(.80, .05, 1., .02), far); }
+#endif
+vec3 N = normalize(facing), w3 = pow(abs(N), vec3(5.)); w3 = max(w3 / (w3.x + w3.y + w3.z) - .03, 0.); w3 /= w3.x + w3.y + w3.z; vec3 P = vW * .46; vec2 gx = dFdx(vUv2), gy = dFdy(vUv2);
 vec3 al = vec3(0.), nn = vec3(0.), t3 = vec3(.5, .5, .72); float rgh = 0., close = smoothstep(BUMPS * 1.6, BUMPS * 1.1, distance(vW, cameraPosition));   // read only the sides that this point faces, and bumps only where they can be seen
 if (w3.x > 0.) { if (close > 0.) t3 = texture2D(tN, P.zy).xyz; al += texture2D(tA, P.zy).rgb * w3.x; rgh += t3.z * w3.x; t3 = t3 * 2. - 1.; nn += vec3(0., t3.y, t3.x) * w3.x; }
 if (w3.y > 0.) { if (close > 0.) t3 = texture2D(tN, P.xz).xyz; al += texture2D(tA, P.xz).rgb * w3.y; rgh += t3.z * w3.y; t3 = t3 * 2. - 1.; nn += vec3(t3.x, 0., t3.y) * w3.y; }
@@ -72,7 +76,7 @@ vec3 mo = mix(vec3(.030, .046, .008), vec3(.105, .125, .020), a3 * a3 + .25 * fi
 al *= mix(.62, 1., cav); rgh = mix(clamp(rgh * .95 + .1, .5, 1.), 1., ms); rgh = mix(rgh, .42, damp * smoothstep(.75, 1., N.y) * smoothstep(.45, .62, a2) * (1. - ms));  // dew on level stone
 if (uWater.w > 0. && vW.z > uWaterFrom.x && abs(vW.x) < uWaterFrom.y) { float soak = smoothstep(.20, .04, overWater(vW) + .10 * (a2 - .5)); if (uSpray.w > 0.) soak = max(soak, smoothstep(1.25, .55, length((vW - uSpray.xyz) / uSpray.w * vec3(1.15, .42, 1.)) + .5 * (a2 - .5)) * (1. - .75 * ms)); al *= 1. - .5 * soak; rgh = mix(rgh, .24, soak); }
 if (uWet > 0.) { float rained = uWet * smoothstep(.03, .22, bk.x) * (.5 + .5 * smoothstep(-.3, .8, N.y)), pool = smoothstep(.93, .985, N.y) * smoothstep(.44, .60, a2 + .25 * (a3 - .5)); al *= 1. - (.30 + .22 * pool) * rained; rgh = mix(rgh, mix(.36, .10, pool), rained * (1. - .55 * ms)); N2 = normalize(mix(N2, N, pool * rained * .85)); }
-diffuseColor.rgb = al;`;
+diffuseColor.rgb = al * uTint;`;
 export const GROUND = /* glsl */`
 // Two layers of dead leaves turned against each other, so that no pattern repeats, and moss. Reading pictures is what costs time here, so each one is read only where it shows.
 vec3 N = normalize(vN); vec2 xz = vW.xz; float px = pathAt(xz.y), d = abs(xz.x - px); vec4 q = nz(xz * .031), q2 = nz(xz * .17);

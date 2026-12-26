@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import * as W from './camp.world.js';
 import { clamp, smooth, makeLeaflet } from '../world.js';
 import { aimAt } from '../player.js';
-import { voicesOf, doDeed } from '../story.js';
+import { voicesOf, doDeed, reach } from '../story.js';
 import { dress } from '../engine/materials.js';
 import { createProps } from '../props.js';
 import { createDirector } from '../director.js';
@@ -101,6 +101,7 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
     wood: [], dryInHand: 0, laid: 0, sparking: 0, smoking: false, puffs: 0, lastPuff: -9, lit: false, litAt: 0,
     roots: 'basket',              // basket, held, burnt, given, gone
     fruit: false, monkeyHere: false,
+    morning: -1, led: false, off: false, // seconds since he woke up; the deer goes ahead; he follows her
     bundle: -1, roof: 0, sliding: -1, slid: false, tilt: 0, hut: false,
     leafFall: -1, flutes: 0, nextCall: 9, taught: new Set(), film: null,
   });
@@ -111,6 +112,7 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
 
   function arrange() { // everything where it is at sunset
     s = fresh();
+    api.morning = false;
     director.restart();
     props.stop();
     W.DRY.forEach(([x, z, turn], i) => dry[i].put(x, W.floorAt(x, z) + .02, z, turn));
@@ -538,7 +540,7 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
   // ---------- sleep ----------
   things.add({
     at: [W.HUT.x - .2, hutY + .4, W.HUT.z], size: 1.0, mark: [W.HUT.x - .2, hutY + .75, W.HUT.z], low: true, word: 'Lie down', icon: 'moon', hold: 1.1, kneel: .8,
-    ready: () => s.hut && !s.sandals && !holding(),
+    ready: () => s.hut && !s.sandals && !holding() && s.morning < 0,
     use: sleep,
   });
   function sleep() {
@@ -564,12 +566,56 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
       const n = t - 11.2;
       camera.position.set(0, 30, 0);
       camera.rotation.set(.98 - .06 * smooth(0, 8, n), Math.PI - .15, .12, 'YXZ'); // along the Milky Way
-      api.night = n;
+      api.night = n < 9 ? n : 0;
       fade.value = smooth(0, 2.2, n) * (1 - smooth(6.4, 8.6, n));
       if (n < 9) return false;
-      wakeWorld();
-      return true;
+      // he opens his eyes in the same hut, sees the cold fire and the stream, and gets up
+      const w = n - 9, rise = smooth(3.4, 6.0, w);
+      if (s.morning < 0) dayBreaks();
+      camera.position.set(bed.x + (OUT[0] - bed.x) * rise, bed.y + (outY + 1.62 - bed.y) * rise, bed.z + (OUT[1] - bed.z) * rise);
+      const there = aimAt(camera.position, W.DEER[0], ground(...W.DEER) + .7, W.DEER[1]), low = -.12 + .10 * smooth(1, 3.4, w), wake = look0 + Math.atan2(Math.sin(there.yaw - look0), Math.cos(there.yaw - look0)) * rise;
+      camera.rotation.set(low + (there.pitch - low) * rise, wake, .10 * (1 - rise), 'YXZ');
+      fade.value = smooth(.3, 2.8, w);
+      s.woke = { yaw: wake, pitch: there.pitch };
+      return w > 6.2;
+    }, () => {
+      s.film = null;
+      player.stand(OUT[0], OUT[1], outY, s.woke.yaw, s.woke.pitch);
+      player.used = true;
     });
+  }
+
+  // ---------- the next morning, in the same camp ----------
+  const OUT = [W.HUT.x - 1.75, W.HUT.z - .5], outY = ground(...OUT), look0 = aimAt({ x: W.HUT.x + .55, y: 0, z: W.HUT.z - .1 }, W.FIRE[0], 0, W.FIRE[1] - .8).yaw;
+  const STONES = W.STEPS[1], WAITS = [-5.6, -9.4], AWAY = [[-7.2, -12], [-9.5, -16]]; // where he crosses, where she looks back, and where she goes
+  function dayBreaks() {
+    wakeWorld();
+    reach('river'); // whoever stops here goes on at the river
+    s.morning = 0;
+    api.morning = true;
+    s.flutes = 9;
+    setDusk(0, .001);
+    fire.burn.value = 0;
+    fire.coals.value = .10;
+    fire.smoke.value = .22;
+    monkey.vanish();
+    deer.appear(W.DEER[0], ground(...W.DEER), W.DEER[1], -1.9);
+    sound.mood({ night: 0, tanpura: .16, forest: .85 }, 3);
+    later(2.4, () => sound.play('koel', .22));
+    later(6.5, () => sound.play('bell', .20));
+  }
+  function followHer(dt) {
+    if (s.morning < 0) return;
+    s.morning += dt;
+    if (s.film) return;
+    // she waits until he comes closer, or grows tired of waiting, and shows him where one can cross
+    if (!s.led && (near(...W.DEER) < 8.2 || s.morning > 15)) { s.led = true; sound.play('bell', .24); deer.walk([[.2, -9.3], [-2.8, -9.6], WAITS], () => deer.watchPlayer(true)); }
+    if (s.led && !s.off && (near(...STONES) < .75 || W.onWetStone(player.x, player.z) && player.x < -3.4)) {
+      s.off = true;
+      sound.play('bell', .20);
+      deer.walk(AWAY);
+      ctx.goTo('river');
+    }
   }
   function wakeWorld() { root.children.forEach(o => { if ('wasVisible' in o) { o.visible = o.wasVisible; delete o.wasVisible; } }); api.night = 0; }
 
@@ -599,7 +645,7 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
     return plan;
   }
   function help(dt) {
-    if (s.film || things.working || meeting() || s.sliding >= 0) return;
+    if (s.film || things.working || meeting() || s.sliding >= 0 || s.morning >= 0) return;
     s.stuck += dt;
     const step = ahead();
     if (s.stuck > MUTTER && step[0] && !s.taught.has(step[0]) && director.clock > director.busy + 1) { s.taught.add(step[0]); speak(step[0]); }
@@ -613,9 +659,10 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
     }
   }
   // Where the firefly waits while no thing is near: at the place where the thing in his hands belongs; or, if he is stuck, at the next thing.
-  const beacon = { mark: [0, 0, 0] };
+  const beacon = { mark: [0, 0, 0] }, ford = { mark: [W.STEPS[1][0], W.waterY(W.STEPS[1][0]) + 1, W.STEPS[1][1]] };
   function goal() {
     if (s.film || meeting()) return null;
+    if (s.morning >= 0) { if (!s.led || s.off || s.morning < 9) return null; return ford; }
     const carried = toTheFire() || s.roots === 'held' || s.roots === 'burnt' && s.monkeyHere || s.bundle >= 0;
     if (!carried && s.stuck < (s.roots === 'gone' ? 8 : MUTTER + 5)) return null; // in the dark he needs it sooner
     const [x, z] = ahead()[1];
@@ -654,7 +701,7 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
   let lastStep = .016;
   const led = { vx: 0, vz: 0, yaw: 0, pitch: 0 };
   const api = {
-    spark: 0, night: 0, // for the light: sparks on the wood, and seconds since the stars began to turn
+    spark: 0, night: 0, morning: false, // for the light: sparks on the wood, and seconds since the stars began to turn
     begin, command, goal,
     reset() { wakeWorld(); s.flute?.source.stop(); arrange(); },
     leave() { s.flute?.source.stop(); Object.keys(MODELS).forEach(unloadModel); },
@@ -694,7 +741,8 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
       if (things.working !== drink) s.sipping = false;
       walkOnStones(dt);
       meetDeer(dt);
-      tendFire(dt);
+      followHer(dt);
+      if (s.morning < 0) tendFire(dt);
       cook(dt);
       moveHut(dt);
       props.update(dt);
@@ -714,6 +762,7 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
       arrange();
       if (name === 'deer') { deer.appear(W.DEER[0], ground(...W.DEER), W.DEER[1], -1.9); return .38; }
       if (!name || name === 'sunset') return 0;
+      if (name === 'morning') { thatch.forEach(t => { t.up = true; }); bundles.forEach(b => b.hide()); leanHut(.11); dry.slice(0, 3).forEach(d => d.hide()); fire.smoke.value = .22; sandals.put(1.0, W.floorAt(1, -3.35), -3.35, 2.6); parrot.sitAt(W.HUT.x - .8, hutY + 1.89, W.HUT.z + .75, -1.9); deer.appear(W.DEER[0], ground(...W.DEER), W.DEER[1], -1.9); api.morning = true; return 0; }
       dry.slice(0, 3).forEach((d, i) => d.put(...place(i)));
       fire.burn.value = 1;
       fire.coals.value = 1;

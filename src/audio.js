@@ -4,9 +4,9 @@
 //   tanpura, flute ─ music ───────┴─ world ─┐      `world` goes down while somebody speaks
 //   voices ─────────────────────────────────┴─ out
 // seconds in each loop; the files are .4 s longer so the join cannot be heard
-const LOOPS = { forest: 32, tanpura: 19.2, stream: 20, night: 22, fire: 15, river: 20, fall_far: 20, fall: 20, scrub: 3.5, rain: 20, rain_roof: 20, breath: 8, wind: 20, brook: 20 };
-const MUSIC = ['tanpura', 'flute', 'flute_river', 'flute_hill'];
-const LOUDEST = .85, BEHIND_A_VOICE = .5;    // .5 is 6 decibels down
+const LOOPS = { forest: 32, tanpura: 19.2, stream: 20, night: 22, fire: 15, river: 20, fall_far: 20, fall: 20, scrub: 3.5, rain: 20, rain_roof: 20, breath: 8, wind: 20, brook: 20, war_march: 24, battle: 20, chant: 15 };
+const MUSIC = ['tanpura', 'flute', 'flute_river', 'flute_hill', 'flute_dawn', 'war_drums', 'war_march'];
+const LOUDEST = .85, BEHIND_A_VOICE = .42;   // 7.5 decibels down
 
 export class Sound {
   constructor() {
@@ -15,6 +15,7 @@ export class Sound {
     this.wanted = {}; // how loud each loop should be; kept here until there is sound at all
     this.loops = {};  // the loops that are running: { volume, side, source }
     this.speaking = null;
+    this.playing = {}; // the last start of every clip
   }
 
   // Fetch and unpack while something else is on the screen. Names with "voice/" in front come from public/voice/.
@@ -106,7 +107,15 @@ export class Sound {
     source.connect(volume).connect(to);
     source.start(0, from, length ?? source.buffer.duration);
     source.onended = () => volume.disconnect();
-    return { source, volume };
+    return (this.playing[name] = { source, volume });
+  }
+  // lets a long clip that was started somewhere else fade away
+  fadeOut(name, seconds) {
+    const clip = this.playing[name];
+    if (!clip || !this.context) return;
+    delete this.playing[name];
+    this.fade(clip.volume, 0, seconds);
+    try { clip.source.stop(this.context.currentTime + seconds + .05); } catch { /* it was over already */ }
   }
 
   has(name) { return !!this.clips[name]; }

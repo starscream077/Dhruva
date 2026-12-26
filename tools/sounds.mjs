@@ -2,10 +2,10 @@
 //   models-raw/sound/fire.mp3   ->   public/snd/fire.mp3
 // One channel, no silence in front, and a sensible loudness, so that numbers in the code mean the same for every file.
 import { existsSync } from 'node:fs';
-import { read, write, filter, tidy, cut, join, loudness, seconds } from './sound.mjs';
+import { read, write, filter, tidy, cut, join, loudness, seconds, forSmallSpeakers } from './sound.mjs';
 
 // Loops: the recording already joins its own end. `src/audio.js` needs .2 s more on both sides, or the join clicks.
-const LOOPS = { stream: -27, night: -28, fire: -27, river: -26, fall_far: -25, fall: -24, scrub: -24, rain: -26, rain_roof: -26, breath: -27, wind: -28, brook: -27 };
+const LOOPS = { stream: -27, night: -28, fire: -27, river: -26, fall_far: -25, fall: -24, scrub: -24, rain: -26, rain_roof: -26, breath: -27, wind: -28, brook: -27, battle: -26, chant: -27 };
 // Clips: loudness; then, if needed: which part to keep in seconds, a filter, how much of the fading end stays
 const CLIPS = {
   bell: { level: -24, after: 1.1 },
@@ -57,6 +57,21 @@ const CLIPS = {
   exhale: { level: -27, after: .3 },
   owl: { level: -27, after: .5 },
   drips: { level: -27 },
+  bow_draw: { level: -25, after: .1 },
+  bow_shot: { level: -21, after: .3 },
+  hit_straw: { level: -21 },
+  hit_wood: { level: -22 },
+  demon_growl: { level: -21, after: .3 },
+  demon_hurt: { level: -21 },
+  demon_break: { level: -21, after: .6 },
+  demon_slam: { level: -19, after: .3 },
+  conch: { level: -20, after: .8 },
+  wave: { level: -18, after: .5 },
+  steam: { level: -20, after: .6 },
+  gate_falls: { level: -16, after: .8 },
+  giant_step: { level: -19, after: .3, small: -8 },
+  giant_roar: { level: -18, after: .5 },
+  arrow_burns: { level: -21 },
 };
 const ONLY = process.argv.slice(2); // names to make; without names, everything
 
@@ -73,18 +88,20 @@ for (const [name, level] of Object.entries(LOOPS)) {
   if (ONLY.length && !ONLY.includes(name)) continue;
   let x = read(`${RAW}${name}.mp3`);
   if (name === 'fall_far') x = farAway(x);
+  if (name === 'chant') x = cut(forSmallSpeakers(x, -9), 0, seconds(x));
   const gain = 10 ** ((level - loudness(x)) / 20), whole = seconds(x);
   for (let i = 0; i < x.length; i++) x[i] = Math.tanh(x[i] * gain * 1.1) / 1.1; // rounds off single loud cracks
   const y = join(cut(x, whole - .2, whole), x, cut(x, 0, .2));
   write(`${OUT}${name}.mp3`, y, 96);
   say(name, x);
 }
-for (const [name, { level, part, how, after = .25 }] of Object.entries(CLIPS)) {
+for (const [name, { level, part, how, small, after = .25 }] of Object.entries(CLIPS)) {
   if (ONLY.length && !ONLY.includes(name)) continue;
   if (!existsSync(`${RAW}${name}.mp3`)) { console.log(`! ${name} has no recording`); continue; }
   let x = read(`${RAW}${name}.mp3`);
   if (part) x = cut(x, ...part);
   if (how) x = filter(x, how);
+  if (small) x = forSmallSpeakers(x, small); // too deep for a phone: see sound.mjs
   const y = tidy(x, { level, before: .015, after });
   write(`${OUT}${name}.mp3`, y, 80);
   say(name, y);

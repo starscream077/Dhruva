@@ -8,6 +8,16 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="description" content="A prince who only knew how to give orders learns to ask. A first-person story in an Indian forest, played in the browser on a phone or a PC.">
+<!-- what others see when the link is shared; these addresses must be complete -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="Dhruva: Exile">
+<meta property="og:description" content="A prince who only knew how to give orders learns to ask. Play it in the browser, on a phone or a PC.">
+<meta property="og:url" content="https://exploreworlds.online/">
+<meta property="og:image" content="https://exploreworlds.online/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="favicon.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -34,6 +44,8 @@
 
 <section id="ask" aria-label="A question" hidden><p></p><div></div></section>
 
+<div id="hurt" aria-hidden="true"></div>
+<div id="aim" aria-hidden="true"><i></i></div>
 <div id="stick" aria-hidden="true"><i></i></div>
 <div id="buttons">
   <button id="action" tabindex="-1">
@@ -52,8 +64,31 @@
     <h2>Paused</h2>
     <button id="resume">Resume</button>
     <button id="restart">Back to the title</button>
+    <button id="pause-credits">Credits</button>
   </div>
   <div id="settings"></div>
+</section>
+
+<section id="end" aria-label="The end of the first scroll" hidden>
+  <h2>Dhruva</h2>
+  <p>End of the first scroll.</p>
+  <div>
+    <button id="again">Play again</button>
+    <button id="show-credits">Credits</button>
+    <button id="to-title">Title</button>
+  </div>
+</section>
+
+<section id="credits" aria-label="Credits" hidden>
+  <h2>Credits</h2>
+  <p>The names and ideas of this story grew from the old tales of India: Dhruva, who became the star that never moves, and the Yaksha by the lake.</p>
+  <h3>Made with AI</h3>
+  <p>The code was written with Claude by Anthropic. The scroll was painted by Nano Banana Pro by Google, after the Pattachitra painters of Odisha. The voices and most sounds are by ElevenLabs. The models were made with Nano Banana, Tripo and Hunyuan3D, and the demons were set moving by Meshy, all through fal.ai. One drum strike comes from Lyria by Google.</p>
+  <h3>From real places</h3>
+  <p>Leaves, bark, stone, ground and the light of the forest: Poly Haven and ambientCG, both given freely (CC0).</p>
+  <h3>Underneath</h3>
+  <p>three.js (MIT). The letters are Tiro Devanagari Hindi by the Indigo Project (Open Font License). <a href="licences.txt" target="_blank" rel="noopener">Their licences</a></p>
+  <button id="close-credits">Back</button>
 </section>
 
 <script type="module" src="/src/main.js"></script>
