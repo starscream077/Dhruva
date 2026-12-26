@@ -41,8 +41,8 @@ const CLIPS = {
   robin: { level: -27 },
   bulbul: { level: -27 },
   thunder_near: { level: -18, after: .8 },
-  thunder: { level: -20, after: .8 },
-  thunder_far: { level: -24, after: .8 },
+  thunder: { level: -16, after: .8, part: [3.0, 99], small: 1 }, // the recording rolls for a long time before it breaks
+  thunder_far: { level: -19, after: .8, small: -1 },
   gust: { level: -21, after: .5 },
   cry: { level: -21 },
   tear: { level: -23 },

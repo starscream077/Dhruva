@@ -13,6 +13,7 @@ import { createProps } from '../props.js';
 import { createDirector } from '../director.js';
 import { createDeer, createLyingDeer } from '../creatures.js';
 import { loadShape, unloadModel } from '../models.js';
+import { createTouch, WORKING_HAND } from '../hands.js';
 import { makeBandage, LYING } from './temple.world.js';
 
 const LINES = ['s1c', 's1d', 's1e', 's3a', 's3b', 's3c', 's3d', 's3e'];
@@ -24,7 +25,7 @@ const MODELS = {
   deer_rest: { turn: .94, bright: 1.6, metal: 0 },
   pot: { bright: .8, metal: 0 }, basket: { bright: .85, metal: 0 },
 };
-export const SNARE_MODELS = Object.keys(MODELS);
+export const SNARE_MODELS = [...Object.keys(MODELS), WORKING_HAND];
 // Joints in metres, for createDeer.
 const DEER = { mid: 0, fore: .27, hind: -.26, hip: .50, belly: .36, knee: .23, neck: [.58, .30], tail: -.40, rest: .55, swing: .46, pace: .80 };
 export const SILK = 0xe8d8b4;                 // the cloth of his turban
@@ -45,7 +46,7 @@ export async function createSnare(ctx, { root, tex, fire, rain, storm, blocks, s
   // ---------- things ----------
   const { copies, body, beforeEyes, pickUp, glide, ...props } = createProps({ engine, root });
   const bark = (tint, dry = 0) => dress(engine, 'bark', { a: tex.bark0, n: tex.bark0_n, tile: [1, 1.2], tint, dry });
-  const leaves = o => dress(engine, 'leaf', { map: tex.leaves, light: tex.leaves_n, near: true, ...o });
+  const leaves = o => dress(engine, 'leaf', { map: tex.leaves, light: tex.leaves_n, near: true, loose: true, ...o });
   // what is left of yesterday: burnt wood, the crooked hut
   const wood = copies(W.makeStick(3), bark([.5, .45, .4], 1), 3), [frame] = copies(W.makeFrame(), bark([1.2, 1.1, .95]), 1, 2);
   const thatch = W.POLES.map((z, i) => copies(W.makeThatch(11 + i, z), leaves({ thatch: true, tint: [1.3, 1.05, .85] }), 1)[0]);
@@ -54,6 +55,7 @@ export async function createSnare(ctx, { root, tex, fire, rain, storm, blocks, s
   const yamShape = new Mesh();
   tube(yamShape, Array.from({ length: 7 }, (_, i) => { const t = i / 6; return [.05 * noise(t * 2, 4), -.10 + .20 * t, .04 * noise(t * 2, 9), .012 + .038 * Math.sin(Math.PI * clamp(t * .9 + .05)) ** .7]; }), 9, 1);
   const yams = copies(yamShape, bark([1.35, .95, .62], 1), W.YAMS.length * 2);
+  const touch = await createTouch(engine, root); // his hands on the silk
   const [deerModel, restModel, potModel, basketModel] = await Promise.all(Object.entries(MODELS).map(([name, how]) => loadShape(name, how)));
   const pot = body(potModel, .24), basket = body(basketModel, .30);
   blocks.push([...W.BASKET, .26], [...W.POT, .2], [...W.SAPLING, .16]);
@@ -138,7 +140,7 @@ export async function createSnare(ctx, { root, tex, fire, rain, storm, blocks, s
     s.began = 0;
     setDusk(.30, 200);
     speak('s3a', 1.2);
-    later(4.6, () => storm.strike(.16, 1.9)); // far beyond the hills
+    later(6.4, () => storm.rumble()); // far beyond the hills. Lightning only comes together with the rain
   }
 
   // ---------- orders, for the last time ----------
@@ -155,7 +157,7 @@ export async function createSnare(ctx, { root, tex, fire, rain, storm, blocks, s
     const rock = [W.ROCK, W.SEAT, [-5.6, -3.4]].some(([x, z]) => angleTo(x, ground(x, z) + .5, z) < 20), id = stream ? 's1d' : rock ? 's1e' : 's1c';
     if (director.clock - (s.said.get(id) ?? -99) < REPEAT) { later(.5, () => sound.play(s.silent++ % 2 ? 'koel' : 'frog', .5)); return; }
     s.said.set(id, director.clock);
-    later(sayNow(id) + .5, () => { if (!over()) storm.strike(.16, .7); }); // this time something answers, from far away
+    later(sayNow(id) + .5, () => { if (!over()) storm.rumble(); }); // this time something answers, from far away
   }
 
   // ---------- the snare ----------
@@ -195,6 +197,17 @@ export async function createSnare(ctx, { root, tex, fire, rain, storm, blocks, s
       setNoose(tie.done);
     }
   }
+  // both hands at the knot, while he ties it and when he undoes it
+  function handle(dt) {
+    if (things.working !== tie && things.working !== untie) return;
+    const [x, y, z] = noose, l = near(x, z) || 1, nx = (eye.x - x) / l, nz = (eye.z - z) / l, t = director.clock, pull = .5 + .5 * Math.sin(t * 3.4), step = (l - (things.working === tie ? .80 : 1.15)) * (1 - Math.exp(-dt * 3.5)), high = things.working === tie ? .13 : .05;
+    player.x -= nx * step; // he bends forward until his hands reach it
+    player.z -= nz * step;
+    for (const [hand, side] of [[touch.right, 1], [touch.left, -1]]) {
+      const r = side * (.045 + .035 * pull);
+      hand.reach(x + nz * r + nx * .02, y + high + .03 * Math.sin(t * 3.4 + side), z - nx * r + nz * .02, [.4 * nx + .45 * side * nz, 1, .4 * nz - .45 * side * nx], [-nx * .95 - side * nz * .38, -.30, -nz * .95 + side * nx * .38], 1.05);
+    }
+  }
   // the roots that are there to be eaten
   function scorn() {
     if (s.scorned || director.clock < 7 || !director.quiet) return;
@@ -208,7 +221,7 @@ export async function createSnare(ctx, { root, tex, fire, rain, storm, blocks, s
     setDusk(1, 26);
     storm.every = [9, 13];
     storm.distance = .55;
-    storm.strike(1, .9);
+    storm.strike(1, .7); // lightning, then thunder, then the first drops
     later(.9, () => sound.play('gust', .55));
     sound.mood({ tanpura: 0, forest: .12 }, 2.5);
     s.nextCry = PATIENCE;
@@ -216,7 +229,7 @@ export async function createSnare(ctx, { root, tex, fire, rain, storm, blocks, s
   function weather(dt) {
     if (!over()) return;
     s.rain += dt;
-    rain.amount = smooth(1.0, 9, s.rain);
+    rain.amount = smooth(1.4, 9, s.rain);
     s.wet = Math.min(1, s.wet + dt / 20 * rain.amount);
     if (!s.out && s.rain > 5.5) { s.out = true; sound.play('hiss', .8); s.steam = 1; }
     if (s.out) { fire.burn.value *= Math.exp(-dt * 2.5); fire.coals.value *= Math.exp(-dt * .5); s.steam *= Math.exp(-dt * .35); fire.smoke.value = s.steam; }
@@ -412,6 +425,8 @@ export async function createSnare(ctx, { root, tex, fire, rain, storm, blocks, s
       if (s.cried && s.firstCry === undefined) s.firstCry = s.rain;
       scorn();
       trap();
+      handle(dt);
+      touch.update(dt);
       weather(dt);
       snared(dt);
       goDown(dt);

@@ -37,6 +37,7 @@ export const VIEWS = {
     wave: [.4, 1.64, 5.4, -.4, 1.9, -4, 'wave'],
     washed: [.4, 1.64, 5.4, -.8, 2.2, -4, 'washed'],
     king: [.4, 1.64, 5.4, -1.2, 1.7, 0, 'king'],
+    kingsky: [.2, .5, 2.2, -2.6, 1.9, -1.4, 'king'], // against the smoky sky: he must be solid
     lord: [.4, 1.64, 5.4, -.2, 5.0, -9, 'lord'],
     falls: [.4, 1.64, 5.4, 0, 2.8, -9, 'falls'],
   },

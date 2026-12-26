@@ -1,7 +1,7 @@
 // Made by "npm run lines" from the tables in docs/STORY.md. Do not edit here: change the line there and run it again.
 // voice: length of public/voice/<id>.mp3 in seconds; left out while a line has no recording.
 export const LINES = {
-  s0a: { who: 'N', text: 'In Anandarajya, the kingdom of joy, a king had one son. He named him Dhruva, after the star that never moves.', voice: 9.5 },
+  s0a: { who: 'N', text: 'In Anandarajya, the kingdom of joy, a king had one son. He named him Dhruva, after the star that never moves.', voice: 9.6 },
   s0b: { who: 'N', text: 'The boy moved often enough. Mostly to laugh at whoever had fallen.', voice: 5 },
   s0c: { who: 'N', text: 'His teachers taught an empty cushion. His bow grew a cobweb, and the spider did well.', voice: 6.9 },
   s0d: { who: 'N', text: 'It took four people to bring him water. He never learned their names.', voice: 5 },

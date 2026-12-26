@@ -1,11 +1,14 @@
 // All sound is played from finished clips (public/snd/ and public/voice/), so the phone does no sound-making while it draws.
 //
 //   forest, stream, steps, clips ─┐
-//   tanpura, flute ─ music ───────┴─ world ─┐      `world` goes down while somebody speaks
+//   tanpura, flute ─ calm ─ music ┴─ world ─┐      `world` goes down while somebody speaks,
+//   war drums ────────────┘                 │      `calm` while a loud sound is heard
 //   voices ─────────────────────────────────┴─ out
 // seconds in each loop; the files are .4 s longer so the join cannot be heard
 const LOOPS = { forest: 32, tanpura: 19.2, stream: 20, night: 22, fire: 15, river: 20, fall_far: 20, fall: 20, scrub: 3.5, rain: 20, rain_roof: 20, breath: 8, wind: 20, brook: 20, war_march: 24, battle: 20, chant: 15 };
 const MUSIC = ['tanpura', 'flute', 'flute_river', 'flute_hill', 'flute_dawn', 'war_drums', 'war_march'];
+const DRUMS = ['war_drums', 'war_march'];    // these do not step back for anything
+const LOUD = .6, BEHIND_A_SOUND = .5;        // from this loudness on a sound makes the quiet instruments step back, so far
 const LOUDEST = .85, BEHIND_A_VOICE = .42;   // 7.5 decibels down
 
 export class Sound {
@@ -52,6 +55,7 @@ export class Sound {
     this.voices = bus(this.levels.soundVoices, this.out);
     this.world = bus(1, this.out);
     this.music = bus(this.levels.soundMusic, this.world);
+    this.calm = bus(1, this.music);
     this.mood(this.wanted, 1.5);
     c.resume();
   }
@@ -65,9 +69,20 @@ export class Sound {
     source.loop = true;
     source.loopStart = .2;
     source.loopEnd = .2 + LOOPS[name];
-    source.connect(volume).connect(side).connect(MUSIC.includes(name) ? this.music : this.world);
+    source.connect(volume).connect(side).connect(this.busFor(name));
     source.start(c.currentTime, .2);
     return (this.loops[name] = { volume, side, source });
+  }
+
+  busFor(name) { return !MUSIC.includes(name) ? this.world : DRUMS.includes(name) ? this.music : this.calm; }
+  // the tanpura and the flutes are quieter for so many seconds, and come back softly
+  stepBack(seconds) {
+    const now = this.context.currentTime, g = this.calm.gain, until = now + seconds;
+    if (until < (this.backAt ?? 0)) return;
+    this.backAt = until;
+    g.cancelScheduledValues(now);
+    g.setTargetAtTime(BEHIND_A_SOUND, now, .10);
+    g.setTargetAtTime(1, until, .9);
   }
 
   fade(volume, to, seconds) {
@@ -98,8 +113,9 @@ export class Sound {
   }
 
   // side: -1 comes from the left, 1 from the right
-  play(name, gain, from = 0, length, to = MUSIC.includes(name) ? this.music : this.world, side = 0) {
+  play(name, gain, from = 0, length, to = this.busFor(name), side = 0) {
     if (!this.context || !this.clips[name]) return null;
+    if (gain >= LOUD && to === this.world) this.stepBack(Math.min(length ?? 9, this.clips[name].duration - from, 3));
     const source = this.context.createBufferSource(), volume = this.context.createGain();
     source.buffer = this.clips[name];
     volume.gain.value = gain;

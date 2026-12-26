@@ -21,11 +21,11 @@ const GROUND = 526;                            // the line that everybody stands
 const PANELS = {
   s0a: { queen: { box: [190, 120, 440, GROUND] }, king: { box: [580, 90, 930, GROUND] } },
   s0b: { prince: { box: [225, 100, 545, GROUND] }, boy: { box: [740, 270, 1127, GROUND] } },
-  s0c: { teacher: { box: [225, 170, 500, GROUND] }, cushion: { box: [670, 390, 900, GROUND] }, spider: { box: [1440, 188, 1478, 224], dark: true, pivot: [1459, 100] } },
-  // painted in the wrong order, the cup last; `at` puts each one where it belongs
+  s0c: { teacher: { box: [225, 170, 560, GROUND] }, cushion: { box: [670, 390, 900, GROUND] }, spider: { box: [1440, 188, 1478, 224], dark: true, pivot: [1459, 100] } },
+  // painted in the wrong order, the cup last; `at` puts each one where it belongs. Two were painted looking away from the prince
   s0d: {
     hand: { poly: [[1208, 306], [1262, 310], [1285, 317], [1284, 334], [1279, 342], [1262, 339], [1250, 344], [1208, 344]], pivot: [1280, 331] }, prince: { box: [1150, 180, 1512, GROUND] },
-    cup: { box: [155, 190, 354, GROUND], at: 1036 }, shade: { box: [350, 87, 580, GROUND], at: 706 }, fan: { box: [625, 105, 845, GROUND], at: 442 }, fourth: { box: [862, 160, 1045, GROUND], at: 196 },
+    cup: { box: [155, 190, 354, GROUND], at: 1036 }, shade: { box: [350, 87, 580, GROUND], at: 706, flip: true }, fan: { box: [625, 105, 845, GROUND], at: 442 }, fourth: { box: [862, 160, 1045, GROUND], at: 196, flip: true },
   },
   s0e: { sage: { box: [180, 150, 440, GROUND] }, first: { mask: true, flip: true }, second: { mask: true, flip: true }, king: { box: [965, 165, 1175, GROUND] }, prince: { mask: true, also: [[1300, 268, 1372, 330]] } },
   s0f: { hand: { poly: [[1050, 250], [1135, 250], [1147, 284], [1140, 303], [1117, 307], [1109, 291.5], [1062, 291.5], [1050, 278]], pivot: [1137, 296] }, lounge: { box: [800, 90, 1512, GROUND] } },

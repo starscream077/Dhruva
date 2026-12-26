@@ -23,7 +23,13 @@ void main() {
   #ifdef USE_INSTANCING
     IM = instanceMatrix;
   #endif
-  vec3 org = IM[3].xyz, at = position, w0 = (IM * vec4(position, 1.)).xyz; float dice = fract(sin(dot(org.xz, vec2(12.98, 78.23))) * 43758.5), tw = uLit.z * 1.1 + dot(w0, vec3(.35, .2, .45));
+  vec3 org = IM[3].xyz, at = position, w0 = (IM * vec4(position, 1.)).xyz; float dice =
+  #ifdef LOOSE // it moves: a colour that came from its place would change in every frame
+    fract(float(gl_InstanceID) * .618 + .88)
+  #else
+    fract(sin(dot(org.xz, vec2(12.98, 78.23))) * 43758.5)
+  #endif
+    , tw = uLit.z * 1.1 + dot(w0, vec3(.35, .2, .45));
   vec3 sway = vec3(sin(tw) + .5 * sin(tw * 2.3 + dice * 6.), .35 * sin(tw * 1.7), cos(tw * .8) + .4 * sin(tw * 3.1)) * uWind * uGale * aK;
   at += transpose(mat3(IM)) * sway / max(.01, dot(IM[0].xyz, IM[0].xyz));
   vW = (IM * vec4(at, 1.)).xyz; vN = normalize(mat3(IM) * normal); vAt = uv; vAbove = skylight(vN); vBelow = skylight(-vN);
@@ -108,7 +114,7 @@ export function leafMaterial(engine, o) {
   const m = new THREE.ShaderMaterial({
     name: near ? 'leaves, near' : 'leaves, far', side: THREE.DoubleSide, toneMapped: false, vertexShader: VERTEX, fragmentShader: '#include <common>\n' + FRAGMENT,
     uniforms: { ...engine.U, map: { value: o.map }, tLight: { value: o.light ?? null }, uTint: { value: new THREE.Color(...(o.tint ?? [1, 1, 1])) }, uWind: { value: o.wind ?? 0 }, uTall: { value: o.tall ?? 0 } },
-    defines: { TEXELS: o.map.image.width.toFixed(1), ...(near && { NEAR: 1 }), ...(o.tree && { TREE: 1 }), ...(o.soft && { SOFT: 1 }), ...(o.fallen && { FALLEN: 1 }), ...(o.thatch && { THATCH: 1 }) },
+    defines: { TEXELS: o.map.image.width.toFixed(1), ...(near && { NEAR: 1 }), ...(o.tree && { TREE: 1 }), ...(o.soft && { SOFT: 1 }), ...(o.fallen && { FALLEN: 1 }), ...(o.thatch && { THATCH: 1 }), ...(o.loose && { LOOSE: 1 }) },
   });
   // three.js reads these three when it draws the shadow; without them every leaf would throw the shadow of a solid square
   m.shadowSide = THREE.DoubleSide;

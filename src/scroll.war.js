@@ -8,6 +8,7 @@ function line(n, who, { from = -.1, to = 1.1, seed = 5, ...o }) {
   const d = dice(seed);
   return Array.from({ length: n }, (_, i) => ({ ...o, who: who[(d() * who.length) | 0], x: from + (to - from) * (i + .5 + .5 * (d() - .5)) / n, y: o.y + .012 * (d() - .5), tall: o.tall * (.94 + .12 * d()), phase: d(), from: o.wraps === false ? undefined : from, to: o.wraps === false ? undefined : to }));
 }
+// The demons come from the right and look to the left (faces: -1), towards the soldiers
 const HORDE = ['torch', 'club', 'torch', 'horn', 'runner'];
 
 export const FIRST_WORD = 2.6, TRAVEL = 1.3, OPENS = 1.6, INK = true;
@@ -18,10 +19,10 @@ export const SCORE = [
   { // torches cross a dark plain, more and more of them
     panel: 'w1', say: 's6a', after: 4.0, look: [[.50, .42, 1.02], [.50, .60, 1.34]],
     rows: [
-      { list: line(30, ['torch'], { y: .595, tall: .050, speed: -.010, shade: 1, seed: 3 }), move(p, t) { p.x = 1.5 * (1 - ease(-1, 5, t)); } },
-      { list: line(20, HORDE, { y: .665, tall: .092, speed: -.018, shade: 1, seed: 11 }), move(p, t) { p.x = 1.8 * (1 - ease(.6, 6, t)); } },
-      { list: line(13, HORDE, { y: .765, tall: .165, speed: -.034, shade: .75, seed: 23 }), move(p, t) { p.x = 2.1 * (1 - ease(2.2, 7.4, t)); } },
-      { list: line(7, HORDE, { y: .945, tall: .330, speed: -.070, shade: .35, seed: 41 }), move(p, t) { p.x = 2.3 * (1 - ease(4.2, 9.2, t)); } },
+      { list: line(30, ['torch'], { y: .595, tall: .050, speed: -.010, faces: -1, shade: 1, seed: 3 }), move(p, t) { p.x = 1.5 * (1 - ease(-1, 5, t)); } },
+      { list: line(20, HORDE, { y: .665, tall: .092, speed: -.018, faces: -1, shade: 1, seed: 11 }), move(p, t) { p.x = 1.8 * (1 - ease(.6, 6, t)); } },
+      { list: line(13, HORDE, { y: .765, tall: .165, speed: -.034, faces: -1, shade: .75, seed: 23 }), move(p, t) { p.x = 2.1 * (1 - ease(2.2, 7.4, t)); } },
+      { list: line(7, HORDE, { y: .945, tall: .330, speed: -.070, faces: -1, shade: .35, seed: 41 }), move(p, t) { p.x = 2.3 * (1 - ease(4.2, 9.2, t)); } },
     ],
   },
   { // a village runs
@@ -48,10 +49,10 @@ export const SCORE = [
     rows: [
       ...[[.62, .10, 13, 1], [.70, .17, 9, .5], [.80, .27, 6, .15]].flatMap(([y, tall, n, shade], k) => [
         { list: line(n, k ? ['soldier', 'archer', 'soldier', 'soldier'] : ['soldier'], { y, tall, shade: shade * .55, rock: .11, from: -.10, to: .47, wraps: false, seed: 61 + k }), move(p, t) { p.x = -1.2 * (1 - ease(-.8, 2.0, t)) + .02 * sin(t * 3 + k) + .30 * max(0, ease(4.6, 9, t)) * -1; } },
-        { list: line(n, HORDE, { y: y + .008, tall: tall * 1.12, shade: shade * .9, rock: .11, from: .53, to: 1.10, wraps: false, seed: 71 + k }), move(p, t) { p.x = 1.2 * (1 - ease(-.8, 2.0, t)) + .02 * sin(t * 2.7 + k + 2) - .55 * ease(4.6, 9, t); } },
+        { list: line(n, HORDE, { y: y + .008, tall: tall * 1.12, shade: shade * .9, faces: -1, rock: .11, from: .53, to: 1.10, wraps: false, seed: 71 + k }), move(p, t) { p.x = 1.2 * (1 - ease(-.8, 2.0, t)) + .02 * sin(t * 2.7 + k + 2) - .55 * ease(4.6, 9, t); } },
       ]),
       { list: [{ who: 'elephant', x: .30, y: .73, tall: .36, rock: .04 }], move(p, t) { p.x = -1.2 * (1 - ease(-.4, 2.4, t)); p.turn = .10 * ease(5.4, 7, t); p.y = -.1 * ease(5.4, 8, t); } },
-      { list: [{ who: 'horn', x: .80, y: 1.10, tall: 1.02 }, { who: 'club', x: .22, y: 1.12, tall: .98, faces: 1 }, { who: 'torch', x: .54, y: 1.16, tall: 1.12 }].map(o => ({ ...o, shade: .97, rock: .025 })), front: true, move(p, t) { p.y = -1.25 * (1 - ease(5.0, 8.4, t)); } },
+      { list: [{ who: 'horn', x: .80, y: 1.10, tall: 1.02 }, { who: 'club', x: .22, y: 1.12, tall: .98 }, { who: 'torch', x: .54, y: 1.16, tall: 1.12 }].map(o => ({ ...o, faces: -1, shade: .97, rock: .025 })), front: true, move(p, t) { p.y = -1.25 * (1 - ease(5.0, 8.4, t)); } },
     ],
   },
   { panel: 'w5', stays: 3.0, cues: [[0, 'fire', .5]], look: [[.5, .5, 1.04], [.5, .60, 2.15]] }, // the gate, which becomes real

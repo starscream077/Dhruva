@@ -168,6 +168,7 @@ export default {
     sky.shine.value = 7.8 * s.shine;
     sky.milky.value = s.milky;
     sky.moon.value = s.moon;
+    sky.cloud.setRGB(...NIGHT.cloud).multiplyScalar(.35 + .65 * s.moon);
     sky.star.value = s.star;
     sky.ring.set(...s.ring);
     star.pixels(size.height);

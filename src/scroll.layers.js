@@ -10,7 +10,7 @@ export const LAYERS = {
   { name: "boy", x: 757, y: 286, w: 367, h: 241 }
  ],
   s0c: [
-  { name: "teacher", x: 233, y: 186, w: 253, h: 341 },
+  { name: "teacher", x: 235, y: 187, w: 312, h: 340 },
   { name: "cushion", x: 681, y: 406, w: 209, h: 121 },
   { name: "spider", x: 1445, y: 187, w: 29, h: 33, pivot: [ 1459, 100
    ] }

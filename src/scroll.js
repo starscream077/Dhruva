@@ -165,7 +165,7 @@ export function createScroll({ engine, sound, hud, say, calm }, book) {
           fragmentShader: `${LAMP} uniform sampler2D map; varying vec2 vCard; varying float vShade; ${rowClip}
             void main() { vec4 c = texture2D(map, vCard); if (c.a < .02 || outside()) discard; float fire = smoothstep(.62, .85, c.r) * smoothstep(.45, .25, c.b) * smoothstep(.98, .80, c.g) * step(.25, vShade);
               vec3 x = light(mix(c.rgb, vec3(.030, .022, .026), vShade * (1. - fire))) * underRolls(); x += c.rgb * fire * vec3(1.6, 1.1, .7) * uGlow; gl_FragColor = finish(x, c.a); }` });
-        const mesh = new THREE.Mesh(crowdGeometry(row.list.map(o => ({ ...o, x: o.x * WIDE - WIDE / 2, y: .5 - o.y, from: (o.from ?? 0) * WIDE - WIDE / 2, to: (o.to ?? 1) * WIDE - WIDE / 2, speed: (o.speed ?? 0) }))), m);
+        const mesh = new THREE.Mesh(crowdGeometry(row.list.map(o => ({ ...o, x: o.x * WIDE - WIDE / 2, y: .5 - o.y, from: (o.from ?? -4) * WIDE - WIDE / 2, to: (o.to ?? 5) * WIDE - WIDE / 2, speed: (o.speed ?? 0) }))), m);
         owned.push(m, mesh.geometry);
         mesh.frustumCulled = false;
         mesh.renderOrder = (row.front ? 7.5 : 1.5) + k * .05;

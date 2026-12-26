@@ -15,7 +15,7 @@ const vec = v => `vec3(${v.map(x => x.toFixed(5)).join(', ')})`;
 const FAR_AWAY = 'vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * at, 1.); gl_Position = p.xyww;';
 
 // light: { zenith, horizon, cloud } three colours that the place may change; peaks: a shape from buildPeaks() in hill.world.js
-export function makeNightSky(engine, { peaks, count = 2600 }) {
+export function makeNightSky(engine, { peaks, count = 3500 }) {
   const { U, slow } = engine, { uNoise, uSunD, uSunC, uSkyC } = U, group = new THREE.Group(), color = () => ({ value: new THREE.Color() });
   const uTurn = { value: 0 }, uTrail = { value: 0 }, uShine = { value: 1 }, uMilky = { value: .5 }, uMoon = { value: 1 }, uPix = { value: 800 }, uT = { value: 0 };
   const uZenith = color(), uHorizon = color(), uCloud = color(), uPole = { value: 1 }, uRing = { value: new THREE.Vector4() }; // ring: radius in radians, strength, its widest radius, how closed it is
@@ -40,7 +40,7 @@ export function makeNightSky(engine, { peaks, count = 2600 }) {
     void main() {
       vec3 d = normalize(vD); float up = max(d.y, 0.), toMoon = max(dot(d, uSunD), 0.);
       vec3 c = mix(uHorizon, uZenith, 1. - pow(1. - up, 3.2));
-      c += uSunC * uMoon * (.005 * pow(toMoon, 6.) + .020 * pow(toMoon, 60.) + .30 * pow(toMoon, 1400.)); // light around the moon
+      c += uSunC * uMoon * (.004 * pow(toMoon, 6.) + .013 * pow(toMoon, 60.) + .22 * pow(toMoon, 1400.)); // light around the moon
       if (d.y > 0. && uMilky > 0.) {
         vec3 q = turned(d, -uTurn); float w = dot(q, ${vec(BAND)}), a = atan(dot(q, ${vec(ALONG)}), dot(q, ${vec(CLOSE)})) / 6.2831853;
         vec4 big = nz(vec2(a * 3., w * .9 + .3)), mid = nz(vec2(a * 9. + .2, w * 2.7)), fine = nz(vec2(a * 26., w * 8.));
@@ -87,14 +87,18 @@ export function makeNightSky(engine, { peaks, count = 2600 }) {
   const random = rng(27), stars = slow ? Math.round(count * .55) : count, S = slow ? 7 : 12, at = [], look = [], corners = [], index = [];
   const pole = new THREE.Vector3(...POLE), v = new THREE.Vector3();
   while (at.length < stars * 3) {
-    const kind = at.length / 3 % 5;
-    if (kind < 2) { const a = random() * Math.PI * 2, w = (random() + random() + random() - 1.5) * .22; v.set(...mix3([Math.cos(a), CLOSE], [Math.sin(a), ALONG], [w, BAND])).normalize(); } // two of five belong to the Milky Way
-    else if (kind === 2) { const a = random() * Math.PI * 2, r = Math.acos(1 - random() * .30); v.set(...mix3([Math.cos(r), POLE], [Math.sin(r) * Math.cos(a), SIDE], [Math.sin(r) * Math.sin(a), UP])); }   // more of them around the pole, for the circles
-    else { const y = -.15 + 1.15 * random(), a = random() * Math.PI * 2, r = Math.sqrt(Math.max(0, 1 - y * y)); v.set(Math.cos(a) * r, y, Math.sin(a) * r); }
+    const kind = random();
+    if (kind < .30) { const a = random() * Math.PI * 2, w = (random() + random() + random() - 1.5) * .22; v.set(...mix3([Math.cos(a), CLOSE], [Math.sin(a), ALONG], [w, BAND])).normalize(); } // three of ten belong to the Milky Way
+    else if (kind < .45) { const a = random() * Math.PI * 2, r = Math.acos(1 - random() * .30); v.set(...mix3([Math.cos(r), POLE], [Math.sin(r) * Math.cos(a), SIDE], [Math.sin(r) * Math.sin(a), UP])); }   // more of them around the pole, for the circles
+    else { // the rest lie evenly all around, also below the horizon: the sky turns, and what is down there now stands beside the moon later
+      const y = 1 - 2 * random(), a = random() * Math.PI * 2, r = Math.sqrt(Math.max(0, 1 - y * y));
+      v.set(Math.cos(a) * r, y, Math.sin(a) * r);
+      if (v.dot(pole) < -.89) continue; // so close to the other pole that they never rise
+    }
     const near = v.angleTo(pole);
     if (near < .060) continue;             // he stands alone
     at.push(v.x, v.y, v.z);
-    look.push((kind < 2 ? .035 + .12 * random() ** 2.5 : .05 + .90 * random() ** 7) * (near < .20 ? .6 : 1), random());
+    look.push((kind < .30 ? .035 + .12 * random() ** 2.5 : kind < .45 ? .05 + .90 * random() ** 7 : .075 + .90 * random() ** 5.5) * (near < .20 ? .6 : 1), random());
   }
   for (let j = 0; j <= S; j++) corners.push(j / S, -1, 0, j / S, 1, 0);
   for (let j = 0; j < S; j++) { const q = j * 2; index.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); }

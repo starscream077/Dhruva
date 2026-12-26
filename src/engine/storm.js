@@ -21,6 +21,8 @@ export function createStorm({ sound, settings, player, calm }) {
       rolling.push({ wait: seconds, near: seconds });
       return true;
     },
+    // only thunder, from beyond the hills: for the time before the rain, when no lightning is to be seen
+    rumble(seconds = 0) { rolling.push({ wait: seconds, near: 9 }); },
     // lets the next one come after so many seconds
     wait(seconds) { next = seconds; },
     reset() { age = since = 99; rolling.length = 0; storm.flash = 0; storm.strikes = 0; storm.every = [9, 15]; storm.distance = .5; next = 5; },

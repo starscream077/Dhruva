@@ -13,6 +13,7 @@ import { createProps } from '../props.js';
 import { createDirector } from '../director.js';
 import { createParrot, createMonkey, createDeer, createElephant } from '../creatures.js';
 import { loadShape, unloadModel } from '../models.js';
+import { createTouch, WORKING_HAND } from '../hands.js';
 
 const LINES = ['s1c', 's1d', 's1e', 's1f', 's1g', ...Object.keys(SCRIPT).filter(id => id.startsWith('s2'))];
 const FROG = ['s1c', 's1d', 's1e', 's1f', 's2r', 's2s', 's2t', 's2u', 's2y']; // what he can also say as a frog, see tools/voices.mjs
@@ -30,7 +31,7 @@ const MODELS = {
   elephant: { turn: .785, bright: .52, metal: 0 },
   pot: { bright: .8, metal: 0 }, turban: { turn: -Math.PI / 2, bright: .9, metal: 0 }, mango: { bright: 1.0, metal: 0 }, yaksha_stone: { turn: -Math.PI / 2, bright: .55, metal: 0, dull: true },
 };
-export const MORNING_MODELS = Object.keys(MODELS);
+export const MORNING_MODELS = [...Object.keys(MODELS), WORKING_HAND];
 // Joints in metres, for createDeer and createElephant.
 const DEER = { mid: 0, fore: .27, hind: -.26, hip: .50, belly: .36, knee: .23, neck: [.58, .30], tail: -.40, rest: .55, swing: .46, pace: .80 };
 const ELEPHANT = {
@@ -61,10 +62,11 @@ export async function createMorning(ctx, { root, tex, blocks }) {
 
   // ---------- things and animals ----------
   const { copies, body, beforeEyes, glide, pickUp, ...props } = createProps({ engine, root });
-  const [grass] = copies(makeTuft(31), dress(engine, 'leaf', { map: tex.grass, soft: true, tint: [1.5, 1.35, .9] }), 1, 4); // what he scrubs with
+  const [grass] = copies(makeTuft(31), dress(engine, 'leaf', { map: tex.grass, soft: true, loose: true, tint: [1.5, 1.35, .9] }), 1, 4); // what he scrubs with
   const shapes = Object.fromEntries(await Promise.all(Object.entries(MODELS).map(async ([name, how]) => [name, await loadShape(name, how)])));
+  const touch = await createTouch(engine, root); // his hands on the elephant
   const parrot = createParrot(engine, { sit: shapes.parrot_sit, fly: shapes.parrot_fly, sound });
-  const monkey = createMonkey(engine, { sit: shapes.monkey_sit, run: shapes.monkey_run, hat: shapes.turban.clone(), sound });
+  const monkey = createMonkey(engine, { sit: shapes.monkey_sit, run: shapes.monkey_run, hat: shapes.turban.clone(), sound, floorAt: ground });
   const deer = createDeer(engine, { stand: shapes.deer, shape: DEER });
   const elephant = createElephant(engine, { stand: shapes.elephant, shape: ELEPHANT, sound });
   root.add(parrot.group, monkey.group, deer.group, elephant.group);
@@ -311,7 +313,9 @@ export async function createMorning(ctx, { root, tex, blocks }) {
     player.ease = rubbing ? .28 : 1; // his hands follow the thumb, his eyes only a little
     if (rubbing) {
       const [px, py, pz] = rubbing.at, l = Math.hypot(eye.x - px, eye.z - pz) || 1, sway = director.clock * (3 + 5 * Math.min(1, s.stirred));
-      grass.put(px + (eye.x - px) / l * .13 + .07 * Math.cos(sway) * Math.cos(player.yaw), py + .07 * Math.sin(sway * 1.3) - .06, pz + (eye.z - pz) / l * .13 - .07 * Math.cos(sway) * Math.sin(player.yaw), player.yaw + .3 * Math.sin(sway), -1.1, .3 * Math.cos(sway), .52);
+      grass.put(px + (eye.x - px) / l * .06 + .07 * Math.cos(sway) * Math.cos(player.yaw), py + .07 * Math.sin(sway * 1.3) - .06, pz + (eye.z - pz) / l * .06 - .07 * Math.cos(sway) * Math.sin(player.yaw), player.yaw + .3 * Math.sin(sway), -1.1, .3 * Math.cos(sway), .52);
+      const nx = (eye.x - px) / l, nz = (eye.z - pz) / l, a = sway; // with the grass under it
+      touch.right.reach(px + nx * .085 + .07 * Math.cos(sway) * Math.cos(player.yaw), py + .07 * Math.sin(sway * 1.3), pz + nz * .085 - .07 * Math.cos(sway) * Math.sin(player.yaw), [nx, .12, nz], [.30 * nz + .15 * Math.cos(a) * nz, 1, -.30 * nx - .15 * Math.cos(a) * nx], .35);
     } else if (grass.shown) grass.hide();
     sound.near('scrub', rubbing ? .25 + .5 * Math.min(1, s.stirred) : 0, 0);
     // the pot: dipped into the river, tipped over her back
@@ -350,7 +354,7 @@ export async function createMorning(ctx, { root, tex, blocks }) {
       player.shake = .8;
       hud.buzz(30);
       later(.15, () => monkey.chatter());
-      monkey.hop([first], null, 1.6);
+      monkey.go([first], null, 1.6);
       speak('s2e', .35);
       speak('s2f', .4);
       s.perch = 0;
@@ -384,10 +388,10 @@ export async function createMorning(ctx, { root, tex, blocks }) {
         s.waits = 0;
         quiet();
         monkey.chatter();
-        monkey.hop([perchAt(s.perch)], null, 1.5);
+        monkey.go([perchAt(s.perch)], null, 1.5);
       } else if (s.perch === last && d < 2.9 && !tempted && s.waits > .8) giveUp();
       // he has wandered off without it: the monkey waits for him on the way home
-      else if (s.perch === last && s.lights && hisAlong > there + 5) { const [x, z] = W.wayPoint(W.EXIT - 2.2); s.waits = 0; monkey.hop([[x + .9, ground(x + .9, z + .5), z + .5]], () => { if (s.turban === 'monkey') giveUp(); }, 1.6); }
+      else if (s.perch === last && s.lights && hisAlong > there + 5) { const [x, z] = W.wayPoint(W.EXIT - 2.2); s.waits = 0; monkey.go([[x + .9, ground(x + .9, z + .5), z + .5]], () => { if (s.turban === 'monkey') giveUp(); }, 1.6); }
     }
     if (s.turban === 'back' && !s.bowed && !monkey.busy && !talking() && director.quiet && director.clock > s.gotIt + 1.2 && d < 7) { // and now he shows what he has learnt
       s.bowed = true;
@@ -700,6 +704,7 @@ export async function createMorning(ctx, { root, tex, blocks }) {
       if (!s.film) pondSide(dt);
       props.update(dt);
       jet.update(dt);
+      touch.update(dt);
       parrotFollows();
       for (const animal of animals) animal.update(dt, eye, ground);
       if (s.film) return;

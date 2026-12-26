@@ -12,6 +12,7 @@ import { createProps } from '../props.js';
 import { createDirector } from '../director.js';
 import { createLyingDeer } from '../creatures.js';
 import { loadShape, unloadModel } from '../models.js';
+import { createTouch, WORKING_HAND } from '../hands.js';
 
 const { clamp, smooth, lerp } = W;
 const LINES = ['s4a', 's4b', 's4c', 's4d', 's4e', 's4f', 's4g', 's4h', 's4i', 's4j', 's4k', 's4l', 's4m'];
@@ -19,7 +20,7 @@ export const STORM_SOUNDS = [
   'bell', 'rustle', 'stick', 'lay', 'glow', 'flute', 'sparks', 'puff', 'breath', 'rain', 'rain_roof', 'thunder_near', 'thunder', 'thunder_far', 'gust', 'dig', 'spout', 'dab', 'grind', 'tear', ...voicesOf(LINES),
 ];
 const MODELS = { deer_rest: { turn: .94, bright: 1.1, metal: 0 }, pot: { bright: .8, metal: 0 } };
-export const STORM_MODELS = Object.keys(MODELS);
+export const STORM_MODELS = [...Object.keys(MODELS), WORKING_HAND];
 const SILK = 0xb5a27c;
 const MUTTER = 25;                             // seconds without progress before he says something useful
 const FLAME = 12;                              // seconds until the small flame is strong enough
@@ -38,7 +39,7 @@ export async function createStormNight(ctx, { root, tex, rain, storm, blocks, la
 
   // ---------- things ----------
   const { copies, body, beforeEyes, glide, pickUp, ...props } = createProps({ engine, root });
-  const leaves = o => dress(engine, 'leaf', { map: tex.leaves, light: tex.leaves_n, near: true, ...o });
+  const leaves = o => dress(engine, 'leaf', { map: tex.leaves, light: tex.leaves_n, near: true, loose: true, ...o });
   const bark = tint => dress(engine, 'bark', { a: tex.bark1, n: tex.bark1_n, tile: [1, 1.2], tint });
   const silk = new THREE.MeshStandardMaterial({ color: SILK, roughness: .8, metalness: 0, side: THREE.DoubleSide });
   const bough = T.makeBough(), [limb] = copies(bough.wood, bark([.9, .85, .75]), 1, 2), [crown] = copies(bough.leaf, leaves({ wind: .035, tint: [1.25, 1.3, .9] }), 1);
@@ -51,6 +52,7 @@ export async function createStormNight(ctx, { root, tex, rain, storm, blocks, la
   stick.add(new THREE.Mesh(toGeometry(T.makeSplint()), new THREE.MeshStandardMaterial({ color: 0x8f6c45, roughness: .9, metalness: 0 })));
   const splint = body(stick, .05);
   splint.indoors(true);
+  const touch = await createTouch(engine, root, { indoors: true }); // his hands while he tends her
   const [restModel, potModel] = await Promise.all(Object.entries(MODELS).map(([name, how]) => loadShape(name, how)));
   const pot = body(potModel, .24), lying = createLyingDeer(engine, { rest: restModel, cloth: new THREE.Mesh(toGeometry(T.makeBandage()), silk), shape: T.LYING });
   const swarm = makeSwarm(engine, hasDone('askedPond') ? 13 : 9), hand = makeFlames([[[0, -50, 0], .1]]);
@@ -365,7 +367,7 @@ export async function createStormNight(ctx, { root, tex, rain, storm, blocks, la
         struck = true;
         lamp.strike();
         sound.play('light', .95);
-        sound.mood({ tanpura: .55 }, 6);
+        sound.mood({ tanpura: .55 }, 6); // only for this moment; then the rain is louder again
         hud.buzz(30);
         lying.tired(.1);
         lying.breathe(1.25);
@@ -377,6 +379,7 @@ export async function createStormNight(ctx, { root, tex, rain, storm, blocks, la
     }, () => {
       s.film = false;
       s.step = 'tend';
+      sound.mood({ tanpura: .20 }, 9);
       s.carried = false;
       s.flame = 0;
       player.yaw = player.toYaw = camera.rotation.y;
@@ -408,6 +411,23 @@ export async function createStormNight(ctx, { root, tex, rain, storm, blocks, la
     const { x, z } = lying.wound;
     if (working === wash && !pot.shown) pot.put(x + .34, W.PLATFORM, z - .20, 1.1);
     if (working === paste && paste.done < .5) { root1.indoors(true); sprig.put(x + .16, W.PLATFORM + .02, z - .30, 1 + director.clock * 2, 0, 0, .8 * (1 - paste.done)); root1.put(x + .20, W.PLATFORM + .01, z - .34, .7, 0, 0, 1 - paste.done); } else if (s.step === 'tend' && (sprig.shown || root1.shown) && s.leaves && !things.working?.hold) { sprig.hide(); root1.hide(); } else if (paste.done >= .5 && sprig.shown) { sprig.hide(); root1.hide(); }
+  }
+  // His hands: one washes and lays on the paste, both wind the silk.
+  function handle() {
+    const working = things.working;
+    if (!working?.tends || s.step !== 'tend') return;
+    const { x, y, z } = lying.wound, l = Math.hypot(eye.x - x, eye.z - z) || 1, nx = (eye.x - x) / l, nz = (eye.z - z) / l, t = director.clock; // n: from her to him; (nz, -nx) is to his right
+    const right = (r, up, near, out, along, curl) => touch.right.reach(x + nz * r + nx * near, y + up, z - nx * r + nz * near, out, along, curl);
+    const left = (r, up, near, out, along, curl) => touch.left.reach(x + nz * r + nx * near, y + up, z - nx * r + nz * near, out, along, curl);
+    if (working === bind) { // round and round: over the leg, down on the far side, and back to the other hand
+      const a = t * 4.2, over = Math.sin(a), far = Math.cos(a), along = 3.4 * (bind.done - .5) * .03;
+      right(.055 + along + .03 * far, .075 + .05 * over, .035 * far, [.25 * nx + .25 * nz, 1, .25 * nz - .25 * nx], [-nx * .8 - nz * .55, -.35, -nz * .8 + nx * .55], .95);
+      left(-.095 + along, .055, .02, [.25 * nx - .3 * nz, 1, .25 * nz + .3 * nx], [-nx * .8 + nz * .6, -.35, -nz * .8 - nx * .6], .85);
+    } else {
+      const a = t * (working === wash ? 5.2 : 3.6), r = .030;
+      right(.015 + r * Math.cos(a), .058 + .008 * Math.sin(a * 2), r * Math.sin(a), [.2 * nx, 1, .2 * nz], [-nx - .30 * nz, -.22, -nz + .30 * nx], working === wash ? .45 : .60);
+      left(-.035, .052, .175, [.15 * nx - .45 * nz, 1, .15 * nz + .45 * nx], [-nx * .55 + nz * .8, -.15, -nz * .55 - nx * .8], .75); // the other holds her leg
+    }
   }
   things.add({
     at: [RX, W.PLATFORM + .3, RZ], size: .6, mark: [RX, W.PLATFORM + .95, RZ], low: true, word: 'Sit with her', icon: 'moon',
@@ -540,7 +560,7 @@ export async function createStormNight(ctx, { root, tex, rain, storm, blocks, la
     sound.near('rain_roof', .60 * loud * s.dry, 0);
     sound.near('breath', s.step === 'carry' ? .42 : .40 * smooth(3, .8, near(RX, RZ)) * (s.step === 'watch' ? 1.2 : 1), s.step === 'carry' ? -.2 : side(RX, RZ));
     const lit = lamp.since();
-    if (s.flutes === 0 && lit > 9.5 && director.quiet) { s.flutes = 1; s.flute = sound.play('flute', .24); }
+    if (s.flutes === 0 && lit > 9.5 && director.quiet) { s.flutes = 1; s.flute = sound.play('flute', .15); }
   }
 
   const eyes = { yaw: 0, pitch: 0, pull: 1.1 };
@@ -578,6 +598,8 @@ export async function createStormNight(ctx, { root, tex, rain, storm, blocks, la
       gather(dt);
       keepFlame(dt);
       tend();
+      handle();
+      touch.update(dt);
       stayAwake(dt);
       weather(dt);
       fly(dt);

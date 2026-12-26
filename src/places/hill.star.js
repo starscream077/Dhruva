@@ -22,6 +22,7 @@ const IN = 4, OUT = 4;                  // seconds for breathing in and out
 const ENOUGH = 2.5;                     // seconds of each that make a calm breath
 const RING = [.040, .150];              // the ring around the star, from its smallest to its widest, in radians
 const AWAY = 34;                        // degrees: looking further aside than this breaks the breath
+const SHOWS = [[.6, 1.4], [3.5, 4.3]];  // between these angles of the turned sky the Milky Way stands beside the star, and not below the horizon
 const deg = Math.PI / 180, POLE_PITCH = Math.asin(W.POLE[1]);
 
 export function createStar(ctx, { root, sky }) {
@@ -39,7 +40,7 @@ export function createStar(ctx, { root, sky }) {
     along: 0, best: 0, stuck: 0, taught: new Set(), film: false,
     lookedUp: false, told: false, led: 0, ledTo: null,
     still: 0, flow: 0, gaze: 0, search: 0,
-    turn: .6, trail: 0, shine: .85, milky: .34, star: .42, moon: 1, exposure: 1,
+    turn: .6, rest: null, trail: 0, shine: .85, milky: .34, star: .42, moon: 1, exposure: 1,
     word: false, bows: 0, gust: 0,
     lung: 0, phase: 'rest', inFor: 0, outFor: 0, rested: 0, breaths: 0, tries: 0, hurried: 0, ring: 0, ownWill: 0, away: false, voice: null,
     settled: 0, glow: 1, hush: 1, nextCall: 7, nextDrip: 1.5,
@@ -57,9 +58,12 @@ export function createStar(ctx, { root, sky }) {
     hud.onlyAction(false);
     for (const thing of things.list) thing.done = 0;
   }
+  // "?scene=star&at=seat" begins in front of the seat, for testing
+  const atSeat = new URLSearchParams(location.search).get('at') === 'seat';
   function begin() {
     arrange();
     s.began = 0;
+    if (atSeat) { player.stand(W.SEAT.x, W.SEAT.z + 1.5, W.floorAt(W.SEAT.x, W.SEAT.z + 1.5), 0, -.2); s.step = 'bowed'; s.seated = s.told = true; swarm.gather(W.SEAT.x, seatY + 1, W.SEAT.z); return; }
     const [x, z] = W.wayPoint(4.5);
     swarm.gather(x, W.floorAt(x, z) + 1.2, z);
   }
@@ -107,6 +111,19 @@ export function createStar(ctx, { root, sky }) {
     s.gaze = clamp(s.gaze + (sees ? dt : -dt * 1.5), 0, HOLD);
     s.star = .50 + .45 * smooth(26, 6, off) * s.flow + 1.6 * smooth(0, 1, s.gaze / HOLD);
     if (s.gaze >= HOLD && !director.expecting && director.quiet) find();
+  }
+  // Once he has found the star the sky comes to rest, slowly, where the Milky Way can be seen.
+  function settleSky(dt) {
+    if (s.step === 'climb' || s.step === 'top') return;
+    if (s.rest === null) {
+      const round = 2 * Math.PI, now = ((s.turn % round) + round) % round;
+      let best = 9;
+      for (const [a, b] of SHOWS) for (const lap of [-round, 0, round]) { const off = clamp(now, a + lap, b + lap) - now; if (Math.abs(off) < Math.abs(best)) best = off; }
+      s.rest = s.turn + best;
+    }
+    s.turn += (s.rest - s.turn) * (1 - Math.exp(-dt * .4));
+    const sits = s.step === 'breathe' || s.step === 'silent' || s.step === 'end'; // and the moon does not outshine it
+    s.moon += ((sits ? .70 : 1) - s.moon) * (1 - Math.exp(-dt * .6));
   }
   function find() {
     s.step = 'found';
@@ -268,9 +285,9 @@ export function createStar(ctx, { root, sky }) {
     s.hush += (calmed - s.hush) * (1 - Math.exp(-dt * .8));
     // each calm breath opens the sky a little more
     const open = smooth(-6, 14, W.TOP.z - player.z + 14), breaths = s.step === 'silent' || s.step === 'end' ? 5 : s.breaths;
-    s.milky += (.34 + .22 * open + .15 * breaths - .30 * s.flow - s.milky) * (1 - Math.exp(-dt * .7));
+    s.milky += (.34 + .22 * open + (s.step === 'climb' || s.step === 'top' ? 0 : .30) + .13 * breaths - .30 * s.flow - s.milky) * (1 - Math.exp(-dt * .7));
     s.shine += (.85 + .10 * open + .055 * breaths - s.shine) * (1 - Math.exp(-dt * .7));
-    if (s.step !== 'top' && s.step !== 'end') s.star += ((s.step === 'climb' ? .42 : 1.5 + .10 * breaths) - s.star) * (1 - Math.exp(-dt * .8));
+    if (s.step !== 'top' && s.step !== 'end') s.star += ((s.step === 'climb' ? .42 : 1.3 + .10 * breaths) - s.star) * (1 - Math.exp(-dt * .8));
     if ((hear -= dt) > 0) return;
     hear = .12;
     const side = (x, z) => { const a = Math.atan2(-(x - player.x), -(z - player.z)) - player.yaw, d = near(x, z); return -Math.sin(a) * Math.min(.7, d / 6); };
@@ -284,7 +301,7 @@ export function createStar(ctx, { root, sky }) {
 
   const eyes = { yaw: 0, pitch: 0, pull: 1.1 };
   const api = {
-    get sky() { const r = lerp(RING[0], RING[1], smooth(0, 1, s.lung)); s.look ??= {}; return Object.assign(s.look, { turn: s.turn, trail: s.trail, shine: s.shine, milky: Math.max(0, s.milky), moon: s.moon, star: s.star, exposure: s.exposure, ring: [r, s.ring * (.75 + .35 * smooth(.8, 1, s.lung)), RING[1], s.lung] }); },
+    get sky() { const r = lerp(RING[0], RING[1], smooth(0, 1, s.lung)); s.look ??= {}; return Object.assign(s.look, { turn: s.turn, trail: s.trail, shine: s.shine, milky: Math.max(0, s.milky), moon: s.moon, star: s.star, exposure: s.exposure, ring: [r, s.ring * (.46 + .30 * smooth(.8, 1, s.lung)), RING[1], s.lung] }); },
     get gale() { return .75 + 1.9 * s.gust; },
     get glow() { return s.glow; }, swarm,
     begin, command, goal,
@@ -313,6 +330,7 @@ export function createStar(ctx, { root, sky }) {
       input.turnsOnly = sits;
       climb(dt);
       turnSky(dt);
+      settleSky(dt);
       breathe(dt);
       if (s.step === 'breathe') breath.done = s.lung;
       fly(dt);

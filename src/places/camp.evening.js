@@ -22,7 +22,7 @@ export const EVENING_SOUNDS = [
 const MODELS = {
   parrot_sit: { turn: .65, foot: [-.045, .162, .050], size: 1.2, bright: 1, metal: 0 },
   parrot_fly: { turn: -Math.PI / 2, foot: [.02, .10, 0], size: 1.2, bright: 1, metal: 0 },
-  monkey_sit: { bright: 1.5, metal: 0 },
+  monkey_sit: { bright: 1.5, metal: 0 }, monkey_run: { turn: -Math.PI / 2, bright: 1.5, metal: 0 },
   deer: { foot: [-.05, 0, -.10], bright: 1.6, metal: 0 },
   pot: { bright: .8, metal: 0 }, sandals: { turn: -Math.PI / 2, bright: 1.7, metal: .4 }, basket: { bright: .85, metal: 0 },
 };
@@ -32,6 +32,7 @@ const REPEAT = 60;                       // seconds before he may say the same o
 const MUTTER = 25, GUIDE = 50;           // seconds without progress before he mutters, and before the parrot helps
 const LEAD_AFTER = 12;                   // seconds without touching anything before he walks on by himself, at the very start
 const PUFFS = 5, TOO_FAST = .55;         // blowing on the fire: how many good breaths, and the least seconds between them
+const LEAF_FALLS = 1.9;                  // seconds that the leaf needs to fall past his face
 const WOOD = 3;                          // dry branches for a fire
 
 const deg = Math.PI / 180;
@@ -47,7 +48,7 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
   // ---------- things ----------
   const { copies, body, beforeEyes, glide, pickUp, ...props } = createProps({ engine, root });
   const bark = (tint, dry = 0) => dress(engine, 'bark', { a: tex.bark0, n: tex.bark0_n, tile: [1, 1.2], tint, dry });
-  const leaves = o => dress(engine, 'leaf', { map: tex.leaves, light: tex.leaves_n, near: true, ...o });
+  const leaves = o => dress(engine, 'leaf', { map: tex.leaves, light: tex.leaves_n, near: true, loose: true, ...o });
   const dry = copies(W.makeStick(3), bark([3.0, 2.7, 2.25], 1), W.DRY.length);
   const soaked = copies(W.makeStick(8), bark([.55, .47, .38], 1), W.SOAKED.length);
   const bundles = copies(W.makeBundle(5), leaves({ thatch: true, tint: [1.5, 1.25, 1.0] }), W.LEAVES.length);
@@ -75,9 +76,9 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
   const fruit = body(fruitShape, .05);
 
   // ---------- models ----------
-  const [parrotSit, parrotFly, monkeySit, deerStand, potModel, sandalModel, basketModel] = await Promise.all(Object.entries(MODELS).map(([name, how]) => loadShape(name, how)));
+  const [parrotSit, parrotFly, monkeySit, monkeyRun, deerStand, potModel, sandalModel, basketModel] = await Promise.all(Object.entries(MODELS).map(([name, how]) => loadShape(name, how)));
   const parrot = createParrot(engine, { sit: parrotSit, fly: parrotFly, sound });
-  const monkey = createMonkey(engine, { sit: monkeySit, sound });
+  const monkey = createMonkey(engine, { sit: monkeySit, run: monkeyRun, sound, floorAt: ground });
   const deer = createDeer(engine, { stand: deerStand, shape: DEER });
   root.add(parrot.group, monkey.group, deer.group);
   const pot = body(potModel, .24), sandals = body(sandalModel, .20), basket = body(basketModel, .30);
@@ -180,14 +181,14 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
     if (s.commands >= 3 && !s.complained) { s.complained = true; speak('s1h', seconds + (what === 'parrot' ? 1.6 : 1.9)); }
   }
   const dropLeaf = () => { if (s.leafFall < 0) s.leafFall = 0; };
-  // one dry leaf comes down, lands on his face, stays a moment and slides off
+  // one dry leaf rocks down past his face, close enough to touch, and is gone
   function moveLeaf(dt) {
     if (s.leafFall < 0) return;
     const t = s.leafFall += dt;
-    if (t > 3.1) { s.leafFall = -1; faceLeaf.hide(); return; }
-    const falls = smooth(0, .75, t), slides = smooth(1.9, 3.0, t) ** 2;
-    const hand = beforeEyes(.02 + .07 * Math.sin(t * 5) * (1 - falls) + .05 * slides, .24 - .23 * falls - .30 * slides, -.24 + .02 * slides);
-    faceLeaf.put(hand.x, hand.y, hand.z, player.yaw + .5 + (1 - falls) * 1.5, player.pitch + 1.25 - .5 * slides, .5 + .4 * slides, .135);
+    if (t > LEAF_FALLS) { s.leafFall = -1; faceLeaf.hide(); return; }
+    const k = t / LEAF_FALLS, rock = Math.sin(t * 6.2);
+    const hand = beforeEyes(.03 + .055 * rock, .27 - .56 * k - .018 * Math.abs(rock), -.36);
+    faceLeaf.put(hand.x, hand.y, hand.z, player.yaw + .5 + 1.1 * k, player.pitch + .95 + .25 * Math.cos(t * 6.2), .55 * rock, .085);
   }
 
   // ---------- drinking, and the deer across the water ----------
@@ -408,7 +409,7 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
     s.monkeyHere = true;
     monkey.appear(6.9, ground(6.9, 6.3), 6.3);
     const top = [W.SEAT[0], ground(W.SEAT[0], W.SEAT[1]) + W.SEAT[2], W.SEAT[1]], hop = (x, z) => [x, ground(x, z), z];
-    later(1.2, () => monkey.hop([hop(5.9, 5.8), hop(4.8, 5.4), hop(3.7, 4.8), top], () => monkey.chatter()));
+    later(.8, () => monkey.go([hop(5.3, 5.6), hop(3.7, 4.8), top], () => monkey.chatter()));
   }
   const offer = things.add({
     at: [0, 0, 0], size: .2, mark: [0, 0, 0], word: 'Offer the roots', icon: 'hand',
@@ -429,7 +430,7 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
           pickUp(yams, () => { s.roots = 'gone'; });
           speak('s1l', .5); // the parrot has been listening
           later(3.4, () => { monkey.chatter(); monkey.bow(0); });
-          later(4.6, () => monkey.hop([[3.7, ground(3.7, 4.8), 4.8], [4.8, ground(4.8, 5.4), 5.4], [5.9, ground(5.9, 5.8), 5.8], [6.9, ground(6.9, 6.3), 6.3]], () => monkey.vanish()));
+          later(4.6, () => monkey.go([[3.7, ground(3.7, 4.8), 4.8], [5.3, ground(5.3, 5.6), 5.6], [6.9, ground(6.9, 6.3), 6.3]], () => monkey.vanish()));
         });
       });
     },

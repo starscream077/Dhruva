@@ -79,7 +79,7 @@ export async function createWar(ctx, { root, smoke, doors, painted, blocks }) {
   root.add(giant.group);
 
   // ---------- the friends ----------
-  const parrot = createParrot(engine, { sit: parrotSit, fly: parrotFly, sound }), monkey = createMonkey(engine, { sit: monkeySit, run: monkeyRun, sound }), elephant = createElephant(engine, { stand: elephantStands, shape: ELEPHANT, sound });
+  const parrot = createParrot(engine, { sit: parrotSit, fly: parrotFly, sound }), monkey = createMonkey(engine, { sit: monkeySit, run: monkeyRun, sound, floorAt: W.floorAt }), elephant = createElephant(engine, { stand: elephantStands, shape: ELEPHANT, sound });
   root.add(parrot.group, monkey.group, elephant.group);
   elephant.mud.fill(0); // he washed her; that is why she comes
   const PERCH = [W.BANNERS[2][0] - .62, 2.98, W.BANNERS[2][1] - .1];
@@ -89,10 +89,10 @@ export async function createWar(ctx, { root, smoke, doors, painted, blocks }) {
   root.add(surge.mesh);
   ring.mesh.scale.setScalar(.30);
   root.add(ring.mesh);
-  const card = (name, high, order, fragment) => {
+  const card = (name, high, order, fragment, solid = false) => {
     const { width, height } = painted[name].image, map = { value: painted[name] }, uShow = { value: 0 };
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(high * width / height, high).translate(0, high / 2, 0), new THREE.ShaderMaterial({
-      name, transparent: true, depthWrite: false, toneMapped: false, uniforms: { map, uShow, uNoise: U.uNoise, uLit: U.uLit, uSunC: U.uSunC, uSkyC: U.uSkyC },
+      name, transparent: true, depthWrite: solid, toneMapped: false, uniforms: { map, uShow, uNoise: U.uNoise, uLit: U.uLit, uSunC: U.uSunC, uSkyC: U.uSkyC },
       vertexShader: 'varying vec2 vU; varying vec3 vW; void main() { vU = uv; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
       fragmentShader: `varying vec2 vU; varying vec3 vW; uniform sampler2D map, uNoise; uniform float uShow; uniform vec4 uLit; uniform vec3 uSunC, uSkyC; void main() { vec4 c = texture2D(map, vU); if (c.a * uShow < .01) discard; vec3 al = pow(c.rgb, vec3(2.2)); float n = texture2D(uNoise, vU * vec2(1.1, 1.6) + vec2(uLit.z * .01, -uLit.z * .035)).r; ${fragment} }`,
     }));
@@ -101,8 +101,8 @@ export async function createWar(ctx, { root, smoke, doors, painted, blocks }) {
     root.add(mesh);
     return { mesh, map, show: uShow };
   };
-  // he comes out of the smoke, feet first; firelight on one side, moonlight on him all over
-  const king = card('king_mask', 1.95, 4.2, 'float a = c.a * smoothstep(0., .8, uShow - .15 * n); gl_FragColor = vec4(al * (vec3(1., .55, .24) * .14 + uSunC * .20 + uSkyC * .55), a);');
+  // He comes out of the smoke in patches, and what is there of him is solid: he hides the sky, the smoke and the fires behind him, which are drawn later.
+  const king = card('king_mask', 1.95, 4.2, 'if (c.a < .4 || uShow < .999 && uShow * 1.25 < n * .8 + .35 * vU.y) discard; gl_FragColor = vec4(al * (vec3(1., .55, .24) * .14 + uSunC * .20 + uSkyC * .55), 1.);', true);
   const LORD = { z: -19, y: 2.2, high: 15.5 };
   // only a shape in the smoke at first, then the fire deep in the cracks, and last the eyes
   const lord = card('lord', LORD.high, 9.8, `float ember = smoothstep(.10, .45, c.r - max(c.g, c.b) * 1.5) * smoothstep(.45, .20, c.g), eye = smoothstep(.70, .90, c.r) * smoothstep(.50, .70, c.g) * smoothstep(.10, .04, abs(vU.y - .72));
@@ -230,7 +230,7 @@ export async function createWar(ctx, { root, smoke, doors, painted, blocks }) {
       const d = demons[s.riding], h = d.head;
       s.rides += dt;
       if (d.state === 'held' && s.rides < HOLDS) { monkey.at.set(h.x, h.y + .12, h.z); if (Math.random() < dt * .8) monkey.chatter(); }
-      else { s.riding = -1; s.rides = 0; const out = h.x < 0 ? -1 : 1; monkey.hop([[h.x + out * 1.6, W.FLOOR, h.z - .8], [out * 6.5, W.FLOOR, -7.4], [out * 7.4, 3.0, W.WALL.z + .3], [out * 7.4, W.WALL.high, W.WALL.z], [out * 7.4, .5, W.WALL.z - 2.4]], () => monkey.vanish(), 1.6); }
+      else { s.riding = -1; s.rides = 0; const out = h.x < 0 ? -1 : 1; monkey.go([[h.x + out * 1.6, W.FLOOR, h.z - .8], [out * 6.5, W.FLOOR, -7.4], [out * 7.4, 3.0, W.WALL.z + .3], [out * 7.4, W.WALL.high, W.WALL.z], [out * 7.4, .5, W.WALL.z - 2.4]], () => monkey.vanish(), 1.6); }
     }
     // the elephant runs right through one of them
     if (hasDone('elephantClean') && !s.helped.elephant && s.step === 'second' && demons[0].state === 'comes' && demons[0].at.z > -5.6 && s.charging < 0) {

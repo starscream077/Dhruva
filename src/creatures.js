@@ -9,7 +9,8 @@ const turnTo = (from, to, step) => { const d = Math.atan2(Math.sin(to - from), M
 
 // Bends a model in the graphics chip while it moves. `code` may change `transformed`, a point of the model in its own space.
 // paint: { declare, colour, rough } may change `diffuseColor` and `roughnessFactor` at vP, the same point at rest. Call it after belong().
-function bend(object, name, uniforms, code, paint = null) {
+// `objectNormal` may be turned along, so that the light falls right on parts that are bent far.
+export function bend(object, name, uniforms, code, paint = null) {
   object.traverse(o => {
     if (!o.isMesh) return;
     const m = o.material, before = m.onBeforeCompile;
@@ -18,7 +19,7 @@ function bend(object, name, uniforms, code, paint = null) {
       before(s);
       Object.assign(s.uniforms, uniforms);
       s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\n' + Object.keys(uniforms).map(u => `uniform float ${u};`).join(' '))
+        .replace('#include <common>', '#include <common>\n' + Object.entries(uniforms).map(([u, { value }]) => `uniform ${value.isVector3 ? 'vec3' : 'float'} ${u};`).join(' '))
         .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + code);
       if (!paint) return;
       Object.assign(s.uniforms, paint.uniforms);
@@ -106,27 +107,58 @@ export function createParrot(engine, { sit, fly, sound }) {
 }
 
 // ---------- the monkey ----------
-// It never walks: it hops, squashes a little as it lands, and sits again.
-//   sit, run: two models that look along +z; `run`, stretched out in a leap, may be missing
+// On the ground it walks on all fours, or runs; up to a perch and down again it hops, squashes a little as it lands, and sits.
+//   sit, run: two models that look along +z. `run` is stretched out in a leap; for walking its legs are bent under it (WALKS)
+//   floorAt(x, z): the height of the ground, for walking
 //   hat: something it can put on its head, for example a turban; may be missing
 const HEAD = { sit: [.012, .432, -.012, -.10], run: [0, .335, .205, .35] }; // where a hat belongs on each model: x, y, z, and how far it leans
-export function createMonkey(engine, { sit, run, hat, sound }) {
+const AMBLE = 1.15, DASH = 2.9;   // metres a second: at ease, and when it is in a hurry
+const STANDS = 0;                 // how far the model must be lifted so that its feet are on the ground
+const PITCH = .13;                // its back, more level than in the leap
+// uWalk: 0 the leap as it was modelled, 1 standing and walking      uStep: where in the round of four steps it is, 0 to 1
+const WALKS = `
+  { vec3 p = transformed, o = transformed, n = objectNormal; float left = step(0., p.x), wide = abs(p.x);
+    #define TURN(Z, Y, A) { float a_ = A, c_ = cos(a_), s_ = sin(a_); vec2 q_ = vec2(p.z - (Z), p.y - (Y)); p.z = (Z) + q_.x * c_ - q_.y * s_; p.y = (Y) + q_.x * s_ + q_.y * c_; n.yz = vec2(n.z * s_ + n.y * c_, n.z * c_ - n.y * s_); }
+    #define SWING(P) (P < .62 ? mix(1., -1., P / .62) : mix(-1., 1., smoothstep(0., 1., (P - .62) / .38)))
+    #define LIFT(P) (P < .62 ? 0. : sin((P - .62) / .38 * 3.14159))
+    float f = fract(uStep + .5 * left), h = fract(uStep + .5 * left + .42), fs = SWING(f), fl = LIFT(f), hs = SWING(h), hl = LIFT(h);
+    // arms: hand, elbow, shoulder
+    float arm = smoothstep(.280, .235, o.y) * smoothstep(.140, .185, o.z), hand = arm * smoothstep(.295, .325, o.z), upper = max(arm, smoothstep(.35, .25, o.y) * smoothstep(.045, .070, wide) * smoothstep(.090, .125, o.z));
+    TURN(.312, .195, uWalk * hand * (1.15 - .38 * fs - .30 * fl)) TURN(.158, .228, uWalk * arm * (-1.33 + .60 * fl)) TURN(.150, .335, uWalk * upper * .38 * fs)
+    // legs: ankle, knee, hip
+    float thigh = smoothstep(-.005, .085, dot(vec2(o.z + .140, o.y - .270), vec2(-.53, -.85))) * smoothstep(-.085, -.135, o.z), shin = thigh * smoothstep(-.015, .030, dot(vec2(o.z + .215, o.y - .150), vec2(-.84, -.54))), foot = shin * smoothstep(-.005, .030, dot(vec2(o.z + .300, o.y - .095), vec2(-.43, -.90)));
+    TURN(-.300, .095, uWalk * foot * (1.20 - .34 * hs + .10 * hl)) TURN(-.215, .150, uWalk * shin * (-.35 - .55 * hl)) TURN(-.140, .270, uWalk * thigh * (.91 + .40 * hs))
+    transformed = p; objectNormal = n; }`;
+export function createMonkey(engine, { sit, run, hat, sound, floorAt }) {
+  const legs = { uStep: { value: 0 }, uWalk: { value: 0 } };
   const seat = belong(sit, engine.U, { radius: .30 }), runSeat = run && belong(run, engine.U, { radius: .30 }), group = new THREE.Group();
   group.add(sit, seat.shade);
-  if (run) { group.add(run); run.visible = false; run.rotation.order = 'YXZ'; }
+  if (run) { bend(run, 'monkey', legs, WALKS); group.add(run, runSeat.shade); run.visible = runSeat.shade.visible = false; run.rotation.order = 'YXZ'; }
   if (hat) { belong(hat, engine.U, { radius: .1 }); hat.scale.setScalar(.78); hat.visible = false; sit.add(hat); }
   group.visible = false;
   sit.rotation.order = 'YXZ';
   const at = new THREE.Vector3(), from = new THREE.Vector3(), to = new THREE.Vector3(), path = [];
-  let time = 0, air = -1, lasts = 1, squash = 0, turn = 0, facing = null, lean = 0, wantedLean = 0, glance = 0, nextGlance = 2, done = null, wait = 0, quick = 1, tall = 0, wantedTall = 0;
+  let time = 0, air = -1, lasts = 1, squash = 0, turn = 0, facing = null, lean = 0, wantedLean = 0, glance = 0, nextGlance = 2, done = null, wait = 0, quick = 1, tall = 0, wantedTall = 0, walks = false, speed = 0, strides = 0;
 
   function next() {
     const p = path.shift();
     if (!p) { const then = done; done = null; then?.(); return; } // `then` may send it on
     from.copy(at);
-    to.set(...p);
+    to.set(p[0], p[1], p[2]);
+    walks = p[3] === true;
+    if (walks) { air = -1; speed = 0; return; }
     lasts = clamp(from.distanceTo(to) / (3.4 * quick), .34, .8);
     air = 0;
+  }
+  // How it gets from one point to the next: down to the ground if it sits high, on all fours, and up again.
+  function route(a, b) {
+    const dx = b[0] - a[0], dz = b[2] - a[2], d = Math.hypot(dx, dz) || 1, high = p => Math.abs(p[1] - floorAt(p[0], p[2])) > .10, on = m => { const x = a[0] + dx * m / d, z = a[2] + dz * m / d; return [x, floorAt(x, z), z]; };
+    const down = high(a) ? .75 : 0, up = high(b) ? .75 : 0;
+    if (!run || d - down - up < .5) return [b];
+    const way = down ? [on(down)] : [];
+    way.push([...(up ? on(d - up) : b), true]);
+    if (up) way.push(b);
+    return way;
   }
   function wear(on) { // the same hat on whichever of the two models is showing
     if (!hat) return;
@@ -138,16 +170,20 @@ export function createMonkey(engine, { sit, run, hat, sound }) {
   if (hat) wear('sit');
   return {
     group, at,
-    get busy() { return air >= 0 || path.length > 0; },
+    get busy() { return walks || air >= 0 || path.length > 0; },
     appear(x, y, z) { at.set(x, y, z); group.visible = true; seat.place(x, y, z, turn); },
-    vanish() { group.visible = false; path.length = 0; air = -1; done = null; if (run) run.visible = false; sit.visible = true; if (hat) { hat.visible = false; wear('sit'); } },
+    vanish() { group.visible = walks = false; path.length = 0; air = -1; done = null; if (run) run.visible = runSeat.shade.visible = false; sit.visible = true; if (hat) { hat.visible = false; wear('sit'); } },
     // hops from point to point; `then` runs at the last one. speed: 1 is usual
     hop(points, then, speed = 1) { path.push(...points); done = then ?? null; quick = speed; if (air < 0) next(); },
+    // the same, but on all fours wherever it can. speed: from 1.3 on it runs
+    go(points, then, speed = 1) { let last = path.length ? path.at(-1) : walks || air >= 0 ? to.toArray() : at.toArray(); for (const p of points) { path.push(...route(last, p)); last = p; } done = then ?? null; quick = speed; if (air < 0 && !walks) next(); },
     face(x, z) { facing = [x, z]; },
     watch() { facing = null; }, // looks at the player again
     bow(to) { wantedLean = to; }, // leans forward by this many radians, for example to sniff at something
     stretch(to) { wantedTall = to; }, // sits up very straight, 0 to 1
     chatter() { sound.play('monkey', .6); squash = .5; },
+    // for test pictures: standing there at one moment of its walk
+    pose(x, z, way, k) { at.set(x, floorAt(x, z), z); group.visible = run.visible = true; sit.visible = false; legs.uWalk.value = 1; legs.uStep.value = k; run.rotation.x = PITCH; runSeat.place(x, at.y + STANDS, z, way); },
     hat(on) { if (hat) hat.visible = on; },
     update(dt, eye) {
       if (!group.visible) return;
@@ -158,6 +194,14 @@ export function createMonkey(engine, { sit, run, hat, sound }) {
         at.y += Math.sin(air * Math.PI) * (.18 + .13 * from.distanceTo(to));
         turn = turnTo(turn, Math.atan2(to.x - from.x, to.z - from.z), dt * 12);
         if (air === 1) { air = -1; squash = 1; wait = (.10 + Math.random() * .12) / quick; }
+      } else if (walks) {
+        const dx = to.x - at.x, dz = to.z - at.z, d = Math.hypot(dx, dz), pace = quick < 1.3 ? AMBLE : DASH;
+        speed += (Math.min(pace, .5 + d * 3.2) - speed) * (1 - Math.exp(-dt * 6));
+        const m = Math.min(d, speed * dt);
+        if (d > 1e-4) { at.x += dx / d * m; at.z += dz / d * m; turn = turnTo(turn, Math.atan2(dx, dz), dt * 9); }
+        at.y = floorAt(at.x, at.z);
+        strides = (strides + m / (.46 + .13 * speed)) % 1; // the feet keep up with the ground
+        if (d - m < .02) { walks = false; at.copy(to); if (path.length) next(); else { squash = .5; wait = .12; } }
       } else if (wait > 0 && (wait -= dt) <= 0 && (path.length || done)) next();
       else {
         nextGlance -= dt;
@@ -166,16 +210,26 @@ export function createMonkey(engine, { sit, run, hat, sound }) {
         turn = turnTo(turn, Math.atan2(x - at.x, z - at.z) + glance * (facing ? 0 : 1), dt * 5);
       }
       const leap = !!run && air > .10 && air < .90 && from.distanceTo(to) > .7; // stretched out in the middle of a long leap
-      if (run && leap !== run.visible) { run.visible = leap; sit.visible = !leap; wear(leap ? 'run' : 'sit'); }
+      const out = leap || walks; // the stretched model shows
+      if (run && out !== run.visible) { run.visible = out; sit.visible = !out; wear(out ? 'run' : 'sit'); }
       squash *= Math.exp(-dt * 9);
       lean += (wantedLean - lean) * (1 - Math.exp(-dt * 6));
       tall += (wantedTall - tall) * (1 - Math.exp(-dt * 5));
       const flat = air >= 0 ? -.10 * Math.sin(air * Math.PI) : .20 * squash * Math.cos((1 - squash) * 9) + .012 * Math.sin(time * 2.1) - .13 * tall; // breathes
       seat.place(at.x, at.y, at.z, turn);
-      seat.shade.visible = air < 0;
+      seat.shade.visible = air < 0 && !walks;
+      if (run) runSeat.shade.visible = walks;
       sit.rotation.x = lean + (air >= 0 ? .35 * Math.cos(air * Math.PI) : 0);
       sit.scale.set(1 + flat * .5, 1 - flat, 1 + flat * .5);
+      if (walks) {
+        legs.uWalk.value = 1;
+        legs.uStep.value = strides;
+        runSeat.place(at.x, at.y + STANDS + .006 * Math.sin(strides * Math.PI * 4), at.z, turn);
+        run.rotation.x = PITCH;
+        run.rotation.z = .025 * Math.sin(strides * Math.PI * 2);
+      }
       if (leap) {
+        legs.uWalk.value = run.rotation.z = 0;
         runSeat.place(at.x, at.y + .06, at.z, turn);
         run.rotation.x = -.75 * Math.cos(air * Math.PI); // climbs, then dives
       }
