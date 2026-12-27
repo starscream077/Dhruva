@@ -281,6 +281,7 @@ export async function createNights(ctx, o) {
   function watches(dt) {
     if (n.wiping) return;
     n.next -= dt;
+    if (ctx.tour.drives && (n.carries || n.tale.wood)) n.next = Math.max(n.next, 1); // in story mode the next ones wait until he is back with the wood
     if (n.night === 1) {
       if (boar.state !== 'gone' || n.next > 0) return;
       if (n.sent >= BOARS.length) { calms(); return; }

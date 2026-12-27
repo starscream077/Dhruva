@@ -16,7 +16,8 @@ const [rx, rz] = W.ROOT, [ax, az] = W.ALTAR, [hx, hz] = W.HEARTH;
 const STANDS = [.7, -.2];                               // by the fire, at night
 const HIDES = [9.95, -9.05];                            // where something is cold
 const EARLY = 1.1;                                      // seconds after which his first breath fails
-const NEAR_FIRE = 10.5;                                 // metres: whoever is closer to it than this has to go
+const NEAR_FIRE = 13;                                   // metres: whoever is closer to it than this has to go
+const LISTENS = 1.6, EVERY = 6;                         // seconds that he listens in the rain, and how often; in between he shoots at whoever he has heard
 
 export function createDays({ player, eye, looking, sage, nandan, work, curse, hearing, nights, dawn, quiet }) {
   const shoots = createArcher({ eye, looking, bow: hearing.bow }), up = (who, h) => [who.at.x, who.at.y + h, who.at.z];
@@ -80,9 +81,9 @@ export function createDays({ player, eye, looking, sage, nandan, work, curse, he
   }
   function watch(n) {
     const { boar, throwers } = nights, { stack, feeds } = nights.use, calm = !boar.coming && !throwers.coming;
-    if (n.carries) return { id: 'feeds the fire', thing: feeds };
-    if (stack.ready() && (n.fire < .30 || n.fire < .55 && calm)) return { id: 'fetches wood', thing: stack };
-    if (Math.hypot(player.x - STANDS[0], player.z - STANDS[1]) > 1.6) return { id: 'goes back to the fire', at: STANDS, near: .8, face: [ax, .9, az], done() {} };
+    if (n.carries) { t.wood = false; t.fed = n.clock; return { id: 'feeds the fire', thing: feeds }; }
+    if (stack.ready() && (t.wood ||= n.fire < .55 && calm && !(n.clock - t.fed < 2))) return { id: 'fetches wood', thing: stack };
+    if (Math.hypot(player.x - ax, player.z - az) > (calm ? 4.8 : 6)) return { id: 'goes back to the fire', at: STANDS, near: .8, face: [ax, .9, az], stay: 0 };
     return { id: 'watches over the fire', here: true, does: guards };
   }
   const spot = { at: { x: 0, y: 0, z: 0 }, r: .8 };
@@ -95,19 +96,22 @@ export function createDays({ player, eye, looking, sage, nandan, work, curse, he
       shoots(spot, hands, { now: boar.state === 'comes' && far < 15 });
       return;
     }
-    // whoever has something in his hand comes first, then the nearest one
-    let one = null, least = NEAR_FIRE;
+    // whoever has something in his hand comes first, then the nearest one. In the rain nobody sees the others who wait among the trees, but he has heard them
+    t.ears = ((t.ears ?? 0) + dt) % EVERY;
+    const rain = n.night === 3, heard = rain && t.ears > LISTENS;
+    let one = null, least = 99;
     for (const o of throwers.list) {
-      if (o.state === 'gone' || o.state === 'flees') continue;
-      const d = Math.hypot(o.at.x - ax, o.at.z - az) - (o.state === 'throws' ? 5 : 0) - (o === t.foe ? 1 : 0);
+      const { state } = o, far = Math.hypot(o.at.x - ax, o.at.z - az), waits = state === 'waits';
+      if (state === 'gone' || state === 'flees' || (waits ? !heard : far > NEAR_FIRE)) continue;
+      const d = far + (state === 'throws' ? -5 : waits ? 6 : 0) - (o === t.foe ? 1.5 : 0);
       if (d < least) { least = d; one = o; }
     }
     t.foe = one;
-    t.ears = (t.ears ?? 9) + dt;
-    if (one) { hands.listen(false); shoots({ at: one.target.at, way: one.target.way, r: .7 }, hands); return; }
+    const listens = rain && !one && throwers.coming > 0 && t.ears < LISTENS;
+    hands.listen(listens);
+    if (one) { shoots({ at: one.target.at, way: one.target.way, r: .7 }, hands); return; }
     hands.hold(false);
-    if (n.night === 3 && throwers.coming) hands.listen(t.ears % 5 < 1.8); // the rain hides them: he listens where they are
-    else { hands.listen(false); hands.look(ax, .95, az); }
+    if (!listens) hands.look(ax, .95, az);
   }
 
   // ---------- the last morning ----------

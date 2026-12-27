@@ -188,6 +188,7 @@ h1 + p { margin: 10px 0 26px; max-width: 30ch; opacity: .86 }
 .skippable #skip { opacity: .9; visibility: visible }
 
 .choice { flex-wrap: wrap; justify-content: flex-end }
+.row > span:first-child { flex: 1 1 0; min-width: 7em } /* two short buttons stay beside each other, however long the sentence is */
 .paused #skip, .paused #hint, .paused #subtitle, .paused #buttons, .paused #pause { visibility: hidden }
 body:not(.touch) #subtitle { max-width: min(34em, 100vw - 2 * 180px) } /* clear of Voice and Jump in the corner */
 .touch #subtitle { max-width: min(34em, 100vw - 2 * (28px + 84px + 16px + 60px + 16px)) } /* clear of the buttons on both sides */

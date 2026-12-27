@@ -305,6 +305,10 @@ async function start() {
     input.release();
     input.on = !paused;
     page.add('playing');
+    teaches();
+  }
+  // The first hints. They change with the mode, also when it is changed in the middle of a scene.
+  function teaches() {
     const from = { x: player.x, z: player.z };
     const [walkingThumb, lookingThumb] = settings.leftHanded ? ['Right', 'Left'] : ['Left', 'Right'];
     let turned = 0;
@@ -561,6 +565,7 @@ async function start() {
     if (name === 'textSize') document.documentElement.style.setProperty('--text', ['18px', '23px', '29px'][value - 1] ?? '18px');
     if (name === 'leftHanded') page.toggle('left', value);
     if (name === 'subtitles' && !value) hud.hideSubtitle();
+    if (name === 'mode' && mode === 'play') { hud.hideHint(); teaches(); }
     if (name === 'picture') { pace.setQuality(value); redraw = true; }
     if (name.startsWith('sound')) sound.setLevel(name, value);
   }
