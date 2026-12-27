@@ -12,7 +12,7 @@ import { createWind, FIREFLIES } from '../wind.js';
 import { createHelp } from '../help.js';
 import { createTale } from './star.tale.js';
 
-const LINES = ['s5a', 's5b', 's5c', 's5d', 's5e', 's5g'];
+const LINES = ['s5a', 's5b', 's5c', 's5d', 's5e', 's5f', 's5g'];
 // What drifts past while he breathes: old lines, who said them, and from which side they come. The last one has no words.
 const MEMORIES = [['s1d', 'Dhruva', .85], ['s1h', 'Dhruva', -.85], ['s0f', 'Dhruva', .8], ['s0h', 'King', -.8], [null, '', .7]];
 export const STAR_SOUNDS = [
@@ -20,6 +20,7 @@ export const STAR_SOUNDS = [
 ];
 const LEAD = 26;                        // seconds of looking for the star before his eyes are led to it
 const ROUND = 16;                       // seconds in which the stars go around once
+const PAUSE = .5;                       // seconds between the last movement of the stars and his words
 const NEAR = 7.5, HOLD = 2;             // how close to the middle of the view the star must be, in degrees, and for how long
 const IN = 4, OUT = 4;                  // seconds for breathing in and out
 const ENOUGH = 2.5;                     // seconds of each that make a calm breath
@@ -148,7 +149,8 @@ export function createStar(ctx, { root, sky, blocks }) {
     sound.play('bell', .42);
     speak('s5c', 1.0);
     later(.8, () => { s.from = s.turn; s.rest = restingPlace() + (calm ? 0 : 2 * Math.PI); s.circle = 0; }); // with reduced motion they only move a little
-    later(ROUND * .75, () => { s.word = true; s.wordAt = director.clock; hud.setVoice('Bow'); });
+    // When they stand still again he says it, once. Only then he may bow.
+    later(.8 + ROUND + PAUSE, () => { const long = director.sayNow('s5f'); later(long + .6, () => { s.word = true; s.wordAt = director.clock; hud.setVoice('Bow'); }); });
   }
 
   // ---------- bowing ----------

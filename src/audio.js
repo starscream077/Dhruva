@@ -19,6 +19,8 @@ const BEHIND_A_CALL = { tunes: .5, birds: .33, water: .8 }, GOES = .10, COMES = 
 const BEFORE = .18;                          // seconds that the rest begins to step back before the call
 const ANIMALS = ['monkey', 'squawk', 'trumpet', 'purr', 'moo', 'snort', 'croak', 'bell', 'boar_grunt']; // wait until a call is over. Birds and frogs that only belong to the forest are left out
 
+const TWICE = ['monkey', 'squawk', 'trumpet', 'moo']; // these have a second recording, for example moo2.mp3: they are heard in turn, so that an animal does not always say the same
+
 export class Sound {
   constructor() {
     this.clips = {};
@@ -27,23 +29,25 @@ export class Sound {
     this.loops = {};  // the loops that are running: { volume, side, source }
     this.speaking = null;
     this.playing = {}; // the last start of every clip
+    this.second = {};  // which of its two recordings comes next
   }
 
   // Fetch and unpack while something else is on the screen. Names with "voice/" in front come from public/voice/.
   async load(names, tick) {
     const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
     this.unpacker ??= Offline && new Offline(2, 1, 48000);
-    await Promise.all(names.map(async name => {
+    await Promise.all(names.flatMap(name => TWICE.includes(name) ? [name, name + '2'] : [name]).map(async name => {
       if (!this.clips[name]) try {
         const file = await (await fetch(name.startsWith('voice/') ? `./${name}.mp3` : `./snd/${name}.mp3`)).arrayBuffer();
         this.clips[name] = await new Promise((ok, no) => this.unpacker.decodeAudioData(file, ok, no));
       } catch { /* the game still plays without this clip */ }
-      tick?.();
+      if (names.includes(name)) tick?.();
     }));
   }
   forget(names) {
     for (const name of names) {
       delete this.clips[name];
+      delete this.clips[name + '2'];
       delete this.wanted[name];
       if (!this.loops[name]) continue;
       this.loops[name].source.stop();
@@ -89,9 +93,11 @@ export class Sound {
   }
 
   busFor(name) { return BIRDS.includes(name) ? this.birds : WATER.includes(name) ? this.water : !MUSIC.includes(name) ? this.world : DRUMS.includes(name) ? this.music : this.calm; }
+  // the recording that is heard now, if there are two
+  now(name) { return this.second[name] && this.clips[name + '2'] ? name + '2' : name; }
   // An animal calls, when nobody speaks (src/callers.js). Returns the seconds until it is over.
   call(name, gain, side = 0) {
-    const now = this.context?.currentTime ?? 0, long = Math.min(this.clips[name]?.duration ?? 1, 3) + BEFORE;
+    const now = this.context?.currentTime ?? 0, long = Math.min(this.clips[this.now(name)]?.duration ?? 1, 3) + BEFORE;
     if (!this.context || !this.clips[name]) return long; // without sound it can still be seen
     this.calling = this.play(name, gain, 0, undefined, this.calls, side, now + BEFORE);
     this.callOver = now + long;
@@ -157,8 +163,10 @@ export class Sound {
       if (ANIMALS.includes(name)) at = this.callOver + .1;
     }
     if (gain >= LOUD && to === this.world) this.stepBack(Math.min(length ?? 9, this.clips[name].duration - from, 3));
+    const clip = this.clips[this.now(name)];
+    if (TWICE.includes(name)) this.second[name] = !this.second[name];
     const source = this.context.createBufferSource(), volume = this.context.createGain();
-    source.buffer = this.clips[name];
+    source.buffer = clip;
     volume.gain.value = gain;
     if (side && this.context.createStereoPanner) { const pan = this.context.createStereoPanner(); pan.pan.value = side; pan.connect(to); to = pan; }
     source.connect(volume).connect(to);
