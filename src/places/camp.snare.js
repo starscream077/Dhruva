@@ -13,7 +13,7 @@ import { createProps } from '../props.js';
 import { createDirector } from '../director.js';
 import { createDeer, createLyingDeer } from '../creatures.js';
 import { loadShape, unloadModel } from '../models.js';
-import { createTouch, WORKING_HAND } from '../hands.js';
+import { atHand, createTouch, stepUp, WORKING_HAND } from '../hands.js';
 import { makeBandage, LYING } from './temple.world.js';
 import { createWind, LEAVES } from '../wind.js';
 import { createHelp } from '../help.js';
@@ -179,7 +179,7 @@ export async function createSnare(ctx, { root, tex, fire, rain, storm, blocks, s
     use() { s.bent = 1; help.done(); hud.buzz(); },
   });
   const tie = things.add({
-    at: knot, size: .5, mark: [knot[0], knot[1] + .55, knot[2]], low: true, word: 'Tie the silk', icon: 'turban', hold: 3.2, kneel: .8,
+    at: knot, size: .5, within: 1.7, pace: () => atHand(player, noose[0], noose[2]), mark: [knot[0], knot[1] + .55, knot[2]], low: true, word: 'Tie the silk', icon: 'turban', hold: 2.9, kneel: .8,
     ready: () => s.bent === 1 && !s.tied,
     use() {
       s.tied = true;
@@ -208,11 +208,9 @@ export async function createSnare(ctx, { root, tex, fire, rain, storm, blocks, s
     }
   }
   // both hands at the knot, while he ties it and when he undoes it
-  function handle(dt) {
+  function handle() {
     if (things.working !== tie && things.working !== untie) return;
-    const [x, y, z] = noose, l = near(x, z) || 1, nx = (eye.x - x) / l, nz = (eye.z - z) / l, t = director.clock, pull = .5 + .5 * Math.sin(t * 3.4), step = (l - (things.working === tie ? .80 : 1.15)) * (1 - Math.exp(-dt * 3.5)), high = things.working === tie ? .13 : .05;
-    player.x -= nx * step; // he bends forward until his hands reach it
-    player.z -= nz * step;
+    const [x, y, z] = noose, l = near(x, z) || 1, nx = (eye.x - x) / l, nz = (eye.z - z) / l, t = director.clock, pull = .5 + .5 * Math.sin(t * 3.4), high = things.working === tie ? .13 : .05;
     for (const [hand, side] of [[touch.right, 1], [touch.left, -1]]) {
       const r = side * (.045 + .035 * pull);
       hand.reach(x + nz * r + nx * .02, y + high + .03 * Math.sin(t * 3.4 + side), z - nx * r + nz * .02, [.4 * nx + .45 * side * nz, 1, .4 * nz - .45 * side * nx], [-nx * .95 - side * nz * .38, -.30, -nz * .95 + side * nx * .38], 1.05);
@@ -330,7 +328,7 @@ export async function createSnare(ctx, { root, tex, fire, rain, storm, blocks, s
     later(seconds + 1.6, () => { swarm.gather(deer.at.x - .4, deer.at.y + 1.5, deer.at.z - .5); sound.play('glow', .30); });
   }
   const untie = things.add({
-    at: noose, size: .35, mark: [noose[0], noose[1] + .45, noose[2]], low: true, word: 'Untie the silk', icon: 'hand', hold: 3.4, kneel: .85,
+    at: noose, size: .35, within: 1.9, pace: () => atHand(player, noose[0], noose[2]), mark: [noose[0], noose[1] + .45, noose[2]], low: true, word: 'Untie the silk', icon: 'hand', hold: 3, kneel: .85,
     ready: () => s.asked >= 0 && !s.free && director.clock > s.asked + 2.4,
     use() {
       s.free = true;
@@ -421,8 +419,8 @@ export async function createSnare(ctx, { root, tex, fire, rain, storm, blocks, s
     lessons: () => [],
     guide() {
       const free = !input.looking && Math.abs(input.turnYaw) < .002 && Math.abs(input.turnPitch) < .002;
-      if (things.working === tie) return lookAt(noose[0], noose[1] + .15, noose[2], 1.6);
-      if (things.working === untie) return lookAt(noose[0], noose[1] + .25, noose[2], 1.6);
+      if (things.working === tie) return stepUp(player, lookAt(noose[0], noose[1] + .15, noose[2], 1.6), noose[0], noose[2], .52); // he goes so close that his hands reach it
+      if (things.working === untie) return stepUp(player, lookAt(noose[0], noose[1] + .25, noose[2], 1.6), noose[0], noose[2], .56);
       if (s.met >= 0 && s.asked < 0 && free && near(...W.SNARE) < 4.5) return lookAt(deer.at.x, deer.at.y + .72, deer.at.z, 1.3); // he cannot look away
       if (s.sinks > 0 && !s.lifted && free) return lookAt(lying.at.x || deer.at.x, ground(...W.SNARE) + .35, lying.at.z || deer.at.z, 1.1);
       return null;
@@ -437,7 +435,7 @@ export async function createSnare(ctx, { root, tex, fire, rain, storm, blocks, s
       if (s.cried && s.firstCry === undefined) s.firstCry = s.rain;
       scorn();
       trap();
-      handle(dt);
+      handle();
       touch.update(dt);
       weather(dt);
       snared(dt);
@@ -477,7 +475,7 @@ export async function createSnare(ctx, { root, tex, fire, rain, storm, blocks, s
       if (name === 'caughtflash') storm.flash = 1;
       return 1;
     },
-    get state() { return s; },
+    get state() { return s; }, touch,
     animals: { deer, lying }, swarm, wind, help,
     idle(dt) { deer.update(dt, eye, ground); lying.update(dt, eye); if (fire.smoke.value && !over()) fire.burn.value = .16; },
   };

@@ -9,6 +9,7 @@ import { voicesOf } from './story.js';
 
 const PX = 1 / PANEL.h, WIDE = PANEL.w * PX;   // a panel is 1 high
 const SKIP_AFTER = 3;                          // seconds before the player may skip
+const RUSH = .9;                               // seconds that the last picture still takes when it is skipped
 const ROLL = .068;                             // thickness of the rolled-up cloth
 const smooth = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 const mix = (a, b, k) => a + (b - a) * k;
@@ -64,7 +65,7 @@ export function createScroll({ engine, sound, hud, say, calm }, book) {
 
   let stage = null, loading = null, ready = false;
   let panels = [], rolls = [], owned = [], ink = null;
-  let t = 0, next = 0, skipping = -1;
+  let t = 0, next = 0, skipping = -1, rush = 0; // rush: how many times faster its last picture runs once that has been skipped too
 
   // ---------- building ----------
   const loader = new THREE.TextureLoader();
@@ -305,14 +306,14 @@ export function createScroll({ engine, sound, hud, say, calm }, book) {
     load() { return loading ??= build().catch(e => { loading = null; throw e; }); },
     get ready() { return ready; },
     get time() { return t; },
-    get canSkip() { return ready && LAST > 0 && t > SKIP_AFTER && t < parts[LAST].from && skipping < 0; },
+    get canSkip() { return ready && t > SKIP_AFTER && t < turns - RUSH && skipping < 0 && !rush; },
     parts, turns,
 
-    begin() { t = 0; next = 0; skipping = -1; },
+    begin() { t = 0; next = 0; skipping = -1; rush = 0; },
     // Moves on. Gives back true from the moment when the painted forest should start to become real.
     update(dt) {
       if (!ready) return false; // still loading: the room stays dark
-      t += dt;
+      t += dt * (rush || 1);
       if (skipping >= 0) {
         const was = skipping;
         skipping += dt / .7;
@@ -320,12 +321,18 @@ export function createScroll({ engine, sound, hud, say, calm }, book) {
         if (skipping >= 1) skipping = -1;
       }
       while (next < cues.length && cues[next][0] <= t) {
-        if (cues[next][0] > t - .5) cues[next][1](); // what was skipped over stays silent
+        if (cues[next][0] > t - .5 && !rush) cues[next][1](); // what was skipped over stays silent
         next++;
       }
       return t >= turns;
     },
-    skip() { if (scroll.canSkip) { skipping = 0; sound.hush(); hud.hideSubtitle(); } },
+    // Before the last picture: on to that one. In the last picture: it hurries to its end.
+    skip() {
+      if (!scroll.canSkip) return;
+      if (t < parts[LAST].from) skipping = 0; else rush = (turns - t) / RUSH;
+      sound.hush();
+      hud.hideSubtitle();
+    },
 
     draw(target = null) {
       renderer.setRenderTarget(target);
@@ -336,7 +343,7 @@ export function createScroll({ engine, sound, hud, say, calm }, book) {
       renderer.info.reset();
     },
     // for test pictures
-    jump(seconds) { t = seconds; next = cues.findIndex(c => c[0] > t); if (next < 0) next = cues.length; skipping = -1; },
+    jump(seconds) { t = seconds; next = cues.findIndex(c => c[0] > t); if (next < 0) next = cues.length; skipping = -1; rush = 0; },
 
     // gives the memory back; the next load() starts afresh
     // keep: names of sounds that somebody else still needs

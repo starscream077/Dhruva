@@ -293,6 +293,10 @@ async function start() {
     letSleep();
     page.add('ended');
     $('end').querySelector('p').textContent = `End of the ${['first', 'second'][chapter - 1] ?? 'last'} scroll.`;
+    const on = !trial && target(playing.journey); // the next chapter, if it is open already
+    $('next-chapter').hidden = !on;
+    if (on) $('next-chapter').textContent = `Go on to Chapter ${on.scene.chapter}`;
+    $('soon').hidden = !!on || trial;
     $('end').hidden = false;
   }
 
@@ -453,6 +457,7 @@ async function start() {
   // the card at the end of the chapter, and the credits behind it
   function closeCard() { page.remove('ended'); $('end').hidden = true; $('credits').hidden = true; }
   $('again').onclick = () => startNew();
+  $('next-chapter').onclick = () => { const to = goOnWith(playing.place); if (!to) return; closeCard(); begin(to); }; // straight from the tap: full screen and sound need that
   $('show-credits').onclick = $('pause-credits').onclick = () => { $('credits').hidden = false; $('credits').scrollTop = 0; $('close-credits').focus({ preventScroll: true }); };
   $('close-credits').onclick = () => { $('credits').hidden = true; $($('end').hidden ? 'resume' : 'again').focus({ preventScroll: true }); };
   $('to-title').onclick = closeCard;

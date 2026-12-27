@@ -48,9 +48,10 @@ export const WORKING_HAND = 'open_hand';
 const PALM = [0, .046, .095];      // this point of it lies on what he touches
 const SHOULDER = [.21, -.30, .03]; // seen from his eyes: to the right, up, behind
 const FOREARM = .275, UPPER = .30; // metres
-const BENT = 1.13, LEAN = .14;       // the way along his bones is always so much longer than the straight one; how far his shoulders come forward
+const BENT = 1.13;       // the way along his bones is always so much longer than the straight one
+const OUT = 1.25;                    // while he is still further away than this he walks, and his hands stay down
 const ELBOW = 68 / 180 * Math.PI, WRIST = 68 / 180 * Math.PI; // no joint bends further than this; 0 is a straight arm
-const ARM = { elbow: [.80, -1, .10], lean: LEAN }; // where his elbow points, seen from his eyes, and how far that shoulder may come forward; `honest`: what is too far away he only reaches for, with open fingers. Without it his arm is drawn a little longer
+const ARM = { elbow: [.80, -1, .10], lean: .30, honest: true }; // where his elbow points, seen from his eyes, and how far that shoulder may come forward; `honest`: what is too far away he only reaches for, with open fingers. Without it his arm is drawn longer than it is
 const JOINT = `
 vec3 turnedAlong(vec3 v, vec3 a, vec3 b) { vec3 c = cross(a, b); return v + cross(c, v) + cross(c, cross(c, v)) / max(.05, 1. + dot(a, b)); } // the shortest turn that brings a to b
 `;
@@ -93,6 +94,33 @@ function finer(g) {
   }
 }
 
+// Nobody's arm grows, so whoever works with his hands steps up to it first. For guide() of a place: `look` is where his eyes are led, and this adds
+// the steps to the spot `far` metres from x, z, on the side to which nx, nz points. Things in the way still stop him (canGo in player.js).
+const led = { yaw: 0, pitch: 0, pull: 1.6, vx: 0, vz: 0, steps: true };
+export function stepUp(player, look, x, z, far, nx = player.x - x, nz = player.z - z) {
+  const l = Math.hypot(nx, nz) || 1, dx = x + nx / l * far - player.x, dz = z + nz / l * far - player.z, off = Math.hypot(dx, dz), speed = off < .02 ? 0 : Math.min(1.9, off * 5) / off;
+  led.yaw = look.yaw; led.pitch = look.pitch; led.pull = look.pull;
+  led.vx = dx * speed; led.vz = dz * speed;
+  return led;
+}
+
+// His hands on something that he carries, a prop from props.js, wherever it goes and however it is tipped.
+// Points and directions as seen from its foot: x to the right, y up, z towards him.
+export function createGrip(prop) {
+  const tilt = new THREE.Euler(0, 0, 0, 'YXZ'), palm = new THREE.Vector3(), away = new THREE.Vector3(), fingers = new THREE.Vector3();
+  const turned = (v, x, y, z) => { const [, , , turn, lean, roll] = prop.at; return v.set(x, y, z).applyEuler(tilt.set(lean, turn, roll)); };
+  const point = (v, x, y, z) => { turned(v, x, y, z).multiplyScalar(prop.at[6]); v.x += prop.at[0]; v.y += prop.at[1]; v.z += prop.at[2]; return v; };
+  const holds = (hand, at, out, along, curl) => { point(palm, ...at); hand.reach(palm.x, palm.y, palm.z, turned(away, ...out).normalize().toArray(), turned(fingers, ...along).toArray(), curl); };
+  return {
+    point, holds,
+    // the clay pot, with both hands at its belly
+    pot(touch) { holds(touch.right, [.172, .12, .03], [1, -.1, .1], [-.15, -.25, -1], .75); holds(touch.left, [-.172, .12, .03], [-1, -.1, .1], [.15, -.25, -1], .75); },
+  };
+}
+
+// and work only gets on once he is there: pace() of a thing
+export const atHand = (player, x, z) => Math.hypot(player.x - x, player.z - z) < 1.25 ? 1 : .1;
+
 // For a place: const touch = await createTouch(engine, root); then in every frame, for each hand that is busy,
 //   touch.right.reach(x, y, z, out, along, curl, most, arm)   the palm on that point; `out` points away from the surface, `along` is where the fingers point; `most`: how far the wrist may bend; `arm`: like ARM
 // and touch.update(dt) once. A hand that nobody has asked for in a frame goes back to where it came from.
@@ -110,13 +138,13 @@ export async function createTouch(engine, root, { indoors = false } = {}) {
     group.traverse(m => { m.frustumCulled = false; });
     group.visible = group.matrixAutoUpdate = false;
     root.add(group);
-    const at = new THREE.Vector3(), out = new THREE.Vector3(0, 1, 0), along = new THREE.Vector3(0, 0, -1), shoulder = new THREE.Vector3(), origin = new THREE.Vector3(), wrist = new THREE.Vector3(), elbow = new THREE.Vector3(), line = new THREE.Vector3(), down = new THREE.Vector3(), way = new THREE.Vector3(), turn = new THREE.Quaternion(), bends = { elbow: 0, wrist: 0, long: 1 };
+    const at = new THREE.Vector3(), out = new THREE.Vector3(0, 1, 0), along = new THREE.Vector3(0, 0, -1), shoulder = new THREE.Vector3(), stays = new THREE.Vector3(), origin = new THREE.Vector3(), wrist = new THREE.Vector3(), elbow = new THREE.Vector3(), line = new THREE.Vector3(), down = new THREE.Vector3(), way = new THREE.Vector3(), turn = new THREE.Quaternion(), bends = { elbow: 0, wrist: 0, long: 1 };
     let asked = false, there = 0, short = 0, curl = .2, stiff = WRIST, arm = ARM;
     return {
       group, bends, // how far his joints are bent, and how many times longer than in life his arm is drawn, for tests
       get short() { return short; }, // metres that an honest arm is too short
       get there() { return there; }, // 0 not to be seen, 1 on the spot
-      reach(x, y, z, [ox, oy, oz], [ax, ay, az], bent = .2, most = WRIST, how = ARM) { stiff = most; arm = how; at.set(x, y, z); out.set(ox, oy, oz); along.set(ax, ay, az); curl = bent; asked = true; },
+      reach(x, y, z, [ox, oy, oz], [ax, ay, az], bent = .2, most = WRIST, how = ARM) { stiff = most; arm = how; at.set(x, y, z); out.set(ox, oy, oz); along.set(ax, ay, az); curl = bent; asked = camera.position.distanceToSquared(at) < OUT ** 2; },
       update(dt) {
         there += ((asked ? 1 : 0) - there) * (1 - Math.exp(-dt * (asked ? 9 : 7)));
         asked = false;
@@ -128,6 +156,7 @@ export async function createTouch(engine, root, { indoors = false } = {}) {
         for (let round = 0; ; round++) { // where the arm goes depends on how the hand lies, and the hand may not be bent too far from the arm
           X.crossVectors(Y, Z);
           shoulder.set(SHOULDER[0] * side, SHOULDER[1], SHOULDER[2]).applyMatrix4(camera.matrixWorld);
+          stays.copy(shoulder);
           basis.makeBasis(X, Y, Z);
           origin.set(PALM[0], PALM[1], PALM[2]).applyMatrix4(basis).negate().add(at).lerp(shoulder, (1 - there) ** 1.5);
           group.matrix.copy(basis).setPosition(origin);
@@ -137,7 +166,7 @@ export async function createTouch(engine, root, { indoors = false } = {}) {
           let far = line.length();
           const easy = (FOREARM + UPPER) / BENT; // as far as he can reach with his elbows still bent
           line.divideScalar(far);
-          if (far > easy) { const lean = Math.min(arm.lean, far - easy); shoulder.addScaledVector(line, lean); far -= lean; } // he leans forward, but never so far that one sees where his arm ends
+          if (far > easy) { const lean = Math.min(arm.lean, far - easy); shoulder.addScaledVector(line, lean); far -= lean; } // he leans forward
           short = arm.honest ? Math.max(0, far - easy) : 0;
           if (short) { origin.addScaledVector(line, -short); wrist.addScaledVector(line, -short); group.matrix.setPosition(origin); far = easy; }
           const least = Math.sqrt(UPPER ** 2 + FOREARM ** 2 + 2 * UPPER * FOREARM * Math.cos(ELBOW));
@@ -161,7 +190,7 @@ export async function createTouch(engine, root, { indoors = false } = {}) {
         group.matrixWorldNeedsUpdate = true;
         back.copy(group.matrix).invert();
         own.uElbow.value.copy(elbow).applyMatrix4(back);
-        own.uEnd.value.copy(shoulder).applyMatrix4(back);
+        own.uEnd.value.copy(shoulder).lerp(stays, .85).applyMatrix4(back); // his eyes stay where they are when he leans forward, and so must the end of his arm, or one would see it
       },
     };
   }));

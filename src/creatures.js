@@ -559,6 +559,17 @@ export function createElephant(engine, { stand, shape, sound }) {
     rough: 'roughnessFactor = mix(mix(roughnessFactor, .30, uSoaked * .8), mix(.95, .5, uSoaked), mud);',
   });
 
+  // Her skin around each patch of mud, so that a palm can lie on it: every point near by, as steps aside, up and out from the middle of the patch
+  const skins = shape.mud.map(m => {
+    const near = [], out = new THREE.Vector3(), up = new THREE.Vector3(), aside = new THREE.Vector3(), p = new THREE.Vector3(), n = new THREE.Vector3(), middle = new THREE.Vector3(...m);
+    stand.traverse(o => { if (!o.isMesh) return; const { position, normal } = o.geometry.attributes; for (let i = 0; i < position.count; i++) if (p.fromBufferAttribute(position, i).sub(middle).lengthSq() < .28 ** 2) near.push([p.clone(), n.fromBufferAttribute(normal, i).clone()]); });
+    for (const [q, w] of near) if (q.lengthSq() < .12 ** 2) out.add(w);
+    if (out.lengthSq() < .01) out.set(Math.sign(m[0]), 0, 0);
+    out.normalize();
+    up.set(0, Math.abs(out.y) > .8 ? 0 : 1, Math.abs(out.y) > .8 ? 1 : 0).addScaledVector(out, -(Math.abs(out.y) > .8 ? out.z : out.y)).normalize();
+    aside.crossVectors(up, out);
+    return { out, up, aside, points: near.filter(([, w]) => w.dot(out) > .25).map(([q, w]) => ({ a: q.dot(aside), b: q.dot(up), c: q.dot(out), n: w })) };
+  });
   const at = new THREE.Vector3(), path = [], tip = new THREE.Vector3();
   let time = 0, turn = 0, speed = 0, step = 0, look = 0, lift = 0, wantedLift = 0, spraying = -1, ear = 0, wantedEar = 0, tail = 0, done = null, busy = null, joy = 0, pace = .75;
   const local = (x, y, z, out) => out.set(at.x + x * Math.cos(turn) + z * Math.sin(turn), at.y + y, at.z - x * Math.sin(turn) + z * Math.cos(turn));
@@ -574,6 +585,19 @@ export function createElephant(engine, { stand, shape, sound }) {
     runTo(x, z, fast) { path.length = 0; path.push([x, z]); done = null; pace = fast; },
     // where patch i is in the world, and the tip of the trunk
     patch(i, out) { return local(...shape.mud[i], out); },
+    // Her skin near patch i, `a` metres aside and `b` up from its middle, and in `out` the way that points away from her there. Her head turns, and her brow with it.
+    skin(i, a, b, spot, out) {
+      const { points, aside, up, out: away } = skins[i], [mx, my, mz] = shape.mud[i];
+      let sum = 1e-6, c = 0;
+      out.copy(away).multiplyScalar(1e-6);
+      for (const p of points) { const w = Math.exp(-((p.a - a) ** 2 + (p.b - b) ** 2) * 260); sum += w; c += w * p.c; out.addScaledVector(p.n, w); }
+      out.normalize();
+      let x = mx + aside.x * a + up.x * b + away.x * c / sum, y = my + aside.y * a + up.y * b + away.y * c / sum, z = mz + aside.z * a + up.z * b + away.z * c / sum;
+      const w = look * smooth(shape.neck, shape.neck + .22, z), k = Math.cos(w), l = Math.sin(w), hx = x - shape.mid, hz = z - shape.neck;
+      if (z > shape.neck) { x = shape.mid + hx * k + hz * l; z = shape.neck + hz * k - hx * l; out.set(out.x * k + out.z * l, out.y, out.z * k - out.x * l); }
+      out.set(out.x * Math.cos(turn) + out.z * Math.sin(turn), out.y, out.z * Math.cos(turn) - out.x * Math.sin(turn));
+      return local(x, y, z, spot);
+    },
     trunkTip(out = tip) { const th = lift, r = Math.abs(th) < .01 ? long : Math.sin(th) / th * long, o = Math.abs(th) < .01 ? 0 : (1 - Math.cos(th)) / th * long; return local(tx + Math.sin(look) * (tz + o - shape.neck), ty - r, shape.neck + Math.cos(look) * (tz + o - shape.neck), out); },
     flap() { wantedEar = 1; ear = .4; },
     rejoice(seconds) { joy = seconds; }, // swings her trunk and flaps, quite pleased with herself

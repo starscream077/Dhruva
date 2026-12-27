@@ -93,6 +93,8 @@ export default {
     await rest();
 
     const world = W.buildWorld();
+    // where he kneels to dig up the root nothing big may stand before his eyes. It sinks into the ground: taken out of the list, all the others would change their looks
+    for (const plant of [...world.inst.fern, ...world.inst.broad]) if (Math.hypot(plant[0] - T.TURMERIC[0] + .1, plant[2] - T.TURMERIC[1] - .75) < 1.0) plant[1] -= 5;
     progress(.74, 'Growing the forest');
     await rest();
     const solid = (shape, material, cast = true, order = 0) => {

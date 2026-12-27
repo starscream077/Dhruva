@@ -15,7 +15,7 @@ import { createHelp } from '../help.js';
 import { createTale } from './storm.tale.js';
 import { createLyingDeer } from '../creatures.js';
 import { loadShape, unloadModel } from '../models.js';
-import { createTouch, WORKING_HAND } from '../hands.js';
+import { atHand, createTouch, createGrip, stepUp, WORKING_HAND } from '../hands.js';
 
 const { clamp, smooth, lerp } = W;
 const LINES = ['s4a', 's4b', 's4c', 's4d', 's4e', 's4f', 's4g', 's4h', 's4i', 's4j', 's4k', 's4l', 's4m'];
@@ -255,26 +255,33 @@ export async function createStormNight(ctx, { root, tex, rain, storm, blocks, la
     },
   });
   const dig = things.add({
-    at: [TX, turmericY + .1, TZ], size: .35, mark: [TX, turmericY + .95, TZ], low: true, word: 'Dig up one root', icon: 'hand', hold: 1.9, kneel: .9,
+    at: [TX, turmericY + .1, TZ], size: .35, within: 1.8, mark: [TX, turmericY + .95, TZ], low: true, word: 'Dig up one root', icon: 'hand', hold: 1.6, kneel: .9, pace: () => atHand(player, TX, TZ),
     ready: () => s.turmeric === 2 && !s.root,
     use() { s.root = true; quiet(); hud.buzz(); root1.put(TX - .05, turmericY + .12, TZ + .12, .7); pickUp(root1); },
   });
   const [SX, SY, SZ] = T.SPOUT;
   const fill = things.add({
-    at: [SX - .2, W.PLATFORM + .3, SZ - .35], size: .45, mark: [T.POT[0], W.PLATFORM + .62, T.POT[1]], low: true, word: 'Hold the pot in the rain', icon: 'pot', hold: 3, kneel: .45,
-    ready: () => s.step === 'gather' && !(s.laying >= 0) && !s.water,
+    at: [SX - .2, W.PLATFORM + .3, SZ - .35], size: .45, mark: [T.POT[0], W.PLATFORM + .62, T.POT[1]], low: true, word: 'Hold the pot in the rain', icon: 'pot', hold: 2.8, kneel: .45, pace: () => atHand(player, SX, SZ),
+    ready() { const k = fill.done > 0 ? 1 : .5; fill.at[0] = lerp(T.POT[0], SX, k); fill.at[2] = lerp(T.POT[1], SZ, k); return s.step === 'gather' && !(s.laying >= 0) && !s.water; }, // he looks at the pot first, and then at the running water
     use() { s.water = true; quiet(); hud.buzz(); potBlock[1] = -99; pickUp(pot); },
   });
+  const grip = createGrip(pot);
+  function digsWith() { // one hand has the root, the other scrapes the earth away beside it
+    const [x, y, z] = root1.at, a = director.clock * 9, sin = Math.sin(player.yaw), cos = Math.cos(player.yaw), ahead = [-sin, -.75, -cos];
+    touch.right.reach(x + .03 * cos, y + .045 + .012 * Math.sin(a), z - .03 * sin, [0, 1, 0], ahead, 1.1);
+    touch.left.reach(x - (.13 + .03 * Math.sin(a)) * cos - .04 * Math.cos(a) * sin, y + .035 + .02 * Math.max(0, Math.cos(a)), z + (.13 + .03 * Math.sin(a)) * sin - .04 * Math.cos(a) * cos, [0, 1, 0], ahead, .7);
+  }
   function gather(dt) {
     s.sways = (s.sways ?? 0) * Math.exp(-dt * .8);
     const wanted = s.neem === 2 ? 1 : 0;
     s.bough += (wanted - s.bough) * (1 - Math.exp(-dt * 1.7));
     setBough(s.bough);
-    if (things.working === dig) { if (!s.digs) { s.digs = true; sound.play('dig', .9); } root1.put(TX - .12 + .03 * dig.done, turmericY + .008 + .05 * dig.done, TZ + .16, .7 + .5 * dig.done, 0, .2 * Math.sin(director.clock * 9) * dig.done); } else s.digs = false;
+    if (things.working === dig) { if (!s.digs) { s.digs = true; sound.play('dig', .9); } root1.put(TX - .12 + .03 * dig.done, turmericY + .008 + .05 * dig.done, TZ + .16, .7 + .5 * dig.done, 0, .2 * Math.sin(director.clock * 9) * dig.done); digsWith(); } else s.digs = false;
     if (things.working === fill) {
       if (!s.fills) { s.fills = sound.play('spout', .8); }
       const k = smooth(0, .18, fill.done);
-      pot.put(lerp(T.POT[0], SX, k), W.PLATFORM + .42 * k, lerp(T.POT[1], SZ, k), 1.1, .16 * k, 0, 1, k < .1);
+      pot.put(lerp(T.POT[0], SX, k), W.PLATFORM + .42 * k, lerp(T.POT[1], SZ, k), player.yaw, .16 * k, 0, 1, k < .1);
+      grip.pot(touch);
     } else if (s.fills) { s.fills = null; if (!s.water) pot.put(T.POT[0], W.PLATFORM, T.POT[1], 1.1); }
     if (s.step === 'gather' && gathered() && !(s.laying >= 0)) { s.step = 'flame'; quiet(); if (!s.saved) { s.saved = true; ctx.safe('flame'); } }
     if (s.shed >= 0) shed(dt);
@@ -426,12 +433,12 @@ export async function createStormNight(ctx, { root, tex, rain, storm, blocks, la
   // ---------- tending her ----------
   const wound = [0, 0, 0], woundMark = [0, 0, 0];
   const tends = (word, icon, hold, ready, use) => things.add({
-    at: wound, size: .35, mark: woundMark, low: true, word, icon, hold, kneel: .95, tends: true,
+    at: wound, size: .35, within: 1.6, pace: () => atHand(player, wound[0], wound[2]), mark: woundMark, low: true, word, icon, hold, kneel: .95, tends: true,
     ready: () => { if (s.step !== 'tend' || s.film) return false; const { x, y, z } = lying.wound; wound[0] = woundMark[0] = x; wound[1] = y; wound[2] = woundMark[2] = z; woundMark[1] = y + .42; return ready(); }, use,
   });
-  const wash = tends('Wash the wound', 'water', 2.8, () => !s.washed, () => { s.washed = true; quiet(); hud.buzz(); });
-  const paste = tends('Lay on the paste', 'leaf', 2.8, () => s.washed && !s.pasted, () => { s.pasted = true; quiet(); hud.buzz(); });
-  const bind = tends('Bind it with silk', 'turban', 3.4, () => s.pasted && !s.bound, () => { s.bound = true; quiet(); hud.buzz(); speak('s4e', .4); later(1.4, () => sound.play('bell', .2)); });
+  const wash = tends('Wash the wound', 'water', 2.6, () => !s.washed, () => { s.washed = true; quiet(); hud.buzz(); });
+  const paste = tends('Lay on the paste', 'leaf', 2.6, () => s.washed && !s.pasted, () => { s.pasted = true; quiet(); hud.buzz(); });
+  const bind = tends('Bind it with silk', 'turban', 3.2, () => s.pasted && !s.bound, () => { s.bound = true; quiet(); hud.buzz(); speak('s4e', .4); later(1.4, () => sound.play('bell', .2)); });
   function tend() {
     if (s.step !== 'tend' && s.step !== 'watch') return;
     const working = things.working;
@@ -619,9 +626,9 @@ export async function createStormNight(ctx, { root, tex, rain, storm, blocks, la
     guide() {
       const free = !input.looking && Math.abs(input.turnYaw) < .002 && Math.abs(input.turnPitch) < .002, working = things.working;
       if (working === shelter && s.gust >= 0 && s.fails[s.gust] >= 2) { eyes.yaw = facingYaw(...wind); eyes.pitch = -.1; eyes.pull = 3.2; return eyes; } // after two tries the storm is kinder
-      if (working?.tends) return lookAt(wound[0], wound[1] + .06, wound[2], 1.6);
-      if (working === dig) return lookAt(TX, turmericY + .1, TZ, 1.4);
-      if (working === fill) return lookAt(SX, W.PLATFORM + .75, SZ, 1.4);
+      if (working?.tends) return stepUp(player, lookAt(wound[0], wound[1] + .06, wound[2], 1.6), wound[0], wound[2], .50);
+      if (working === dig) return stepUp(player, lookAt(TX, turmericY + .1, TZ, 1.8), TX - .1, TZ + .14, .50);
+      if (working === fill) return stepUp(player, lookAt(SX, W.PLATFORM + .62, SZ, 1.6), SX, SZ, .52);
       if (working === layDown) return lookAt(RX, W.PLATFORM + .25, RZ, 1.4);
       if (s.shows && (director.clock > s.showsUntil || listener())) s.shows = null;
       if (s.shows && storm.flash > .3) { s.led = 1.1; s.leads = s.shows; s.shows = null; } // the lightning shows him where to go
@@ -673,7 +680,7 @@ export async function createStormNight(ctx, { root, tex, rain, storm, blocks, la
       if (s.pretends === 'path' || s.pretends === 'flash') lying.carry(camera, camera.rotation.y, camera.rotation.x, 0);
       if (s.pretends === 'flame') { camera.updateMatrixWorld(); at3.copy(beforeEyes(.02, HAND, -.56)); hand.move(0, at3.x, at3.y, at3.z, .085); hand.burning[0] = .9; hand.changed(); hand.mesh.visible = true; const turn = camera.rotation.y + Math.PI / 2 + .3; splint.put(at3.x - .13 * Math.cos(turn), at3.y - .012, at3.z + .13 * Math.sin(turn), turn, 0, .08, 1, false); }
     },
-    get state() { return s; }, help, night: flies,
+    get state() { return s; }, touch, help, night: flies,
     lying, things: { shelter, watch, wash, paste, bind, fill, dig, pick },
     idle(dt) { director.clock += dt; lying.update(dt, eye); },
   };

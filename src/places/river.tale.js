@@ -9,7 +9,7 @@ const LOOKS = {
   rainbow: [[.75, 1.6], [4.6, .8, -14], 4.5],         // up the river
   fall: [[-1.0, -15.9], [4.3, 3.4, -25], 5.5],        // at its foot
 };
-const FILLS = [2.3, 5.6], POURS = [-1.45, 6.3];       // at the water, and beside her
+const FILLS = [3.5, 5.6], POURS = [-1.85, 6.1];       // at the water, and beside her
 const PIECE = 4;                                      // metres: he always sees the way one or two such pieces ahead, or he would stop at each
 
 export function createTale({ state, player, elephant, monkey, turban, mudLeft, talking, quiet, use }) {
@@ -54,7 +54,7 @@ export function createTale({ state, player, elephant, monkey, turban, mudLeft, t
     use.patches.forEach((patch, i) => {
       if (elephant.mud[i] <= .02) return;
       patch.ready(); // it moves with her
-      const [x, , z] = patch.at, dx = x - elephant.at.x, dz = z - elephant.at.z, l = Math.hypot(dx, dz) || 1, r = i === 3 ? 1.36 : 1.2, at = [elephant.at.x + dx / l * r, elephant.at.z + dz / l * r], d = Math.hypot(at[0] - player.x, at[1] - player.z) + (i === t.patch ? -3 : 0);
+      const [x, , z] = patch.at, dx = x - elephant.at.x, dz = z - elephant.at.z, l = Math.hypot(dx, dz) || 1, r = i === 3 ? 1.0 : l + .55, at = [elephant.at.x + dx / l * r, elephant.at.z + dz / l * r], d = Math.hypot(at[0] - player.x, at[1] - player.z) + (i === t.patch ? -3 : 0);
       if (d < least) { best = i; least = d; spot = at; }
     });
     if (best < 0 || !mudLeft()) return null;

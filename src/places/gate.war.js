@@ -14,7 +14,7 @@ import { loadShape, unloadModel } from '../models.js';
 import { makeSurge, makeRing } from '../engine/smoke.js';
 import { createTale } from './war.tale.js';
 
-const LINES = ['s6b', 's6c', 's6d', 's6e', 's6f', 's6g', 's6h', 's6i', 's6j', 's6k', 's6l', 's6m', 's6n'], BURSTS = [1, 2, 3, 4].map(n => 'war_burst_' + n);
+const LINES = ['s6b', 's6c', 's6d', 's6e', 's6f', 's6g', 's6h', 's6i', 's6j', 's6k', 's6l', 's6o', 's6p', 's6m', 's6q', 's6n'], BURSTS = [1, 2, 3, 4].map(n => 'war_burst_' + n);
 export const WAR_SOUNDS = [...new Set([...BOW_SOUNDS, ...DEMON_SOUNDS, ...GIANT_SOUNDS, ...BURSTS, 'rustle', 'stick', 'wings', 'squawk', 'monkey', 'trumpet', 'wave', 'gate_falls', 'conch', 'inhale', 'bell', 'glow', 'pour', 'wind', ...voicesOf(LINES)])];
 // The friends. How each model has to be turned to stand on its feet and look along +z, as in river.morning.js.
 const FRIENDS = {

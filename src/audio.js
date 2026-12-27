@@ -19,7 +19,7 @@ const BEHIND_A_CALL = { tunes: .5, birds: .33, water: .8 }, GOES = .10, COMES = 
 const BEFORE = .18;                          // seconds that the rest begins to step back before the call
 const ANIMALS = ['monkey', 'squawk', 'trumpet', 'purr', 'moo', 'snort', 'croak', 'bell', 'boar_grunt']; // wait until a call is over. Birds and frogs that only belong to the forest are left out
 
-const TWICE = ['monkey', 'squawk', 'trumpet', 'moo']; // these have a second recording, for example moo2.mp3: they are heard in turn, so that an animal does not always say the same
+const TWICE = ['monkey', 'squawk', 'trumpet', 'moo', 'thunder_near', 'thunder', 'thunder_far']; // these have a second recording, for example moo2.mp3: they are heard in turn, so that an animal does not always say the same
 
 export class Sound {
   constructor() {

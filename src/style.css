@@ -263,7 +263,9 @@ body:not(.touch) #jump { right: 24px; bottom: 72px; background: rgb(10 14 10 / .
 #end p { margin: 12px 0 34px; opacity: .86 }
 #end div { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; padding: 0 24px }
 #end button, #close-credits { min-height: 52px; padding: 0 28px; border-radius: 26px; font-size: 18px; background: rgb(244 234 214 / .10); color: var(--ink) }
-#end #again { background: var(--flame); color: var(--dark) }
+#end #next-chapter, #end #next-chapter[hidden] + #again { background: var(--flame); color: var(--dark) }
+#end button[hidden], #end p[hidden] { display: none }
+#end #soon { margin-top: -26px; font-size: 17px }
 #credits { z-index: 6; overflow-y: auto; padding: calc(36px + var(--top)) 24px calc(36px + var(--bottom)) }
 #credits h2 { font-weight: 400; margin: 0 0 14px }
 #credits h3 { font-weight: 400; color: #d9b98a; margin: 22px 0 4px; font-size: 18px }

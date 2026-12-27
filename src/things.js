@@ -1,7 +1,7 @@
 // Things the player can use with the Action button. A place adds them; this decides which one is meant.
 import * as THREE from 'three';
 
-const REACH = 2.2;                         // metres, to the thing's edge
+const REACH = 2.2;                         // metres, to the thing's edge, if the thing does not say otherwise
 const WITHIN = Math.cos(30 * Math.PI / 180); // from the middle of the view
 const LET_GO = Math.cos(36 * Math.PI / 180); // a little more once chosen, so the button never flickers at the edge
 
@@ -20,6 +20,7 @@ export class Things {
   //   word, icon         what the button says
   //   hold: seconds      leave out for a quick tap
   //   pace()             how fast the work goes right now, 1 is usual; may be missing
+  //   within: metres     how near he has to be, to its edge; for work with bare hands, which do not reach far
   //   low: true          it lies on the ground: the player need not look straight down at it
   //   ring: true         a tapped thing that shows `done` as a ring, for work done in many small taps
   //   ready()            true while it can be used
@@ -45,17 +46,17 @@ export class Things {
 
   choose() {
     this.camera.getWorldDirection(this.looking);
-    let best = null, bestDistance = REACH;
+    let best = null, bestDistance = Infinity;
     for (const thing of this.list) {
       if (!thing.ready()) continue;
       const d = this.distance(thing);
-      if (d < bestDistance && this.facing(thing) > WITHIN) { best = thing; bestDistance = d; }
+      if (d < bestDistance && d < (thing.within ?? REACH) && this.facing(thing) > WITHIN) { best = thing; bestDistance = d; }
     }
     // stay with the chosen one until another is clearly closer
     const old = this.current;
     if (old && old !== best && old.ready()) {
       const d = this.distance(old);
-      if (d < REACH * 1.05 && this.facing(old) > LET_GO && !(best && bestDistance < d * .9)) best = old;
+      if (d < (old.within ?? REACH) * 1.05 && this.facing(old) > LET_GO && !(best && bestDistance < d * .9)) best = old;
     }
     this.current = best;
   }

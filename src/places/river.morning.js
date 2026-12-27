@@ -13,7 +13,7 @@ import { createProps } from '../props.js';
 import { createDirector } from '../director.js';
 import { createParrot, createMonkey, createDeer, createElephant } from '../creatures.js';
 import { loadShape, unloadModel } from '../models.js';
-import { createTouch, WORKING_HAND } from '../hands.js';
+import { createTouch, createGrip, stepUp, WORKING_HAND } from '../hands.js';
 import { createWind, LEAVES } from '../wind.js';
 import { createHelp } from '../help.js';
 import { createCallers } from '../callers.js';
@@ -46,6 +46,7 @@ const REPEAT = 60;                       // seconds before he may say the same o
 const NEAR = 8, FAR = 12;                     // the deer walks on when he is closer than this, in metres along the way, and stops when he is further
 const LOOKS_AWAY = 50, SPRAYS = 3;            // degrees; and how often the elephant plays her joke
 const POT = 2;                                // patches of mud that one pot of water softens
+const BY_HER = .50, BY_RIVER = .42, OVER_HER = .92; // how near he steps, in metres: to the mud that he rubs, to the water, and to the middle of her back
 const PATIENCE = 8;                           // seconds beside the pond without drinking that count as manners
 const CROAKS = 120;                           // seconds that he speaks like a frog
 
@@ -128,7 +129,7 @@ export async function createMorning(ctx, { root, tex, blocks }) {
     began: -1, guided: null, best: 0, along: 0, taught: new Set(), film: false,
     said: new Map(), silent: 0, loud: 0,
     lead: 0, told: false, belled: false, deerGone: false,
-    met: false, water: 0, soft: 0, fills: 0, sprays: 0, away: 0, lastSpray: -99, washed: false, stirred: 0, wet: 0,
+    met: false, water: 0, soft: 0, fills: 0, sprays: 0, away: 0, lastSpray: -99, washed: false, stirred: 0, sway: 0, wet: 0,
     turban: 'head',                 // head, monkey (he wears it), laid (it lies there), back
     perch: -1, waits: 0, mango: -1, fed: false, copying: false, bowed: false, lastBow: -9,
     pond: 'far',                    // far, waiting, talking, answered, free
@@ -282,7 +283,7 @@ export async function createMorning(ctx, { root, tex, blocks }) {
   // ---------- the elephant's bath ----------
   const fillSpot = { x: 0, z: 0 };
   const fill = things.add({
-    at: [0, 0, 0], size: 0, mark: [0, 0, 0], low: true, word: 'Fill the pot', icon: 'pot', hold: 1.7, kneel: .85,
+    at: [0, 0, 0], size: 0, mark: [0, 0, 0], low: true, within: 1.15, word: 'Fill the pot', icon: 'pot', hold: 1.9, kneel: .92,
     ready() {
       if (things.working === fill) return !s.washed;
       fillSpot.z = clamp(player.z - Math.cos(player.yaw) * .6, 3.4, 8.2);
@@ -297,15 +298,15 @@ export async function createMorning(ctx, { root, tex, blocks }) {
   });
   const side = new THREE.Vector3();
   const pour = things.add({
-    at: [0, 0, 0], size: .7, mark: [0, 0, 0], word: 'Pour the water', icon: 'water', hold: 1.6, kneel: 0,
+    at: [0, 0, 0], size: .7, within: .75, mark: [0, 0, 0], word: 'Pour the water', icon: 'water', hold: 1.8, kneel: 0,
     ready() { const { x, y, z } = elephant.at; pour.at[0] = pour.mark[0] = x; pour.at[1] = y + .9; pour.mark[1] = y + 1.65; pour.at[2] = pour.mark[2] = z; return s.water > 0 && !s.washed && !elephant.spraying; },
     use() { pour.done = 0; s.water = 0; s.soft = POT; quiet(); hud.buzz(); pot.hide(); if (!s.taught.has('rub')) { s.taught.add('rub'); hud.hint(phone ? 'Hold and rub' : 'Hold E and rub', 6); } },
   });
   const patches = ELEPHANT.mud.map((_, i) => {
     const patch = things.add({
-      at: [0, 0, 0], size: .32, mark: [0, 0, 0], word: 'Rub', icon: 'hand', hold: 2.4, scrubs: true,
+      at: [0, 0, 0], size: .32, within: .80, patch: i, mark: [0, 0, 0], word: 'Rub', icon: 'hand', hold: 2.4, scrubs: true,
       ready() { elephant.patch(i, side); side.toArray(patch.at); above(patch.mark, patch.at, .22); return s.soft > 0 && !s.washed && elephant.mud[i] > .02 && !elephant.spraying && reaches(i); },
-      pace: () => .30 + 1.15 * Math.min(1, s.stirred / .9), // gentle circles do it; holding still nearly nothing
+      pace: () => (.30 + 1.15 * Math.min(1, s.stirred / .9)) * (touch.right.there > .6 && touch.right.short < .05 ? 1 : .15), // gentle circles do it; holding still nearly nothing, and as good as nothing before his hand is there
       use() {
         elephant.mud[i] = 0;
         patch.done = 0;
@@ -325,6 +326,7 @@ export async function createMorning(ctx, { root, tex, blocks }) {
     const nx = x * cos + z * sin, nz = z * cos - x * sin, dx = eye.x - elephant.at.x, dz = eye.z - elephant.at.z;
     return i === 3 || nx * dx + nz * dz > 0;
   }
+  const palm = new THREE.Vector3(), away = new THREE.Vector3(), fingers = new THREE.Vector3(), grip = createGrip(pot);
   function splash() { // her joke: a trunk full of water when he is not looking, or when it is time to celebrate
     if (elephant.spraying || s.washed) return;
     s.lastSpray = director.clock;
@@ -371,24 +373,32 @@ export async function createMorning(ctx, { root, tex, blocks }) {
     s.stirred += ((ctx.tour.drives ? .85 : (Math.abs(input.turnYaw) + Math.abs(input.turnPitch)) / Math.max(dt, .004)) - s.stirred) * (1 - Math.exp(-dt * 7));
     player.ease = rubbing ? .28 : 1; // his hands follow the thumb, his eyes only a little
     if (rubbing) {
-      const [px, py, pz] = rubbing.at, l = Math.hypot(eye.x - px, eye.z - pz) || 1, sway = director.clock * (3 + 5 * Math.min(1, s.stirred));
-      grass.put(px + (eye.x - px) / l * .06 + .07 * Math.cos(sway) * Math.cos(player.yaw), py + .07 * Math.sin(sway * 1.3) - .06, pz + (eye.z - pz) / l * .06 - .07 * Math.cos(sway) * Math.sin(player.yaw), player.yaw + .3 * Math.sin(sway), -1.1, .3 * Math.cos(sway), .52);
-      const nx = (eye.x - px) / l, nz = (eye.z - pz) / l, a = sway; // with the grass under it
-      touch.right.reach(px + nx * .085 + .07 * Math.cos(sway) * Math.cos(player.yaw), py + .07 * Math.sin(sway * 1.3), pz + nz * .085 - .07 * Math.cos(sway) * Math.sin(player.yaw), [nx, .12, nz], [.30 * nz + .15 * Math.cos(a) * nz, 1, -.30 * nx - .15 * Math.cos(a) * nx], .35);
+      // the palm lies on her skin, with the grass under it, and goes round in circles
+      s.sway += dt * (3 + 5 * Math.min(1, s.stirred));
+      const a = s.sway, sin = Math.sin(player.yaw), cos = Math.cos(player.yaw);
+      elephant.skin(rubbing.patch, .075 * Math.cos(a), .060 * Math.sin(a) + (ELEPHANT.mud[rubbing.patch][1] < .85 ? .10 : 0), palm, away);
+      const flat = Math.abs(away.y), rise = clamp((palm.y - eye.y + .45) * 2.5 + .3, .1, 1), side = -1.1 + .7 * rise + .15 * Math.cos(a); // low down they point to the left, higher up they point upwards
+      fingers.set(-sin * flat + cos * side, (1.05 - flat) * rise, -cos * flat - sin * side);
+      fingers.addScaledVector(away, -fingers.dot(away)).normalize();
+      grass.put(palm.x + away.x * .012, palm.y + away.y * .012 - .05, palm.z + away.z * .012, player.yaw + .3 * Math.sin(a), -1.1, .3 * Math.cos(a), .46);
+      touch.right.reach(palm.x + away.x * .016, palm.y + away.y * .016, palm.z + away.z * .016, away.toArray(), fingers.toArray(), .16);
     } else if (grass.shown) grass.hide();
     sound.near('scrub', rubbing ? .25 + .5 * Math.min(1, s.stirred) : 0, 0);
     // the pot: dipped into the river, tipped over her back
     if (things.working === fill) {
       if (!s.filling) { s.filling = true; sound.play('fill', .8); }
-      const p = beforeEyes(.08, -.26 - .16 * smooth(.1, .5, fill.done) + .16 * smooth(.75, 1, fill.done), -1.12);
-      pot.put(p.x, p.y, p.z, player.yaw, -.9 * smooth(0, .4, fill.done) * (1 - smooth(.7, 1, fill.done)), 0, .8, false);
+      // both hands at its belly: down to the water, mouth first, and up again
+      const p = beforeEyes(0, -.42, -.44), d = smooth(.08, .38, fill.done) * (1 - smooth(.74, 1, fill.done));
+      pot.put(p.x + (fillSpot.x - .12 - p.x) * d, p.y + (fill.at[1] - .02 - p.y) * d, p.z + (fillSpot.z - p.z) * d, player.yaw, -1.0 * d, 0, .8, false);
+      grip.pot(touch);
     } else if (things.working === pour) {
       if (!s.pouring) { s.pouring = true; sound.play('pour', .9); jet.start({ seconds: 1.35, air: .30, arc: .06, spread: .09, size: 1.3 }); s.jet = 'pot'; }
-      const p = beforeEyes(.36, .02, -.92), k = smooth(0, .25, pour.done);
-      pot.put(p.x, p.y, p.z, player.yaw + .35, 0, 0, .8, false);
-      pot.object.rotateZ(1.75 * k); // tipped to the left, over her back
+      const k = smooth(0, .25, pour.done), p = beforeEyes(.02 + .22 * k, -.40 + .30 * k, -.52);
+      pot.put(p.x, p.y, p.z, player.yaw + .25, 0, 1.75 * k, .8, false); // tipped to the left, over her back: one hand under its foot, the other at its neck
+      grip.holds(touch.right, [.055, .002, .02], [.35, -1, .1], [-.2, 0, -1], .35);
+      grip.holds(touch.left, [-.098, .235, .02], [-1, -.35, .1], [.1, .1, -1], .7);
     } else { if (pot.shown && !s.floating) { pot.hide(); } s.filling = s.pouring = false; }
-    if (s.jet === 'trunk') { elephant.trunkTip(jet.from); jet.to.copy(eye); jet.to.y += .05; } else if (s.jet === 'pot') { jet.from.copy(beforeEyes(.12, -.02, -.94)); jet.to.set(x, elephant.at.y + 1.12, z); }
+    if (s.jet === 'trunk') { elephant.trunkTip(jet.from); jet.to.copy(eye); jet.to.y += .05; } else if (s.jet === 'pot') { grip.point(jet.from, 0, .30, 0); jet.to.set(x, elephant.at.y + 1.12, z); }
     // now and then she looks for trouble
     if (bathing() && !elephant.spraying && s.sprays < (s.fills ? SPRAYS : 1) && d < 7.5) {
       const away = angleTo(x, elephant.at.y + .8, z) > LOOKS_AWAY;
@@ -762,8 +772,17 @@ export async function createMorning(ctx, { root, tex, blocks }) {
       const free = !input.looking && Math.abs(input.turnYaw) < .002 && Math.abs(input.turnPitch) < .002;
       if (s.nods > 0) return lookAt(W.STONE.x, ground(W.STONE.x, W.STONE.z) + (s.nods > .55 ? -1.2 : 1.1), W.STONE.z, 3);
       if (things.working === drink) return lookAt(drinkSpot.x, W.waterY(0, drinkSpot.z), drinkSpot.z);
-      if (things.working === fill && free) return lookAt(fillSpot.x, W.waterY(0, fillSpot.z), fillSpot.z);
-      if (things.working?.scrubs) return lookAt(...things.working.at, 3);
+      if (things.working === fill) return stepUp(player, lookAt(fillSpot.x - .05, W.waterY(0, fillSpot.z) + .10, fillSpot.z, 1.8), fillSpot.x, fillSpot.z, BY_RIVER);
+      if (things.working === pour) return stepUp(player, lookAt(pour.at[0], pour.at[1] + .38, pour.at[2], 1.4), pour.at[0], pour.at[2], OVER_HER);
+      if (things.working?.scrubs) { // beside the mud, not across her; at her brow a little aside, because of the trunk
+        const [x, y, z] = things.working.at, i = things.working.patch, nx = player.x - elephant.at.x, nz = player.z - elephant.at.z, look = lookAt(x, y + (y - elephant.at.y < .85 ? .06 : -.04), z, 3);
+        elephant.skin(i, 0, 0, palm, away);
+        if (i === 3) { // her back: from the side on which he stands, and round her shoulder or her rump if he has to
+          const cos = Math.cos(elephant.turn), sin = Math.sin(elephant.turn), aside = nx * cos - nz * sin, ahead = nx * sin + nz * cos, hers = Math.sign(aside) || 1, round = Math.abs(ahead + .1) > .3 && Math.abs(aside) < .72;
+          return round ? stepUp(player, look, elephant.at.x + ahead * sin, elephant.at.z + ahead * cos, .85, hers * cos, -hers * sin) : stepUp(player, look, x, z, BY_HER + .06, hers * cos, -hers * sin);
+        }
+        return stepUp(player, look, x, z, BY_HER, away.x + nx * (i === 1 ? .5 : .25), away.z + nz * (i === 1 ? .5 : .25));
+      }
       if (s.shown > 0 && free) return lookAt(swarm.middle.x, swarm.middle.y, swarm.middle.z, 1.8);
       if (talking() && s.asks === 0 && free && !hud.asking) return lookAt(W.FALL.x - .4, 1.4, W.FALL.foot, 1.4); // where the voice comes from
       return null;
@@ -778,7 +797,7 @@ export async function createMorning(ctx, { root, tex, blocks }) {
       s.shown = Math.max(0, (s.shown ?? 0) - dt);
       director.update(dt);
       const working = things.working;
-      player.low = s.film ? 0 : working ? working.kneel ?? (working.scrubs ? clamp(eye.y + player.sunk - working.at[1] - .75, 0, .5) : 0) : 0;
+      player.low = s.film ? 0 : working ? working.kneel ?? (working.scrubs ? clamp(eye.y + player.sunk - working.at[1] - .55, 0, .5) : 0) : 0;
       player.still = !!working && (!!working.kneel || !!working.scrubs || working === pour) || hud.asking;
       leadOn();
       bath(dt);
@@ -806,7 +825,7 @@ export async function createMorning(ctx, { root, tex, blocks }) {
       if (name === 'wet') drops.value = .8;
     },
     // where everybody is, for play tests
-    get state() { return s; },
+    get state() { return s; }, touch,
     animals: { parrot, monkey, deer, elephant }, swarm, jet, wind, help, callers, director,
     // behind the title only the animals move
     idle(dt) { for (const animal of animals) animal.update(dt, eye, ground); },

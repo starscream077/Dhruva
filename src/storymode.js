@@ -65,8 +65,8 @@ export function createStoryMode({ player, things, hud, input, camera, settings, 
   // is x, z a good place for this step?
   const fits = (x, z, there = 0) => { // there: he stands a little too close already. That is no reason to step back
     if (step.at) return Math.hypot(x - step.at[0], z - step.at[1]) < (step.near ?? .3);
-    const [tx, , tz] = step.thing.at, d = Math.hypot(x - tx, z - tz) - (step.thing.size ?? 0);
-    return d > REACH[0] - there && d < REACH[1];
+    const [tx, , tz] = step.thing.at, d = Math.hypot(x - tx, z - tz) - (step.thing.size ?? 0), most = step.thing.within ?? 9; // work with bare hands is done close by
+    return d > (there && most < 9 ? -1 : Math.min(REACH[0], most * .5) - there) && d < Math.min(REACH[1], most - .10); // and his hands may have taken him right up to it
   };
   const target = () => step.at ?? [step.thing.at[0], step.thing.at[2]];
 
@@ -211,6 +211,7 @@ export function createStoryMode({ player, things, hud, input, camera, settings, 
         }
         if (phase === 'look') {
           looksThere();
+          if (led?.pull) { wantYaw = led.yaw; wantPitch = led.pitch; } // the place shows him the same thing, perhaps from closer by: that counts as looking
           time = Math.abs(wrap(wantYaw - player.yaw)) < .10 && Math.abs(wantPitch - player.pitch) < .16 && !step.waits && free <= 0 ? time + dt : 0;
           if (time > BREATH) { phase = 'act'; time = taps = 0; }
         }
@@ -219,7 +220,7 @@ export function createStoryMode({ player, things, hud, input, camera, settings, 
       if (!goes) speed = Math.max(0, speed - GAINS * 2 * dt);
       if (led && led.pull !== 0) { // the place shows him something, or he watches his hands; sometimes it takes him along
         wantYaw = led.yaw; wantPitch = led.pitch;
-        if (led.vx || led.vz) { guide.vx = led.vx; guide.vz = led.vz; }
+        if (led.vx || led.vz) { const calm = led.steps ? Math.min(1, PACE / Math.hypot(led.vx, led.vz)) : 1; guide.vx = led.vx * calm; guide.vz = led.vz * calm; }
       }
 
       // his eyes: slowly, and softly at both ends

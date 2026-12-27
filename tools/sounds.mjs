@@ -42,9 +42,6 @@ const CLIPS = {
   croak: { level: -22 },
   robin: { level: -27 },
   bulbul: { level: -27 },
-  thunder_near: { level: -18, after: .8 },
-  thunder: { level: -16, after: .8, part: [3.0, 99], small: 1 }, // the recording rolls for a long time before it breaks
-  thunder_far: { level: -19, after: .8, small: -1 },
   gust: { level: -21, after: .5 },
   cry: { level: -21 },
   tear: { level: -23 },
@@ -89,6 +86,18 @@ const CLIPS = {
   rhyme: { level: -24, after: 1.5 },
   chew: { level: -23 },
 };
+// Thunder is put together from two real recordings of the National Park Service (public domain): one strike that rolls for half a minute, and a long far storm.
+// Two of each kind, which are heard in turn (TWICE in src/audio.js).
+//   from: seconds in the recording   lasts   fades: seconds at its end   low: nothing above so many Hz, for the birds in the far storm and for the distance   slower: 1.06 is deeper and longer
+//   crack: loudness of the sharp first crack over it, which no microphone far away has caught   level: loudness of its loudest second
+const THUNDER = {
+  thunder_near: { of: 'nri-Thunder', from: 3.25, lasts: 12.5, fades: 6, crack: .85, level: -11 },
+  thunder_near2: { of: 'nri-Thunder', from: 12.15, lasts: 12, fades: 6, crack: .7, slower: .94, level: -11 },
+  thunder: { of: 'nri-Thunder', from: 2.6, lasts: 14, fades: 7, low: 2600, level: -13 },
+  thunder2: { of: 'nri-Thunder', from: 11.6, lasts: 13, fades: 7, low: 1800, slower: 1.05, level: -13, small: -1 },
+  thunder_far: { of: 'yell-Thunderandbirds140704', from: 11.4, lasts: 12, fades: 5, low: 420, level: -17, small: -3 },
+  thunder_far2: { of: 'yell-Thunderandbirds140704', from: 81.6, lasts: 11, fades: 5, low: 420, level: -17, small: -3 },
+};
 const ONLY = process.argv.slice(2); // names to make; without names, everything
 
 const RAW = 'models-raw/sound/', OUT = 'public/snd/';
@@ -116,6 +125,21 @@ for (const [name, level] of Object.entries(LOOPS)) {
   const y = join(cut(x, whole - .2, whole), x, cut(x, 0, .2));
   write(`${OUT}${name}.mp3`, y, 96);
   say(name, x);
+}
+for (const [name, { of, from, lasts, fades, low, slower = 1, crack, level, small }] of Object.entries(THUNDER)) {
+  if (ONLY.length && !ONLY.includes(name)) continue;
+  if (!existsSync(`${RAW}thunder/${of}.mp3`)) { console.log(`! ${name} has no recording`); continue; }
+  let x = cut(read(`${RAW}thunder/${of}.mp3`), from, from + lasts / slower);
+  x = filter(x, ['highpass=f=28', ...(low ? [`lowpass=f=${low}`, `lowpass=f=${low}`] : []), ...(slower !== 1 ? [`asetrate=${Math.round(44100 / slower)}`, 'aresample=44100'] : [])].join(','));
+  if (small) x = forSmallSpeakers(x, small);
+  const R = 44100, loudest = y => { let best = 1e-9; for (let i = 0; i + R <= y.length; i += R >> 2) { let s = 0; for (let j = 0; j < R; j++) s += y[i + j] ** 2; best = Math.max(best, s / R); } return Math.sqrt(best); };
+  const gain = 10 ** (level / 20) / loudest(x), sharp = crack && read(`${RAW}thunder_near.mp3`), more = sharp && crack * 10 ** (level / 20) / loudest(sharp), y = new Float32Array(x.length);
+  for (let i = 0; i < y.length; i++) {
+    const t = i / R, end = Math.max(0, Math.min(1, (y.length / R - t) / fades)), v = (x[i] * gain * Math.min(1, t / (crack ? .02 : .25)) + (sharp && i < sharp.length ? sharp[i] * more * Math.exp(-Math.max(0, t - .5) / .55) : 0)) * end * end * (3 - 2 * end);
+    y[i] = Math.abs(v) < .7 ? v : Math.sign(v) * (.7 + .28 * Math.tanh((Math.abs(v) - .7) / .28));
+  }
+  write(`${OUT}${name}.mp3`, y, 80);
+  say(name, y);
 }
 for (const [name, { level, part, how, small, after = .25 }] of Object.entries(CLIPS)) {
   if (ONLY.length && !ONLY.includes(name)) continue;
