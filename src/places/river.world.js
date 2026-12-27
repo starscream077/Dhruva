@@ -104,7 +104,7 @@ export function groundH(x, z) {
 const onStone = (x, z, more = 0) => STEPS.some(([sx, sz, r]) => (x - sx) ** 2 + (z - sz) ** 2 < (r + more) ** 2);
 export function floorAt(x, z) {
   let h = groundH(x, z);
-  for (const [sx, sz, r, up] of STEPS) if ((x - sx) ** 2 + (z - sz) ** 2 < (r * .96) ** 2) h = Math.max(h, waterY(sx, sz) + up);
+  for (const [sx, sz, r, up] of STEPS) if ((x - sx) ** 2 + (z - sz) ** 2 < r * r) h = Math.max(h, waterY(sx, sz) + up); // to its very edge, see camp.world.js
   return h;
 }
 export const onWetStone = (x, z) => onStone(x, z);

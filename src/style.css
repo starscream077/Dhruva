@@ -163,9 +163,13 @@ body:not(.touch) #subtitle { max-width: min(34em, 100vw - 2 * 180px) } /* clear 
   display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 6px 24px; border-radius: 26px; font-size: calc(var(--text) + 1px); line-height: 1.2;
   background: rgb(10 14 10 / .72); border: 1px solid var(--rim); pointer-events: auto; touch-action: manipulation; transition: background-color .2s, color .2s;
 }
-#ask button:hover, #ask button:active { background: var(--flame); color: var(--dark); border-color: transparent }
+#ask button:hover, #ask button:active, #ask.large button:hover, #ask.large button:active { background: var(--flame); color: var(--dark); border-color: transparent }
+#ask.large div { gap: 18px }
+#ask.large button { min-height: 72px; min-width: min(300px, 42vw); justify-content: center; padding: 8px 28px; border-radius: 36px; font-size: calc(var(--text) + 4px); background: rgb(10 14 10 / .80) }
 @keyframes rise { from { opacity: 0; transform: translateY(14px) } }
 .asking #buttons, .travels #buttons { opacity: 0; visibility: hidden }
+.led #action, .led #jump { opacity: 0 !important; pointer-events: none } /* story mode: he does it himself */
+.led #voice { right: var(--side) } .led.left #voice { right: auto; left: var(--side) }
 .paused #ask { visibility: hidden }
 
 /* ---------- buttons, PC: small key hints in a row ---------- */

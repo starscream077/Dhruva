@@ -69,6 +69,8 @@ export class Sound {
     this.music = bus(this.levels.soundMusic, this.tunes);
     this.calm = bus(1, this.music);
     this.mood(this.wanted, 1.5);
+    this.silent = false;
+    c.addEventListener('statechange', () => { if (this.silent && c.state === 'running') c.suspend(); });
     c.resume();
   }
 
@@ -231,6 +233,18 @@ export class Sound {
     node.gain.setTargetAtTime(most * level, this.context.currentTime, .05);
   }
 
-  pause() { this.context?.suspend(); }
-  resume() { this.context?.resume(); }
+  // Silence that nothing can undo: the clock of the sound is stopped, and its last cable is pulled out as well. A phone may start the clock
+  // again by itself, for example when another app gives the sound back; then it is stopped once more, and until then nothing is heard.
+  pause() {
+    this.silent = true;
+    if (!this.context) return;
+    this.out.disconnect();
+    this.context.suspend();
+  }
+  resume() {
+    this.silent = false;
+    if (!this.context) return;
+    this.out.connect(this.context.destination);
+    this.context.resume();
+  }
 }

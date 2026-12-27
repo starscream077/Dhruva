@@ -80,7 +80,9 @@ export function createHud({ settings, phone }) {
     pressVoice() { voice.classList.remove('spoken'); void voice.offsetWidth; voice.classList.add('spoken'); },
 
     // a quiet word from the game itself, at the top
-    hint(text, seconds) {
+    hushed: false,   // story mode: he knows what to do, so nobody has to be told which button it is; `anyway` is for what the player has to know there
+    hint(text, seconds, anyway = false) {
+      if (hud.hushed && !anyway) return;
       hintBox.textContent = text;
       hintBox.classList.add('show');
       hintLeft = seconds;
@@ -108,7 +110,7 @@ export function createHud({ settings, phone }) {
       lesson.since = 0;
       lesson.over = false;
       const next = lesson.list[lesson.at];
-      if (next) hud.hint(next.text, 14); else lesson = null;
+      if (next) hud.hint(next.text, 14, true); else lesson = null;
     },
 
     // a spoken line; who is the speaker's name; faint: only a memory
@@ -136,9 +138,12 @@ export function createHud({ settings, phone }) {
     },
 
     // A question that waits as long as it likes. `chosen` gets the number of the answer, straight from the tap or the key.
-    ask(question, answers, chosen) {
+    // large: two big buttons without a question, for a choice in story mode
+    ask(question, answers, chosen, large = false) {
       hud.hideSubtitle();
       askText.textContent = question;
+      askText.hidden = !question;
+      askBox.classList.toggle('large', large);
       askAnswers.replaceChildren(...answers.map((text, i) => {
         const button = document.createElement('button'), key = document.createElement('kbd'), words = document.createElement('span');
         button.type = 'button';

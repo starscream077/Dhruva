@@ -34,6 +34,7 @@ export const sceneAfter = id => practice(id) || sceneById(id)?.waits ? undefined
 // Behind such a link everything is only pretended: no journey is changed, whatever happens there.
 const address = new URLSearchParams(globalThis.location?.search), HELPED = { parrot: 'parrotFed', monkey: 'monkeyKind', elephant: 'elephantClean' };
 export const trial = address.has('scene');
+export const askedMode = trial && address.get('mode'); // "&mode=story": Dhruva walks by himself (storymode.js)
 export function askedScene() {
   const id = address.get('scene'), at = address.get('at');
   if (!id) return {};

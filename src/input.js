@@ -10,6 +10,7 @@ const MOUSE = .0022;            // the same for a hidden mouse
 const ARROW_TURN = 1.4;         // radians a second
 const SLIP = 6;                 // px a thumb may slip on a button before it counts as aiming
 const EDGE = 18;                // px from the edge of the screen: a thumb that holds a button and has no room left keeps turning the view
+const MOVES = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown'];
 const EDGE_TURN = 1.25, EDGE_TILT = .55; // radians a second
 
 export function createInput({ canvas, stick, buttons, phone, settings }) {
@@ -31,6 +32,8 @@ export function createInput({ canvas, stick, buttons, phone, settings }) {
     turnsOnly: false,           // true while he stands with his hands full: then the walking thumb turns him, because the other one is holding Action
     voice: { down: false },
     action: { down: false, pressed: false, lost: false }, // lost: not let go, but taken away, for example because the game paused
+    // he walks himself: a thumb is on the stick, or a key is down that moves him or uses something. A mouse button alone does not count
+    get walks() { return !!thumb || MOVES.some(k => keys.has(k)) || [...holders].some(h => h !== 'mouse'); },
     onVoice() {}, onJump() {}, onPause() {}, onMouseFree() {},
     update, release, hideMouse, freeMouse,
   };

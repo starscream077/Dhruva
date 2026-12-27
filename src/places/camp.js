@@ -195,6 +195,8 @@ export default {
   voice: () => here.evening.command(),
   lessons: () => here.evening.lessons(),
   goal: () => here.evening.goal(),
+  // story mode: the next thing he does by himself (storymode.js). Only in the first evening so far, and the morning after it
+  get tale() { return here.evening.tale; },
 
   // The light of this moment: sun, sky, backdrop, mist and fire.
   light(ctx, time) {

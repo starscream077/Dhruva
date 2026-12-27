@@ -1,9 +1,11 @@
 // The pause screen and its settings.
 import { save, setSetting, onSetting } from './save.js';
 import { reachedScenes, trial, playing } from './story.js';
+import { READY } from './storymode.js';
 import { copyCode, showCode } from './journeys.js';
 
 const ROWS = [
+  ...READY || trial ? [{ name: 'mode', label: 'Mode', kind: 'choice', options: [['play', 'Play'], ['story', 'Story']], says: v => v === 'story' ? 'Dhruva walks by himself. You look around and choose.' : 'You walk, look and act yourself.' }] : [],
   { name: 'subtitles', label: 'Subtitles', kind: 'switch' },
   { name: 'textSize', label: 'Text size', kind: 'choice', options: [[1, 'Small'], [2, 'Medium'], [3, 'Large']] },
   { name: 'lookSpeed', label: 'Look speed', kind: 'slider', min: .4, max: 2 },

@@ -55,10 +55,11 @@ export function groundH(x, z) {
   const bed = s < 1 ? water - .42 * (1 - s * s) + stones * .8 : water + (s - 1) * .20 + stones * .4 * (2 - Math.min(2, s));
   return lerp(bed, base, smooth(1.02, 2.1, s));
 }
+// As high as the stone all the way to its edge: wherever he may stand on it (onStone), or he would step down beside it and not get up again.
 export function floorAt(x, z) {
   let h = groundH(x, z);
-  for (const [sx, sz, r, up] of STEPS) if ((x - sx) ** 2 + (z - sz) ** 2 < (r * .96) ** 2) h = Math.max(h, waterY(sx) + up);
-  for (const [sx, sz, r, up] of SLABS) if ((x - sx) ** 2 + (z - sz) ** 2 < (r * .92) ** 2) h = Math.max(h, waterY(sx) + up);
+  for (const [sx, sz, r, up] of STEPS) if ((x - sx) ** 2 + (z - sz) ** 2 < r * r) h = Math.max(h, waterY(sx) + up);
+  for (const [sx, sz, r, up] of SLABS) if ((x - sx) ** 2 + (z - sz) ** 2 < r * r) h = Math.max(h, waterY(sx) + up);
   return h;
 }
 const onStone = (list, x, z, more = 0) => list.some(([sx, sz, r]) => (x - sx) ** 2 + (z - sz) ** 2 < (r + more) ** 2);

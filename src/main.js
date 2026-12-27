@@ -15,6 +15,7 @@ import { createInput } from './input.js';
 import { createHud } from './hud.js';
 import { createMenu } from './menu.js';
 import { createScroll } from './scroll.js';
+import { createStoryMode, READY as STORY_READY } from './storymode.js';
 import { createJourneys } from './journeys.js';
 import { save, onSetting, askToKeep, canSave, journeys as kept } from './save.js';
 import * as FIRST from './scroll.score.js';
@@ -22,7 +23,7 @@ import * as WAR from './scroll.war.js';
 import * as LAST from './scroll.last.js';
 import * as ROAD from './scroll.road.js';
 import * as FLAME from './scroll.flame.js';
-import { SCENES, sceneById, sceneAfter, askedScene, trial, latest, target, describe, goOnWith, newJourney, playAgain, playing, reach, finished, rests, createSay } from './story.js';
+import { SCENES, sceneById, sceneAfter, askedScene, askedMode, trial, latest, target, describe, goOnWith, newJourney, playAgain, playing, reach, finished, rests, createSay } from './story.js';
 import { fillScreen, keepAwake, letSleep, toggleFullScreen, whenScreenShrinks, isPhone, isApple, isInstalled } from './screen.js';
 import ashram from './places/ashram.js';
 import camp from './places/camp.js';
@@ -70,12 +71,14 @@ async function start() {
   const hud = createHud({ settings, phone });
   const say = createSay({ sound, hud });
   const input = createInput({ canvas, stick: $('stick'), buttons: hud, phone, settings });
+  if (askedMode) settings.mode = askedMode === 'story' ? 'story' : 'play'; // only until this page is closed
+  const tour = createStoryMode({ player, things, hud, input, camera, settings, phone, isOn: () => (STORY_READY || trial) && settings.mode === 'story' });
   const marker = makeMarker(engine);
   scene.add(marker.dot);
   const tools = { engine, sound, hud, say, calm }, books = { first: createScroll(tools, FIRST), war: createScroll(tools, WAR), last: createScroll(tools, LAST), road: createScroll(tools, ROAD), flame: createScroll(tools, FLAME) };
   const closing = scroll => scroll === books.last || scroll === books.flame; // the scrolls that end a chapter (`last` in story.js)
   let scroll = books.first; // the one that is shown, or was shown last
-  const ctx = { engine, pipeline, sound, player, things, hud, input, settings, say, phone, calm, progress, rest, goTo, film, wipe, finish, safe, at: null, bits: 0 };
+  const ctx = { engine, pipeline, sound, player, things, hud, input, settings, say, phone, calm, progress, rest, goTo, film, wipe, finish, safe, tour, at: null, bits: 0 };
   const asked = askedScene();
   const saved = i => target(kept()[i]); // where the journey in this place goes on: { scene, at, bits }, or null
   // the place where the player will go on, or the forest behind the title; test pictures ask for another one, by the name of a scene or of a place
@@ -308,8 +311,12 @@ async function start() {
       { text: phone ? `${walkingThumb} thumb to walk` : 'W A S D to walk', done: () => player.used && Math.hypot(player.x - from.x, player.z - from.z) > 1 },
       { text: phone ? `${lookingThumb} thumb to look` : input.locked ? 'Mouse to look' : 'Drag to look', done: () => (turned += Math.abs(input.turnYaw)) > .5 },
     ];
-    hud.teach([...taught || current.practice || current.busy ? [] : basics, ...place.lessons?.(ctx) ?? []]);
-    taught ||= !current.practice && !current.busy;
+    if (tour.on && place.tale) hud.teach([{ text: phone ? 'Swipe to look around' : input.locked ? 'Move the mouse to look around' : 'Drag to look around', done: basics[1].done }]);
+    else {
+      const alone = tour.on ? [{ text: 'From here on you walk yourself, for now', done: () => modeTime > 6 }] : []; // story mode does not know this scene yet
+      hud.teach([...alone, ...taught || current.practice || current.busy ? [] : basics, ...place.lessons?.(ctx) ?? []]);
+      taught ||= !current.practice && !current.busy;
+    }
   }
 
   // The place takes the camera. When `step` returns true, the scene is over; or, with `then`, the player goes on.
@@ -395,6 +402,7 @@ async function start() {
 
   function backToTitle() {
     rests();
+    tour.stop();
     mode = 'title';
     modeTime = 0;
     input.on = false;
@@ -503,13 +511,19 @@ async function start() {
   whenScreenShrinks(pause);
   input.onPause = pause;
   input.onMouseFree = () => { if (!input.showMouse) pause(); }; // Esc, or another window
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { pause(); sound.pause(); } else if (!paused) sound.resume();
-  });
+  // Another app, another tab, the screen switched off: it pauses and is silent. Phones tell it in different ways, so all of them count.
+  const leaves = () => { try { pause(); } finally { sound.pause(); } }, returns = () => { if (!paused && !document.hidden) sound.resume(); };
+  document.addEventListener('visibilitychange', () => { if (document.hidden) leaves(); else returns(); });
+  document.addEventListener('freeze', leaves);
+  addEventListener('pagehide', leaves);
+  addEventListener('pageshow', returns);
+  // on a phone something may lie over the game without hiding it: the list of open apps, a small floating window
+  addEventListener('blur', () => { if (phone && !still) setTimeout(() => { if (!document.hasFocus()) leaves(); }, 300); });
+  addEventListener('focus', returns);
 
   // ---------- Voice and Jump ----------
   input.onVoice = () => { hud.pressVoice(); hud.buzz(); place.voice?.(ctx); };
-  input.onJump = () => { if (player.jump()) hud.buzz(); };
+  input.onJump = () => { tour.takes(); if (player.jump()) hud.buzz(); };
 
   // ---------- buttons, keys and settings ----------
   $('tip').hidden = !(isPhone && isApple && !isInstalled);
@@ -594,9 +608,11 @@ async function start() {
     if (mode === 'arrive' && place.arrive(ctx, modeTime)) play();
     if (mode === 'play') {
       input.update(dt);
-      player.update(dt, input, place, place.guide(ctx));
-      things.update(dt, input.action);
-      hud.setAction(mist ? null : things.current);
+      const led = tour.update(dt, place, ctx); // story mode: where he goes by himself
+      player.calm = calm || tour.on;           // no swaying steps there
+      player.update(dt, input, place, led ?? place.guide(ctx));
+      things.update(dt, led ? tour.action : input.action);
+      hud.setAction(mist || led ? null : things.current);
       hud.learn(dt);
       place.update(ctx, dt);
     }
@@ -604,7 +620,7 @@ async function start() {
       place.update(ctx, dt);
       if (!mist && filmStep(modeTime)) filmEnds();
     }
-    marker.update(dt, mode === 'play' && !mist && (place.fireflies?.() ?? true) ? (things.current?.mark ? things.current : place.goal?.(ctx)) : null);
+    marker.update(dt, mode === 'play' && !mist && !tour.drives && (place.fireflies?.() ?? true) ? (things.current?.mark ? things.current : place.goal?.(ctx)) : null);
     show();
     return paint <= 0;
   }

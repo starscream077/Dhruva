@@ -14,6 +14,7 @@ import { loadShape, unloadModel } from '../models.js';
 import { createWind, LEAVES, FIREFLIES } from '../wind.js';
 import { createHelp } from '../help.js';
 import { createCallers } from '../callers.js';
+import { createTale } from './camp.tale.js';
 
 const LINES = ['s1a', 's1b', 's1c', 's1d', 's1e', 's1f', 's1g', 's1h', 's1i', 's1j', 's1k', 's1l', 's1m', 's1n', 's1o', 's1p', 's1q', 's1r', 's1s', 's1t'];
 export const EVENING_SOUNDS = [
@@ -97,7 +98,7 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
   const winds = { floorAt: W.floorAt, solid: [...blocks], over: (x, z) => Math.hypot(x - W.HUT.x, z - W.HUT.z) < 2 ? hutY + 2.6 : -99 };
   const wind = createWind(ctx, root, LEAVES, winds), night = createWind(ctx, root, FIREFLIES, winds);
   const help = createHelp(ctx, { wind, night, dark: () => dusk() > .5, mutter, ahead: parrotHelps });
-  const callers = createCallers(ctx, root, { floorAt: W.floorAt, solid: blocks, quiet: () => director.quiet && !director.expecting && !things.working && !meeting() && !parrot.flying && !monkey.busy && s.sliding < 0 });
+  const callers = createCallers(ctx, root, { floorAt: W.floorAt, solid: blocks, quiet: () => director.quiet && !director.expecting && !things.working && !hud.asking && !meeting() && !parrot.flying && !monkey.busy && s.sliding < 0 });
   callers.add({ sound: 'squawk', at: () => parrot.at, up: .15, tall: .32, left: () => s.off, here: () => !parrot.flying, shows: () => parrot.chatter(1.2) });
   callers.add({ sound: 'monkey', at: () => monkey.at, up: .25, tall: .55, leaves: false, left: () => false, here: () => s.monkeyHere && s.roots === 'burnt' && !monkey.busy, shows: () => monkey.jigs(1) });
 
@@ -113,6 +114,7 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
     fruit: false, monkeyHere: false,
     morning: -1, led: false, off: false, // seconds since he woke up; the deer goes ahead; he follows her
     bundle: -1, roof: 0, sliding: -1, slid: false, tilt: 0, hut: false,
+    tale: {}, // what story mode has done and asked so far
     leafFall: -1, flutes: 0, nextCall: 9, taught: new Set(), film: null, saved: 0,
   });
   const quiet = () => help.done(); // the player got somewhere
@@ -309,12 +311,11 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
       pickUp(item);
     },
   });
-  dry.forEach(item => woodThing(item, true));
-  soaked.forEach(item => woodThing(item, false));
+  const dryThings = dry.map(item => woodThing(item, true)), soakedThings = soaked.map(item => woodThing(item, false));
 
   const hearth = [W.FIRE[0], fireY + .15, W.FIRE[1]], over = [W.FIRE[0], fireY + .75, W.FIRE[1]];
   const place = i => { const a = i * 2.2 + .5; return [W.FIRE[0] + Math.cos(a) * .15, fireY + .16, W.FIRE[1] - Math.sin(a) * .15, a, 0, -.55, .62]; }; // the branches lean on each other
-  things.add({
+  const layWood = things.add({
     at: hearth, size: .45, mark: over, low: true, word: 'Lay the wood', icon: 'wood',
     ready: () => s.wood.length > 0 && !s.lit,
     use() {
@@ -391,7 +392,7 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
     if (s?.roots === 'held') shade.multiplyScalar(.30); // so close to the flames everything would look white
     for (const m of yamSkins) { m.color.copy(shade); m.roughness = .85 - .3 * smooth(.2, .5, k) + .4 * smooth(.6, .9, k); }
   }
-  things.add({
+  const takeRoots = things.add({
     at: [W.BASKET[0], ground(...W.BASKET) + .2, W.BASKET[1]], size: .25, mark: [W.BASKET[0], ground(...W.BASKET) + .62, W.BASKET[1]], low: true, word: 'Take the roots', icon: 'hand',
     ready: () => s.lit && s.roots === 'basket' && !holding(),
     use() {
@@ -464,7 +465,7 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
     },
   });
   // Fruit is there for him at any time. Sharing it with the parrot is one of the hidden deeds.
-  things.add({
+  const takeFruit = things.add({
     at: [W.BASKET[0], ground(...W.BASKET) + .2, W.BASKET[1]], size: .25, mark: [W.BASKET[0], ground(...W.BASKET) + .62, W.BASKET[1]], low: true, word: 'Take a fruit', icon: 'fruit',
     ready: () => !s.fruit && !holding() && !s.wood.length && !(s.lit && s.roots === 'basket') && !s.ate,
     use() {
@@ -500,7 +501,7 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
     hutTurn.set(1, 0, 0, 0, 0, Math.cos(tilt), 0, 0, 0, Math.sin(tilt), 1, 0, 0, 0, 0, 1).premultiply(standing);
     for (const part of [frame, ...thatch]) { part.base = hutTurn; if (part === frame || part.up) part.put(0, 0, 0); }
   }
-  bundles.forEach((item, i) => things.add({
+  const bundleThings = bundles.map((item, i) => things.add({
     at: item.at, mark: [0, 0, 0], size: .35, low: true, word: 'Take the leaves', icon: 'leaf',
     ready() { above(this.mark, item.at, .75); return item.shown && s.lit && s.bundle < 0 && !item.moving && s.roots !== 'held' && s.sliding < 0; },
     use() {
@@ -512,7 +513,7 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
     },
   }));
   const pole = [W.HUT.x + W.RIDGE.x, hutY + 1.2, W.HUT.z];
-  things.add({
+  const layLeaves = things.add({
     at: pole, size: .9, mark: [W.HUT.x - .9, hutY + 2.05, 0], word: 'Lay the leaves', icon: 'leaf',
     ready() { this.mark[2] = W.HUT.z + W.POLES[Math.min(2, s.roof)]; return s.bundle >= 0 && s.sliding < 0; },
     use() {
@@ -567,7 +568,7 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
   }
 
   // ---------- sleep ----------
-  things.add({
+  const bed = things.add({
     at: [W.HUT.x - .2, hutY + .4, W.HUT.z], size: 1.0, mark: [W.HUT.x - .2, hutY + .75, W.HUT.z], low: true, word: 'Lie down', icon: 'moon', hold: 1.1, kneel: .8,
     ready: () => s.hut && !s.sandals && !holding() && s.morning < 0,
     use: sleep,
@@ -677,7 +678,7 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
   function helps(dt) { // when and how much is decided in src/help.js
     const morning = s.morning >= 0, none = s.film || meeting() || s.sliding >= 0 || (morning && (!s.led || s.off));
     if (!none) { const [x, z] = morning ? STONES : ahead()[1]; leads.mark[0] = x; leads.mark[1] = Math.max(ground(x, z), W.waterY(x)) + (s.bundle >= 0 ? 1.6 : .9); leads.mark[2] = z; }
-    help.update(dt, none ? null : leads, { busy: !!things.working || callers.beside || player.inAir || player.slipping > 0, quiet: director.quiet && !director.expecting && !callers.talks });
+    help.update(dt, none || ctx.tour.drives ? null : leads, { busy: !!things.working || callers.beside || player.inAir || player.slipping > 0, quiet: director.quiet && !director.expecting && !callers.talks });
     if (!none && !morning && s.guided && help.waited < 1 && !parrot.flying && s.guided !== String(ahead()[1])) { // thank you, back to the branch
       s.guided = null;
       if (!s.hut) parrot.flyTo(...W.PERCH, .5);
@@ -709,6 +710,13 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
     beacon.mark[2] = z;
     return beacon;
   }
+  // ---------- story mode: what he does next by himself ----------
+  const tale = createTale({
+    state: () => s, player, parrot, monkey, deer, dry, soaked, bundles,
+    quiet: () => director.quiet && !director.expecting, waits: () => meeting() || s.sliding >= 0 || player.slipping > 0,
+    use: { drink, shed, dry: dryThings, soaked: soakedThings, layWood, strike, blow, takeRoots, roast, offer, takeFruit, share, bundles: bundleThings, layLeaves, bed },
+  });
+
   // each control is taught once, where it is first needed
   function teach() {
     const thing = things.current;
@@ -740,7 +748,7 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
   const led = { vx: 0, vz: 0, yaw: 0, pitch: 0 };
   const api = {
     spark: 0, night: 0, morning: false, // for the light: sparks on the wood, and seconds since the stars began to turn
-    begin, command, goal,
+    begin, command, goal, tale,
     reset() { wakeWorld(); s.flute?.source.stop(); arrange(); },
     leave() { s.flute?.source.stop(); Object.keys(MODELS).forEach(unloadModel); },
     lessons: () => ctx.at ? [] : [{ text: phone ? 'Give an order' : 'Q to command', done: () => s.commands > 0 }],
