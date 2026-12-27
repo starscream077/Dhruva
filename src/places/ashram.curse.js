@@ -48,7 +48,7 @@ export async function createCurse(ctx, o) {
   way.forEach(w => { const t = w.t; anew(w); w.t = t; });
 
   let c;
-  const fresh = () => ({ step: '', touch: 0, sensible: 0, asking: false, moss: 1, full: 0, look: 0, at: null, smokes: 0 });
+  const fresh = () => ({ tale: {}, step: '', touch: 0, sensible: 0, asking: false, moss: 1, full: 0, look: 0, at: null, smokes: 0 });
   const S = () => o.state();
   const lookAt = (x, y, z, seconds) => { c.at = [x, y, z]; c.look = seconds; };
 

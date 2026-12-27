@@ -11,8 +11,8 @@
 //   thing       what he uses there (things.js), tapped or held as it has to be          here: true, without taking a step
 //   beat(n)     seconds before his tap number n, if it has to be tapped in a rhythm
 //   voice       true: he presses the Voice button
-//   yours       a hint such as 'Press Ask': this moment belongs to the player. He stands there and waits, however long it takes
-//   does(dt, hands, time)   for skills: called in every frame while he is at it. hands: hold(yes), tap(), look(x, y, z), walk(vx, vz), stir and quick (1 is usual)
+//   yours       'ask' or 'bow': this moment belongs to the player, who presses that button (YOURS). He stands there and waits, however long it takes
+//   does(dt, hands, time)   for skills: called in every frame while he is at it. hands: hold(yes), tap(), look(x, y, z), walk(vx, vz), listen(yes), stir and quick (1 is usual)
 //   stay        seconds that he stands and looks
 //   choice      two answers, for the player: [text, text]; `chosen(i)` gets the number
 //   waits       true: he does not begin yet, for example because somebody speaks
@@ -32,10 +32,13 @@ const BREATH = .8;                  // seconds between looking at something and 
 const REACH = [.70, 1.25];          // metres from the edge of a thing that is a good place to use it
 const STUCK = 3.5, TRIES = 3;       // seconds without getting anywhere, and how often he looks for another way before he is simply put there
 
+const YOURS = { ask: ['Press Ask', 'Press Q to ask'], bow: ['Press Bow', 'Press Q to bow'] }; // on a phone and on a PC
+
 export function createStoryMode({ player, things, hud, input, camera, settings, phone, isOn }) {
   const act = { down: false, pressed: false, lost: false }, guide = { vx: 0, vz: 0, yaw: 0, pitch: 0, pull: 5 }, page = document.body.classList;
   let place = null, ways = null, step = null, phase = 'go', time = 0, way = null, search = null, corner = 0, taps = 0, tries = 0;
   let own = 0, free = 0, back = 1, drives = false, speed = 0, yaw = 0, pitch = 0, turns = 0, tilts = 0, far = 0, lastFar = 0, still = 0, asked = false, told = false;
+  let listens = false;              // he holds the Listen button
   let dirX = 0, dirZ = 0, wasWalking = 0; // which way he went last, so that he does not stop short between two pieces of a way
   const log = [];                   // what he has done, and where he was stuck: for tests
 
@@ -47,8 +50,10 @@ export function createStoryMode({ player, things, hud, input, camera, settings, 
   function begin(next) {
     if (asked) { hud.endAsking(); asked = false; input.showMouse = false; }
     step = next;
+    ways?.forget();
     letGo();
     hands.stir = 0; hands.quick = 1;
+    listens = false;
     phase = 'go';
     time = taps = tries = 0;
     way = search = null;
@@ -82,15 +87,18 @@ export function createStoryMode({ player, things, hud, input, camera, settings, 
     for (let i = corner; i < way.length - 1; i++) left += Math.hypot(way[i + 1][0] - way[i][0], way[i + 1][1] - way[i][1]);
     if (d < .12 && corner === way.length - 1) { way = null; return true; }
     const heading = Math.atan2(player.x - x, player.z - z), off = Math.abs(wrap(heading - player.yaw));
-    const wants = Math.min(PACE, .35 + left * 1.3) * (free > 0 ? .8 : clamp(1.45 - off * .9, .12, 1)); // he turns first, and walks then
+    const wants = Math.min(PACE * Math.min(1, player.pace * 1.3), .35 + left * 1.3) * (free > 0 ? .8 : clamp(1.45 - off * .9, .12, 1)); // he turns first, and walks then
     speed += clamp(wants - speed, -GAINS * 2 * dt, GAINS * dt);
     dirX = (x - player.x) / (d || 1); dirZ = (z - player.z) / (d || 1);
     guide.vx = dirX * speed;
     guide.vz = dirZ * speed;
     wasWalking = .4;
-    // a ledge: he hops up
-    const rise = place.floorAt(player.x + dirX * .34, player.z + dirZ * .34) - place.floorAt(player.x, player.z);
-    if (rise > .25 && rise < HOP + .1 && off < .7 && !player.inAir) player.jump();
+    // a ledge: he hops up. A steep slope rises as much, but not all at once
+    if (off < .7 && !player.inAir) {
+      let low = place.floorAt(player.x, player.z), edge = 0;
+      for (let r = .085; r < .35; r += .085) { const high = place.floorAt(player.x + dirX * r, player.z + dirZ * r); edge = Math.max(edge, high - low); low = high; }
+      if (edge > .22 && edge < HOP + .1) player.jump();
+    }
     // his eyes are on the way a little ahead, and in good time on what he goes to
     if (left > 2.4 || (!step.face && !step.thing)) { let i = corner, more = d; while (i < way.length - 1 && more < 2.4) { i++; more += Math.hypot(way[i][0] - way[i - 1][0], way[i][1] - way[i - 1][1]); } looks(way[i][0], player.y - .22 * Math.min(3, more), way[i][1]); } else looksThere();
     // does he get anywhere?
@@ -102,6 +110,7 @@ export function createStoryMode({ player, things, hud, input, camera, settings, 
     way = search = null;
     still = 0;
     log.push(`stuck: ${step.id} at ${player.x.toFixed(2)} ${player.z.toFixed(2)}, ${why}`);
+    if (!step.here) ways.avoid(player.x + dirX * .3, player.z + dirZ * .3); // not the same way again
     if (++tries < TRIES || step.here) return;
     tries = 0;
     const [x, z] = target(); // nobody should ever see this; but the story goes on in any case
@@ -120,6 +129,7 @@ export function createStoryMode({ player, things, hud, input, camera, settings, 
     tap: press,
     look: looks,
     walk(vx, vz) { guide.vx = vx; guide.vz = vz; },
+    listen(yes) { listens = yes; },
   };
   function acts(dt) {
     time += dt;
@@ -140,7 +150,7 @@ export function createStoryMode({ player, things, hud, input, camera, settings, 
       }, true);
       return;
     }
-    if (step.yours) { if (time > 3) { time = -14; hud.hint(step.yours, 8, true); } return; }
+    if (step.yours) { if (time > 3) { time = -14; hud.hint(YOURS[step.yours][phone ? 0 : 1], 8, true); } return; }
     if (step.does) { step.does(dt, hands, time); return; }
     if (step.voice) { if (time > .1) { input.onVoice(); step.done?.(); } return; }
     if (step.stay || !step.thing) { if (time > (step.stay ?? 0)) step.done?.(); return; }
@@ -156,7 +166,10 @@ export function createStoryMode({ player, things, hud, input, camera, settings, 
     get drives() { return drives; },   // he walks by himself at this moment
     get step() { return step?.id ?? null; },
     get phase() { return phase; },
+    get way() { return way; },          // for tests
+    get waitsFor() { return phase === 'act' && !(player.bowing > 0) && step?.yours || null; }, // the button that he waits for
     get own() { return own; },
+    get listens() { return drives && listens; },
     get stir() { return hands.stir; },  // how quickly his hands move while he rubs or sweeps, 0 to 1
     get looked() { return free > 0; }, // the player is looking around
     action: act,
@@ -180,7 +193,7 @@ export function createStoryMode({ player, things, hud, input, camera, settings, 
       const next = now.tale(ctx), led = now.guide(ctx);
       if (next?.id !== step?.id) begin(next); else if (next) step = next;
 
-      if (Math.abs(wrap(player.yaw - yaw)) > .5 || Math.abs(player.pitch - pitch) > .5) { yaw = player.yaw; pitch = player.pitch; turns = tilts = speed = 0; } // the place has put him somewhere else, for example out of bed
+      if (player.placed || Math.abs(wrap(player.yaw - yaw)) > .5 || Math.abs(player.pitch - pitch) > .5) { player.placed = false; yaw = player.yaw; pitch = player.pitch; turns = tilts = speed = 0; } // the place has put him somewhere else, for example out of bed
       guide.vx = guide.vz = 0;
       wantYaw = yaw; wantPitch = clamp(pitch, -.25, .25); // with nothing to look at his eyes come back to the horizon
       let goes = false;
@@ -200,7 +213,10 @@ export function createStoryMode({ player, things, hud, input, camera, settings, 
         if (phase === 'act') { looksThere(); acts(dt); }
       }
       if (!goes) speed = Math.max(0, speed - GAINS * 2 * dt);
-      if (led) { wantYaw = led.yaw; wantPitch = led.pitch; } // the place shows him something, or he watches his hands
+      if (led && led.pull !== 0) { // the place shows him something, or he watches his hands; sometimes it takes him along
+        wantYaw = led.yaw; wantPitch = led.pitch;
+        if (led.vx || led.vz) { guide.vx = led.vx; guide.vz = led.vz; }
+      }
 
       // his eyes: slowly, and softly at both ends
       const looking = input.looking || Math.abs(input.turnYaw) + Math.abs(input.turnPitch) > .0005;
@@ -208,14 +224,14 @@ export function createStoryMode({ player, things, hud, input, camera, settings, 
       else if (free > 0) free -= dt;
       else back = Math.min(1, back + dt / SOFTLY);
       if (free > 0) { yaw = player.yaw; pitch = player.pitch; turns = tilts = 0; guide.pull = 0; guide.yaw = player.yaw; guide.pitch = player.pitch; return guide; }
-      const most = TURN * back * hands.quick, gently = 1 - Math.exp(-dt * SOFT);
-      turns += (clamp(wrap(wantYaw - yaw) * SOON, -most, most) - turns) * gently;
-      tilts += (clamp((wantPitch - pitch) * SOON, -most * .7, most * .7) - tilts) * gently;
+      const { quick } = hands, soon = SOON * quick, most = TURN * back * quick, gently = 1 - Math.exp(-dt * SOFT * quick);
+      turns += (clamp(wrap(wantYaw - yaw) * soon, -most, most) - turns) * gently;
+      tilts += (clamp((wantPitch - pitch) * soon, -TURN * .7 * back, TURN * .7 * back) - tilts) * gently;
       yaw += turns * dt;
       pitch += tilts * dt;
       guide.yaw = yaw;
       guide.pitch = pitch;
-      guide.pull = 5;
+      guide.pull = 5 * quick;
       return guide;
     },
     stop() { begin(null); drives = false; own = free = 0; place = null; told = false; page.remove('led'); hud.hushed = false; log.length = 0; },

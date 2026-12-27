@@ -17,6 +17,7 @@ import { createTouch, WORKING_HAND } from '../hands.js';
 import { makeBandage, LYING } from './temple.world.js';
 import { createWind, LEAVES } from '../wind.js';
 import { createHelp } from '../help.js';
+import { createTale } from './snare.tale.js';
 
 const LINES = ['s1c', 's1d', 's1e', 's3a', 's3b', 's3c', 's3d', 's3e'];
 export const SNARE_SOUNDS = [
@@ -98,7 +99,7 @@ export async function createSnare(ctx, { root, tex, fire, rain, storm, blocks, s
     rain: 0, wet: 0, out: false, waited: false,
     cried: false, nextCry: 0,
     met: -1, silence: 0, words: false, asks: false, asked: -1, free: false, sunk: 0, lifted: false,
-    nextCall: 8,
+    nextCall: 8, tale: {},   // tale: what he has done by himself in story mode
   });
   const over = () => s.rain > 0; // the joke is over
   // Leaves show the way as long as it is still a joke; from the rain on nobody helps him.
@@ -106,7 +107,7 @@ export async function createSnare(ctx, { root, tex, fire, rain, storm, blocks, s
   function helps(dt) {
     const none = s.film || over() || s.tied, [x, z] = W.YAMS[0], [mx, my, mz] = !s.scorned ? [x, ground(x, z) + 1, z] : s.bent === 1 ? tie.mark : bend.mark;
     leads.mark[0] = mx; leads.mark[1] = my; leads.mark[2] = mz;
-    help.update(dt, none ? null : leads, { busy: !!things.working || player.inAir, quiet: director.quiet && !director.expecting });
+    help.update(dt, none || ctx.tour.drives ? null : leads, { busy: !!things.working || player.inAir, quiet: director.quiet && !director.expecting });
   }
   function hut() {
     const standing = new THREE.Matrix4().makeTranslation(W.HUT.x, hutY, W.HUT.z), tilt = new THREE.Matrix4().set(1, 0, 0, 0, 0, Math.cos(.11), 0, 0, 0, Math.sin(.11), 1, 0, 0, 0, 0, 1).premultiply(standing);
@@ -407,13 +408,14 @@ export async function createSnare(ctx, { root, tex, fire, rain, storm, blocks, s
     if (!over() && director.clock > s.nextCall && director.quiet) { s.nextCall = director.clock + 12 + Math.random() * 10; sound.play('koel', .12 + .10 * Math.random()); }
   }
 
+  const tale = createTale({ state: () => s, deer, ground, quiet: () => director.quiet && !director.expecting, use: { bend, tie, hide, untie, lift } });
   const eyes = { yaw: 0, pitch: 0, pull: 1.1 };
   const lookAt = (x, y, z, pull) => { const a = aimAt(eye, x, y, z); eyes.yaw = a.yaw; eyes.pitch = a.pitch; eyes.pull = pull; return eyes; };
   const api = {
     spark: 0, night: 0,
     get wet() { return s.wet; },
     pixels(height) { swarm.pixels.value = height; },
-    begin, command, goal,
+    begin, command, goal, tale,
     reset() { arrange(); },
     leave() { player.pace = 1; player.burden = false; SNARE_MODELS.forEach(unloadModel); },
     lessons: () => [],

@@ -144,6 +144,7 @@ export default {
   update(ctx, dt) { here.star.update(dt); },
   voice: () => here.star.command(),
   goal: () => here.star.goal(),
+  get tale() { return here.star.tale; },
 
   // Moonlight, stars and fireflies for the moment `time`.
   light(ctx, time) {

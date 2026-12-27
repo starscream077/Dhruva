@@ -144,12 +144,13 @@ export async function createFriends(ctx, { root, tex, touch, parrot, director, b
     for (const p of [stick, brush]) p.put(tip.x, tip.y, tip.z, turned.y, turned.x, turned.z, SIZE * smooth(0, .5, s.copies));
     monkey.bow(.10 + .10 * Math.abs(s.swing));
   }
-  mangoes.forEach((item, i) => {
+  const takes = mangoes.map((item, i) => {
     const take = things.add({
       at: item.at, mark: [0, 0, 0], low: true, word: 'Take the mango', icon: 'fruit',
       ready() { take.mark[0] = item.at[0]; take.mark[1] = item.at[1] + .35; take.mark[2] = item.at[2]; return item.shown && s.mango < 0 && !s.laid && !player.burden && s.food !== 'hand' && day.part !== 'meal' && day.part !== 'cook'; },
       use() { s.mango = i; sound.play('stick', .4); hud.buzz(); pickUp(item); },
     });
+    return take;
   });
   const lay = things.add({
     at: [0, 0, 0], size: 0, mark: [0, 0, 0], low: true, word: 'Put the mango down', icon: 'fruit',
@@ -190,7 +191,7 @@ export async function createFriends(ctx, { root, tex, touch, parrot, director, b
     }
     if (friend.parrot && s.bird !== 'eats') return;
     if (day.part === 'left') {
-      if (s.bird === 'sits' && (s.night += dt * (s.food === 'hand' || s.food === 'laid' ? .5 : 1)) > NIGHT) { s.night = 0; day.ends(); return; } // night comes in any case, only later while he is busy with it
+      if (s.bird === 'sits' && !(ctx.tour.drives && s.night < NIGHT) && (s.night += dt * (s.food === 'hand' || s.food === 'laid' ? .5 : 1)) > NIGHT) { s.night = 0; day.ends(); return; } // night comes in any case, only later while he is busy with it
       comesUp(near(parrot.at.x, parrot.at.z), parrot.at);
     }
     if (s.food === 'laid' && s.bird === 'sits' && !parrot.flying && near(LEAVES[0], LEAVES[2]) > BIRD_WAITS) {
@@ -282,6 +283,11 @@ export async function createFriends(ctx, { root, tex, touch, parrot, director, b
   const api = {
     monkey, elephant,
     get state() { return s; },
+    // for story mode
+    use: { takes, lay, takeFood, leave, wash },
+    get tameMonkey() { return friend.monkey; },
+    bird: () => [parrot.at.x, parrot.at.y + .1, parrot.at.z],
+    tonight() { s.night = NIGHT; }, // he does not wait for the night
     // everybody where they belong at this time of day. part: like in ashram.day.js; fresh: a new visit
     arrange(first) {
       if (first) { s = fresh(); mangoes.forEach((m, i) => { const [x, y, z] = MANGOES[i]; m.put(x, y + .012, z, i * 2.1, .9, .4); }); }

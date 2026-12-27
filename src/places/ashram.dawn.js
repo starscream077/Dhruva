@@ -122,7 +122,7 @@ export async function createDawn(ctx, o) {
 
   // ---------- the state ----------
   let d;
-  const fresh = () => ({ step: '', time: 0, idle: 0, tries: 0, right: 0, asked: false, holding: false, held: 0, slips: 0, pause: 0, wave: null, passed: false, met: 0, drops: 0, led: 0, ledTo: null, said: new Set(), flame: 0, gust: 0, laughs: 0, voice: null, hinted: false, gave: false });
+  const fresh = () => ({ tale: {}, step: '', time: 0, idle: 0, tries: 0, right: 0, asked: false, holding: false, held: 0, slips: 0, pause: 0, wave: null, passed: false, met: 0, drops: 0, led: 0, ledTo: null, said: new Set(), flame: 0, gust: 0, laughs: 0, voice: null, hinted: false, gave: false });
   const go = step => { d.step = step; d.time = d.idle = 0; }, lead = (x, y, z, seconds, pull = 1.5) => { d.led = seconds; d.ledTo = [x, y, z, pull]; }, near = (x, z) => Math.hypot(x - player.x, z - player.z), side = (x, z) => .8 * ((x - player.x) * Math.cos(player.yaw) - (z - player.z) * Math.sin(player.yaw)) / (near(x, z) || 1);
   const says = (who, id, how) => o.speaks(who, id, how), chain = (list, then) => { const next = i => { if (i >= list.length) { then?.(); return; } const [id, who, wait = .8, how] = list[i], long = who ? says(who, id, how) : o.say(id); later(long + wait, () => next(i + 1)); }; next(0); };
 
@@ -324,7 +324,7 @@ export async function createDawn(ctx, o) {
       if (!dawn.runs) return;
       d.time += dt;
       d.led = Math.max(0, d.led - dt);
-      if (d.step === 'river' && atRiver() && !d.arrived) { d.arrived = true; hud.hint(phone ? 'Tap Ask' : 'Q to ask', 6); }
+      if (d.step === 'river' && atRiver() && !d.arrived) { d.arrived = true; if (!ctx.tour.drives) hud.hint(phone ? 'Tap Ask' : 'Q to ask', 6); }
       if (d.step === 'ask') d.pause = Math.max(0, d.pause - dt);
       d.laughs += ((d.laughing ? 1 : 0) - d.laughs) * (1 - Math.exp(-dt * 1.4));
       if (grumpy) grumpy.laughs = d.laughs;

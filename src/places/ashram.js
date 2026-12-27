@@ -182,6 +182,7 @@ export default {
   },
   voice: () => here.day.command(),
   goal: () => here.day.goal(),
+  get tale() { return here.day.tale; },
   where: () => here.day.where(),
   fireflies: () => here.dusk > .5 || here.night > .5, // by day the wind shows the way (src/wind.js)
 

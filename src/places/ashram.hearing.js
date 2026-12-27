@@ -37,7 +37,7 @@ export async function createHearing(ctx, o) {
   const { body } = createProps({ engine, root }), mangoes = PLACES.map((_, i) => body(i ? fruit.clone() : fruit, .06));
 
   let c;
-  const fresh = () => ({ step: '', time: 0, idle: 0, gives: 0, held: 0, fall: null, hits: 0, misses: 0, next: 0, muttered: new Set(), swings: 0, dust: 1 });
+  const fresh = () => ({ tale: {}, step: '', time: 0, idle: 0, gives: 0, held: 0, fall: null, hits: 0, misses: 0, next: 0, muttered: new Set(), swings: 0, dust: 1 });
   const grip = new THREE.Vector3();
 
   // ---------- the bow ----------
@@ -52,6 +52,7 @@ export async function createHearing(ctx, o) {
     web.visible = true;
   }
   function shows() { // he takes it from behind his back
+    if (c.step !== 'bow') return; // somebody has bowed twice
     c.step = 'takes';
     c.idle = 0;
     later(.7, () => o.speaks(sage, '2d04', 'open'));
@@ -85,7 +86,7 @@ export async function createHearing(ctx, o) {
     c.held = 0;
     later(1.6, () => { c.step = 'listen'; c.idle = 0; o.learns(); hint(); });
   }
-  const hint = () => hud.hint(phone ? 'Hold Listen' : 'Hold Q to listen', 7);
+  const hint = () => ctx.tour.drives || hud.hint(phone ? 'Hold Listen' : 'Hold Q to listen', 7);
 
   // ---------- the mangoes ----------
   function drops() {
@@ -143,7 +144,7 @@ export async function createHearing(ctx, o) {
 
   // In the dark no wind and no parrot help him: the words come back after 15 seconds, and after 30 he mutters.
   function helps(dt) {
-    if (!['listen', 'mangoes'].includes(c.step) || things.working || ears.on || !director.quiet) return;
+    if (!['listen', 'mangoes'].includes(c.step) || things.working || ears.on || !director.quiet || ctx.tour.drives) return;
     c.idle += dt;
     if (c.idle < 15) return;
     if (!c.muttered.has(c.step + 'hint')) { c.muttered.add(c.step + 'hint'); if (c.step === 'listen') hint(); else hud.hint(phone ? 'Hold, and let go when it falls' : 'Hold the mouse, and let go when it falls', 7); }
@@ -152,7 +153,7 @@ export async function createHearing(ctx, o) {
 
   const goal = { mark: [0, 0, 0], near: 3.4 }, looks = { yaw: 0, pitch: 0, pull: 1.4 }, still = { vx: 0, vz: 0, yaw: 0, pitch: 0, pull: 0 };
   const hearing = {
-    bow, target: () => target, get state() { return c; },
+    bow, use: { take }, target: () => target, get state() { return c; },
     MUTTERS: { bow: '2c31', listen: '2c32', first: '2c32', mangoes: '2c33' },
     WHERE: { takes: 'The old sage has kept my bow. It has a cobweb on it.', has: 'I have my bow back.', blind: 'Nandan has a cloth in his hands. I think it is for my eyes.', proud: 'I hit a falling mango with my eyes shut. Nobody seems to be impressed.' },
     arrange() { c = fresh(); stop(); },
@@ -176,7 +177,7 @@ export async function createHearing(ctx, o) {
     update(dt) {
       if (!c.step) return;
       c.time += dt;
-      if (c.step === 'bow' && c.time > 1.2 && Math.hypot(player.x - sage.at.x, player.z - sage.at.z) < 2.5) shows(); // whoever forgets to bow gets it too
+      if (c.step === 'bow' && c.time > 1.2 && Math.hypot(player.x - sage.at.x, player.z - sage.at.z) < 2.5 && !ctx.tour.drives) shows(); // whoever forgets to bow gets it too
       if (old.visible) { // behind his back, or held out
         c.gives += ((c.step === 'takes' ? 1 : 0) - c.gives) * (1 - Math.exp(-dt * 3));
         const a = sage.turn, sin = Math.sin(a), cos = Math.cos(a), k = smooth(.1, .9, c.gives), f = lerp(-.20, .50, k), r = lerp(.02, .12, k);

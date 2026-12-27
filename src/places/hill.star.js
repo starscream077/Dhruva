@@ -10,6 +10,7 @@ import { makeSwarm } from '../engine/effects.js';
 import { createDirector } from '../director.js';
 import { createWind, FIREFLIES } from '../wind.js';
 import { createHelp } from '../help.js';
+import { createTale } from './star.tale.js';
 
 const LINES = ['s5a', 's5b', 's5c', 's5d', 's5e', 's5g'];
 // What drifts past while he breathes: old lines, who said them, and from which side they come. The last one has no words.
@@ -46,6 +47,7 @@ export function createStar(ctx, { root, sky, blocks }) {
     word: false, bows: 0, gust: 0,
     lung: 0, phase: 'rest', inFor: 0, outFor: 0, rested: 0, breaths: 0, tries: 0, hurried: 0, ring: 0, ownWill: 0, away: false, voice: null,
     settled: 0, glow: 1, hush: 1, nextCall: 7, nextDrip: 1.5,
+    tale: {},                           // what he has done by himself in story mode
   });
   // Help only for the way up. At the top there is nothing to do but look, and nobody hurries him.
   const flies = createWind(ctx, root, FIREFLIES, { floorAt: W.floorAt, solid: blocks }), help = createHelp(ctx, { wind: flies, mutter: () => { if (!s.taught.has('s5e')) { s.taught.add('s5e'); speak('s5e'); } } });
@@ -169,7 +171,7 @@ export function createStar(ctx, { root, sky, blocks }) {
   }
 
   // ---------- sitting down ----------
-  things.add({
+  const sit = things.add({
     at: [W.SEAT.x, seatY + .1, W.SEAT.z], size: .8, mark: [W.SEAT.x, seatY + .75, W.SEAT.z], low: true, word: 'Sit down', icon: 'moon',
     ready: () => s.step === 'bowed' && !!s.seated,
     use: sitDown,
@@ -192,7 +194,7 @@ export function createStar(ctx, { root, sky, blocks }) {
       player.low = player.sunk = 1.62 - SIT;
       hud.onlyAction(true);
       sound.mood({ tanpura: .12 }, 6);
-      later(1.2, () => { hud.hint(phone ? 'Hold to breathe in' : 'Hold E: breathe in', 9); });
+      later(1.2, () => { if (!ctx.tour.drives) hud.hint(phone ? 'Hold to breathe in' : 'Hold E: breathe in', 9); });
     });
   }
 
@@ -291,9 +293,9 @@ export function createStar(ctx, { root, sky, blocks }) {
       W.wayPoint(s.leg, to);
       leads.mark[0] = to[0]; leads.mark[1] = W.floorAt(...to) + 1.2; leads.mark[2] = to[1];
     }
-    help.update(dt, none ? null : leads, { busy: !!things.working || player.inAir, quiet: director.quiet && !director.expecting });
+    help.update(dt, none || ctx.tour.drives ? null : leads, { busy: !!things.working || player.inAir, quiet: director.quiet && !director.expecting });
     if (s.film || !director.quiet) return;
-    if (s.step === 'found' && s.word) { hud.openVoice(director.clock - s.wordAt > 1.2); if (director.clock - s.wordAt > 14 && !s.taught.has('bow')) { s.taught.add('bow'); hud.hint(phone ? 'Press Bow' : 'Q to bow', 5); } }
+    if (s.step === 'found' && s.word) { hud.openVoice(director.clock - s.wordAt > 1.2); if (!ctx.tour.drives && director.clock - s.wordAt > 14 && !s.taught.has('bow')) { s.taught.add('bow'); hud.hint(phone ? 'Press Bow' : 'Q to bow', 5); } }
   }
   const beacon = { mark: [W.SEAT.x, seatY + .75, W.SEAT.z] };
   const goal = () => s.step === 'bowed' && s.seated && !s.film ? beacon : null;
@@ -320,12 +322,13 @@ export function createStar(ctx, { root, sky, blocks }) {
     if (director.clock > s.nextCall && director.quiet && s.step === 'climb') { s.nextCall = director.clock + 14 + Math.random() * 14; sound.play('owl', .10 + .10 * Math.random()); }
   }
 
+  const tale = createTale({ state: () => s, eye, lasts: IN, quiet: () => director.quiet && !director.expecting, use: { sit, breath } });
   const eyes = { yaw: 0, pitch: 0, pull: 1.1 };
   const api = {
     get sky() { const r = lerp(RING[0], RING[1], smooth(0, 1, s.lung)); s.look ??= {}; return Object.assign(s.look, { turn: s.turn, trail: s.trail, shine: s.shine, milky: Math.max(0, s.milky), moon: s.moon, star: s.star, exposure: s.exposure, ring: [r, s.ring * (.46 + .30 * smooth(.8, 1, s.lung)), RING[1], s.lung] }); },
     get gale() { return .75 + 1.9 * s.gust; },
     get glow() { return s.glow; }, swarm,
-    begin, command, goal,
+    begin, command, goal, tale,
     pixels(height) { swarm.pixels.value = height; },
     reset() { s.flute?.source.stop(); arrange(); },
     leave() { s.flute?.source.stop(); player.pace = player.ease = 1; input.turnsOnly = false; },

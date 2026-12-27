@@ -181,7 +181,7 @@ export async function createWork(ctx, { root, tex, touch, blocks, done }) {
   const [yx, yz, yt] = W.YOKE;
   const lies = () => s.jar >= ENOUGH ? [W.JAR[0] - .9, W.JAR[1] - .5] : [yx, yz]; // where the yoke lies: by the hut, or where he has put it down
   const carries = () => now === 'yoke' || (now === '' && s.spare); // spare: he may take it although no water is needed
-  things.add({
+  const putAway = things.add({
     at: [W.JAR[0] - .9, ground(...W.JAR) + .4, W.JAR[1] - .5], size: .6, mark: [W.JAR[0] - .9, ground(...W.JAR) + .9, W.JAR[1] - .5], low: true, word: 'Put it down', icon: 'hand',
     ready: () => now === '' && s.yoked && s.shoulder >= 1 && s.level <= .03,
     use() { s.yoked = false; s.jar = Math.max(s.jar, ENOUGH); sound.play('lay', .6); hud.buzz(); },
@@ -328,6 +328,7 @@ export async function createWork(ctx, { root, tex, touch, blocks, done }) {
 
   let hear = 0;
   const work = {
+    use: { milking, lift, putDown, takeYoke, fill, pour, cook, putAway }, // for story mode
     cow, pot, cowSide: [W.COW[0] + 1.25, W.COW[1] - .45],
     get state() { return s; },
     get now() { return now; },

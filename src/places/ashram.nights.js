@@ -29,6 +29,7 @@ const LOW = .34, EMBER = .035;                                      // so small,
 const EDGE = { west: [-13.4, .9], south: [1.4, 13.2], east: [14.2, 1.3], north: [1.0, -14.4], southwest: [-8.6, 7.6], southeast: [6.9, 9.0], northwest: [-8.6, -10.6] };
 const BOARS = [['west', 2.7], ['south', 3.2], ['southeast', 3.6]];       // from where, and how fast
 const GROUPS = { 2: [['west', 'southwest'], ['east', 'southeast', 'south'], ['northwest', 'west', 'south']], 3: [['west', 'southwest', 'east'], ['south', 'northwest', 'east'], ['southeast', 'west', 'north'], ['southwest', 'east', 'northwest']] };
+const STAYS = .12;                                                  // in story mode the fire never gets smaller than this
 const RAIN = [0, 0, .16, 1];                                        // how hard it rains in each night
 const PILE = [W.WOODPILE[0], W.groundH(W.WOODPILE[0], W.WOODPILE[1]) + .55, W.WOODPILE[1]];
 const HIDES = [9.95, -9.05], RUNS = [12.6, -11.2];                  // behind the woodpile, seen from the fire; and where he runs to when he is frightened
@@ -144,14 +145,14 @@ export async function createNights(ctx, o) {
 
   // ---------- the state ----------
   let n;
-  const fresh = () => ({ night: 0, step: '', time: 0, clock: 0, idle: 0, fire: .8, shown: 0, flare: 0, dark: 0, carries: false, ghee: 0, pours: -1, sent: 0, through: 0, group: 0, fails: 0, half: false, wiping: false, eyes: 0, eyesOn: false, said: new Set(), led: 0, ledTo: null, seen: 0, hasCoal: false, stands: 0, given: false, crackles: 0, whisper: 0, heard: 0, wood: 0, low: false });
+  const fresh = () => ({ tale: {}, night: 0, step: '', time: 0, clock: 0, idle: 0, fire: .8, shown: 0, flare: 0, dark: 0, carries: false, ghee: 0, pours: -1, sent: 0, through: 0, group: 0, fails: 0, half: false, wiping: false, eyes: 0, eyesOn: false, said: new Set(), led: 0, ledTo: null, seen: 0, hasCoal: false, stands: 0, given: false, crackles: 0, whisper: 0, heard: 0, wood: 0, low: false });
   const go = step => { n.step = step; n.time = n.idle = 0; }, lead = (x, y, z, seconds, pull = 1.5) => { n.led = seconds; n.ledTo = [x, y, z, pull]; }, near = (x, z) => Math.hypot(x - player.x, z - player.z);
   function mutter(what) { const id = MUTTERS[what]; if (n.said.has(id) || !director.quiet || director.expecting) return false; n.said.add(id); o.say(id); return true; }
 
   // ---------- the fire ----------
   function loses(k, what) {
     if (!n.night || n.wiping || n.step !== 'watch') return;
-    n.fire = Math.max(0, n.fire - k * (n.fails ? .72 : 1));
+    n.fire = Math.max(ctx.tour.drives ? STAYS : 0, n.fire - k * (n.fails ? .72 : 1));
     n.through++;
     n.dark = 1;
     sound.play(what === 'boar' ? 'slide' : 'slap', .9);
@@ -161,7 +162,7 @@ export async function createNights(ctx, o) {
   }
   function burns(dt) {
     const wet = RAIN[n.night];
-    if (n.step === 'watch' && !n.wiping) n.fire = Math.max(0, n.fire - dt * (LOSES.night + LOSES.rain * wet) * (n.fails ? .7 : 1));
+    if (n.step === 'watch' && !n.wiping) n.fire = Math.max(ctx.tour.drives ? STAYS : 0, n.fire - dt * (LOSES.night + LOSES.rain * wet) * (n.fails ? .7 : 1));
     if (n.step === 'teeth' || n.step === 'found' || n.step === 'coal' || n.step === 'sits') n.fire = Math.max(.42, n.fire - dt * LOSES.night);
     // one of the sages pours ghee when it gets low, now and then
     n.ghee -= dt;
@@ -376,7 +377,7 @@ export async function createNights(ctx, o) {
     } else if (n.step === 'found' || n.step === 'coal') {
       sound.near('teeth', .28, 0);
       if (n.step === 'coal' && !n.hasCoal) { // he only stands there: after a while it has warmed its hands and goes
-        n.stands = d < 5 && Math.hypot(player.vx, player.vz) < .3 ? n.stands + dt : Math.max(0, n.stands - dt);
+        if (!(ctx.tour.drives && n.tale.gives === undefined)) n.stands = d < 5 && Math.hypot(player.vx, player.vz) < .3 ? n.stands + dt : Math.max(0, n.stands - dt);
         if (n.stands > 6) mutter('coal');
         if (n.stands > LEAVES_AFTER && director.quiet) { go('sits'); sound.near('teeth', 0, 0); tiny.calms(.3); tiny.goes([RUNS], () => { tiny.vanish(); later(1.2, over); }, .7); }
       }
@@ -407,7 +408,7 @@ export async function createNights(ctx, o) {
 
   const goal = { mark: [0, 0, 0], near: 0 }, looks = { yaw: 0, pitch: 0, pull: 1.4 }, mark = (x, y, z, d = 0) => { goal.mark[0] = x; goal.mark[1] = y; goal.mark[2] = z; goal.near = d; return goal; };
   const nights = {
-    fire, boar, throwers, tiny, get state() { return n; }, MUTTERS: {},
+    use: { stack, feeds, takeCoal, gives }, fire, boar, throwers, tiny, get state() { return n; }, MUTTERS: {},
     get WHERE() { return NOTES; },
     get size() { return n?.night ? n.shown + .25 * n.flare - .18 * n.dark : fire.group.visible ? .55 : 0; },
     arrange() { stop(); fire.group.visible = false; onFire.forEach(l => l.hide()); n = fresh(); },
@@ -457,6 +458,5 @@ export async function createNights(ctx, o) {
     leave() { boar.leave(); throwers.leave(); bow.onLand = null; eyes.geometry.dispose(); NIGHT_MODELS.forEach(unloadModel); },
   };
   n = fresh();
-  void stack; void feeds; void takeCoal;
   return nights;
 }

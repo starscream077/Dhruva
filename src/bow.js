@@ -30,7 +30,7 @@ const SIGHT = 12;                // metres at which a full draw hits exactly the
 const TIRED = 4, SWAY = .013;    // seconds at full draw before his arm begins to tremble, and how much, in radians
 const CLOSER = 7;                // degrees by which the view narrows while he aims
 const STEPS = .5;                // share of his usual pace while he draws
-const HELP = { phone: { near: 4, slow: .6, bend: 3 }, pc: { near: 0, slow: 1, bend: 1 } }; // degrees; share of the turning speed
+const HELP = { phone: { near: 4, slow: .6, bend: 3 }, pc: { near: 0, slow: 1, bend: 1 }, story: { bend: 5 } }; // degrees; share of the turning speed
 const ARROWS = 24;               // so many can lie about before the oldest is used again
 const LONG = .80;                // metres from tip to string
 const LONGER = 1.18, NOCK = .050; // the arrow in his hands is a little longer, to reach past the fist at full draw; and how high above the middle of the grip it lies
@@ -276,8 +276,8 @@ export async function createBow(ctx, { root, solid }) {
     pointedAt(aim).sub(start).normalize();
     lift(aim, GRAVITY * SIGHT / (2 * FASTEST * FASTEST));
     // a little help: the arrow leaves in a direction that is up to a few degrees better. A good aim is left as it is.
-    if (settings.aimHelp) {
-      let least = help.bend * deg;
+    if (settings.aimHelp || ctx.tour?.drives) {
+      let least = (ctx.tour?.drives ? HELP.story.bend : help.bend) * deg;
       let bend = 0;
       for (const target of targets) {
         const t = start.distanceTo(target.at) / speed;
@@ -319,7 +319,7 @@ export async function createBow(ctx, { root, solid }) {
   const hushCreak = () => { s.creak?.volume.gain.setTargetAtTime(0, sound.context.currentTime, .04); s.creak = null; };
 
   function drawIt(dt) {
-    const { action } = input;
+    const action = ctx.tour?.drives ? ctx.tour.action : input.action;
     if (s.none) { // his hand goes to the quiver, and there is nothing in it
       s.reach = Math.max(0, s.reach - dt);
       if (action.pressed && !s.reach && s.up) { s.reach = .95; s.tries++; sound.play('rustle', .75); sound.play('stick', .5); bow.onEmpty?.(s.tries); }

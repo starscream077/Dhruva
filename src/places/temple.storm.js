@@ -12,6 +12,7 @@ import { createProps } from '../props.js';
 import { createDirector } from '../director.js';
 import { createWind, FIREFLIES } from '../wind.js';
 import { createHelp } from '../help.js';
+import { createTale } from './storm.tale.js';
 import { createLyingDeer } from '../creatures.js';
 import { loadShape, unloadModel } from '../models.js';
 import { createTouch, WORKING_HAND } from '../hands.js';
@@ -74,7 +75,7 @@ export async function createStormNight(ctx, { root, tex, rain, storm, blocks, la
     turmeric: 0, root: false, water: false,
     flame: 0, relight: 0, bare: 0, gust: -1, blow: 0, fails: [0, 0, 0], burns: false,
     washed: false, pasted: false, bound: false, heavy: 0,
-    flutes: 0,
+    flutes: 0, tale: {},              // tale: what he has done by himself in story mode
   });
   // The small swarm always goes ahead of him. If he does not follow, more and more of them come out of the night (src/help.js).
   const flies = createWind(ctx, root, FIREFLIES, { floorAt, solid: blocks }), help = createHelp(ctx, { wind: flies, mutter });
@@ -337,7 +338,7 @@ export async function createStormNight(ctx, { root, tex, rain, storm, blocks, la
           wind[0] = -fx / l;
           wind[1] = -fz / l;
           const back = -Math.sin(player.yaw) * wind[0] - Math.cos(player.yaw) * wind[1]; // 1: the wind comes from straight behind him
-          s.safe = back > SHELTER;
+          s.safe = back > SHELTER || ctx.tour.looked; // in story mode the player may look around meanwhile
           if (t > GUSTS[k].at) s.bare = Math.max(0, s.bare + (s.safe ? -1.5 : 1) * dt);
           if (s.bare > HOLDS_OUT) goesOut(k);
         } else s.safe = true;
@@ -461,7 +462,7 @@ export async function createStormNight(ctx, { root, tex, rain, storm, blocks, la
       left(-.035, .052, .175, [.15 * nx - .45 * nz, 1, .15 * nz + .45 * nx], [-nx * .55 + nz * .8, -.15, -nz * .55 - nx * .8], .75); // the other holds her leg
     }
   }
-  things.add({
+  const sit = things.add({
     at: [RX, W.PLATFORM + .3, RZ], size: .6, mark: [RX, W.PLATFORM + .95, RZ], low: true, word: 'Sit with her', icon: 'moon',
     ready: () => s.step === 'tend' && s.bound && director.quiet && !director.expecting,
     use: sitDown,
@@ -568,7 +569,7 @@ export async function createStormNight(ctx, { root, tex, rain, storm, blocks, la
       }
       leads.mark[0] = x; leads.mark[1] = y; leads.mark[2] = z;
     }
-    help.update(dt, none ? null : leads, { busy: !!things.working || s.laying >= 0, quiet: director.quiet && !director.expecting });
+    help.update(dt, none || ctx.tour.drives ? null : leads, { busy: !!things.working || s.laying >= 0, quiet: director.quiet && !director.expecting });
   }
   function mutter() {
     const near2 = (x, z) => s.next && Math.hypot(s.next[0] - x, s.next[2] - z) < 1.5;
@@ -605,12 +606,13 @@ export async function createStormNight(ctx, { root, tex, rain, storm, blocks, la
     if (s.flutes === 0 && lit > 9.5 && director.quiet) { s.flutes = 1; s.flute = sound.play('flute', .15); }
   }
 
+  const tale = createTale({ state: () => s, eye, quiet: () => director.quiet && !director.expecting, gusts: Object.assign([...GUSTS], { lasts: FLAME, blows: BLOWS }), use: { layDown, pick, dig, fill, shelter, wash, paste, bind, sit, watch } });
   const eyes = { yaw: 0, pitch: 0, pull: 1.1 };
   const lookAt = (x, y, z, pull) => { const a = aimAt(eye, x, y, z); eyes.yaw = a.yaw; eyes.pitch = a.pitch; eyes.pull = pull; return eyes; };
   const api = {
     light: 0,                                  // how strongly the flame in his hands shines
     get flameAt() { return at3; }, get swarm() { return swarm; },
-    begin, command, goal,
+    begin, command, goal, tale,
     reset() { s.flute?.source.stop(); arrange(); },
     leave() { s.flute?.source.stop(); input.turnsOnly = false; player.pace = player.ease = 1; player.burden = false; STORM_MODELS.forEach(unloadModel); },
     pixels(height) { swarm.pixels.value = height; rain.pixels.value = height; hand.time.value = director.clock; },

@@ -36,6 +36,7 @@ export class Player {
     this.y = floor + EYES; // eye height, follows the ground softly
     this.yaw = this.toYaw = yaw;
     this.pitch = this.toPitch = pitch;
+    this.placed = true; // for story mode: it begins again from here
     this.vx = this.vz = 0;
     this.air = this.rise = 0; // height above the ground while hopping, and speed upward
     this.stride = 0;
@@ -46,6 +47,7 @@ export class Player {
     this.still = false;       // busy with his hands: he stays where he is
     this.pace = 1;            // share of his usual speed
     this.burden = false;      // he carries something in both arms: no hopping
+    this.grip = 20;           // how closely the view follows what the thumb or the mouse wants
     this.ease = 1;            // share of the usual look speed, less while dragging does something else
     this.shake = 0;           // something hit his head: the view jumps, 1 is a lot
     this.slipping = 0;        // seconds left of a slip
@@ -96,7 +98,8 @@ export class Player {
       this.toYaw += Math.atan2(Math.sin(guide.yaw - this.yaw), Math.cos(guide.yaw - this.yaw)) * pull;
       this.toPitch += (guide.pitch - this.toPitch) * pull;
     }
-    const glide = 1 - Math.exp(-dt * (input.locked ? 45 : 20)); // a mouse should answer at once, a thumb should feel smooth
+    this.grip += ((input.locked ? 45 : 20) - this.grip) * (1 - Math.exp(-dt * 2.5)); // a mouse should answer at once, a thumb should feel smooth. Never from one picture to the next, or a view that is being led would jump
+    const glide = 1 - Math.exp(-dt * this.grip);
     this.yaw += (this.toYaw - this.yaw) * glide;
     this.pitch += (this.toPitch - this.pitch) * glide;
 

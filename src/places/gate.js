@@ -173,6 +173,7 @@ export default {
   voice: () => here.war.command(),
   lessons: () => here.war.lessons(),
   goal: () => null,
+  get tale() { return here.war.tale; },
 
   // Firelight, smoke and moon for the moment `time`.
   light(ctx, time) {

@@ -12,6 +12,7 @@ import { createGiant, GIANT_SOUNDS } from '../giant.js';
 import { createParrot, createMonkey, createElephant, addLids } from '../creatures.js';
 import { loadShape, unloadModel } from '../models.js';
 import { makeSurge, makeRing } from '../engine/smoke.js';
+import { createTale } from './war.tale.js';
 
 const LINES = ['s6b', 's6c', 's6d', 's6e', 's6f', 's6g', 's6h', 's6i', 's6j', 's6k', 's6l', 's6m', 's6n'], BURSTS = [1, 2, 3, 4].map(n => 'war_burst_' + n);
 export const WAR_SOUNDS = [...new Set([...BOW_SOUNDS, ...DEMON_SOUNDS, ...GIANT_SOUNDS, ...BURSTS, 'rustle', 'stick', 'wings', 'squawk', 'monkey', 'trumpet', 'wave', 'gate_falls', 'conch', 'inhale', 'bell', 'glow', 'pour', 'wind', ...voicesOf(LINES)])];
@@ -120,6 +121,7 @@ export async function createWar(ctx, { root, smoke, doors, painted, blocks }) {
 
   let s;
   const fresh = () => ({
+    tale: {},                              // what he has done by himself in story mode
     began: -1, step: 'wait', wave: 0,      // wait, first, second, great, water, wounded, king, lord, falls
     time: 0, stepTime: 0, left: 0, next: null, hurts: 0, rest: 0, stuck: 0, taught: new Set(), film: false, wipes: 0, burst: 0,
     helped: {}, riding: -1, rides: 0, charging: -1,
@@ -141,8 +143,8 @@ export async function createWar(ctx, { root, smoke, doors, painted, blocks }) {
 
   // ---------- being hurt ----------
   function struck(weight) {
-    if (s.film || s.wiping) return;
-    s.hurts += 1;
+    if (s.film || s.wiping || ctx.tour.waitsFor) return;
+    s.hurts = Math.min(s.hurts + 1, ctx.tour.drives ? MOST - 2 : MOST); // in story mode nobody defeats him
     s.rest = 0;
     player.shake = 1 + .5 * (weight - 1);
     hud.buzz(60);
@@ -211,11 +213,13 @@ export async function createWar(ctx, { root, smoke, doors, painted, blocks }) {
       if (s.sage) later(delay + 6, openAsking); // he knows already what helps
     }
   }
+  const looksAround = () => ctx.tour.drives && s.tale.looks; // in story mode the next ones wait until he has seen where he is
   function waves(dt) {
-    if (s.step === 'wait' && s.began >= 0 && s.stepTime > 4.6) startWave('first');
+    if (s.step === 'wait' && s.began >= 0 && s.stepTime > 4.6 && !looksAround()) startWave('first');
     if ((s.step === 'first' || s.step === 'second') && s.left <= 0 && s.stepTime > 2) {
       // He has shot them all before a friend could come: then one more demon comes, so that the friend can too
       if (s.step === 'second' && s.extra < 3 && (comes('monkey') || comes('elephant'))) { s.extra++; if (comes('elephant')) send(0, EAST, .4); if (comes('monkey')) send(1, WEST, comes('elephant') ? 2.4 : .4); return; }
+      if (looksAround()) return;
       if (!s.next) { s.next = s.stepTime + (s.step === 'first' ? 2.6 : 3.4); return; }
       if (s.stepTime < s.next) return;
       s.next = null;
@@ -316,7 +320,7 @@ export async function createWar(ctx, { root, smoke, doors, painted, blocks }) {
   function breathe(dt) {
     s.pause = Math.max(0, s.pause - dt);
     const asks = s.step === 'great' && s.asked, holds = asks && things.working === breath;
-    s.slow += ((holds ? .30 : 1) - s.slow) * (1 - Math.exp(-dt * 6)); // everything waits for this breath
+    s.slow += ((ctx.tour.waitsFor ? .10 : holds ? .30 : 1) - s.slow) * (1 - Math.exp(-dt * 6)); // everything waits for this breath
     if (holds) {
       if (!s.holding) { s.holding = true; s.held = 0; s.voice = sound.play('inhale', .7); hud.hideHint(); }
       s.held += dt;
@@ -519,7 +523,7 @@ export async function createWar(ctx, { root, smoke, doors, painted, blocks }) {
   function help(dt) {
     if (s.film) return;
     s.stuck += dt;
-    if (s.canAsk && !s.asked && s.step === 'great' && s.time - s.askedAt > 7 && !s.taught.has('ask')) { s.taught.add('ask'); hud.hint(phone ? 'Press Ask' : 'Q to ask', 8); }
+    if (!ctx.tour.drives && s.canAsk && !s.asked && s.step === 'great' && s.time - s.askedAt > 7 && !s.taught.has('ask')) { s.taught.add('ask'); hud.hint(phone ? 'Press Ask' : 'Q to ask', 8); }
     s.rest += dt;
     if (s.rest > REST) s.hurts = 0;
   }
@@ -546,6 +550,7 @@ export async function createWar(ctx, { root, smoke, doors, painted, blocks }) {
     smoke.opening.value = 0;
   }
 
+  const tale = createTale({ state: () => s, eye, looking: things.looking, bow, demons, giant, breath: BREATH, due: () => comes('monkey') || s.step === 'second' && comes('elephant') });
   const eyes = { yaw: 0, pitch: 0, pull: 1 }, look = { washed: 0, white: 0, fire: 1, exposure: 1, drops: 0, thick: -1 }; // thick: the mist while the three watch; -1: as usual
   const api = {
     bow, demons, giant, friends: { parrot, monkey, elephant }, lids,
@@ -573,7 +578,7 @@ export async function createWar(ctx, { root, smoke, doors, painted, blocks }) {
       }
       later(1.7, () => director.sayNow('s6b'));
     },
-    command,
+    command, tale,
     lessons: () => ctx.at === 'watch' ? [] : [
       { text: phone ? 'Hold to draw' : 'Hold the mouse button to draw', done: () => bow.state.shots > 0 || bow.state.full },
       { text: phone ? 'Slide the same thumb to aim' : 'Move the mouse to aim', done: () => bow.state.shots > 0 },

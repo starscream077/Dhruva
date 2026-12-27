@@ -18,6 +18,7 @@ import { createWind, LEAVES, FIREFLIES } from '../wind.js';
 import { createHelp } from '../help.js';
 import { createCallers } from '../callers.js';
 import { createSounds } from './ashram.sounds.js';
+import { createTale } from './ashram.tale.js';
 import { createCurse, CURSE_MODELS, CURSE_SOUNDS, CURSE_LINES } from './ashram.curse.js';
 import { createHearing, HEARING_SOUNDS, HEARING_LINES } from './ashram.hearing.js';
 import { createWood, CLEANS } from './ashram.wood.js';
@@ -407,7 +408,7 @@ export async function createDay(ctx, { root, tex, sweeping, blocks }) {
     if (s.part === 'arrive') {
       const close = near(sage) < 4.4;
       if (close && !s.seen) { s.seen = true; sage.does('stand'); later(1.7, () => { if (s.part === 'arrive') hud.openVoice(true); }); }
-      if (s.seen) { sage.face(player.x, player.z); if ((s.waited += dt) > 6 && !s.hinted) { s.hinted = true; hud.hint(phone ? 'Tap Bow' : 'Q to bow', 6); } }
+      if (s.seen) { sage.face(player.x, player.z); if ((s.waited += dt) > 6 && !s.hinted && !ctx.tour.drives) { s.hinted = true; hud.hint(phone ? 'Tap Bow' : 'Q to bow', 6); } }
     } else if (s.part === 'greet' || s.part === 'offer' || s.part === 'given') {
       if (!sage.busy || s.part !== 'greet') sage.face(...(s.turns ?? [player.x, player.z]));
     } else if (s.part === 'cow') {
@@ -419,7 +420,7 @@ export async function createDay(ctx, { root, tex, sweeping, blocks }) {
         if (at(5.7)) { s.shown = -1; nandan.walk([[-8.7, 5.2], [-8.7, 6.35]], () => { nandan.face(...W.COW); s.tellAt = director.clock + .3; }, { fast: 1.3 }); }
       }
       const close = Math.hypot(player.x - W.COW[0], player.z - W.COW[1]) < 3.4;
-      if (!s.told && !s.asking && director.clock > s.tellAt && director.quiet && (close || near(nandan) < 3.6)) { s.told = true; const l = speaks(nandan, '2c01'); later(l + .3, () => { nandan.face(...W.COW); if (!s.asking) hud.openVoice(true); }); later(l + 9, () => { if (!s.asking) hud.hint(phone ? 'Tap Ask' : 'Q to ask', 6); }); }
+      if (!s.told && !s.asking && director.clock > s.tellAt && director.quiet && (close || near(nandan) < 3.6)) { s.told = true; const l = speaks(nandan, '2c01'); later(l + .3, () => { nandan.face(...W.COW); if (!s.asking) hud.openVoice(true); }); later(l + 9, () => { if (!s.asking && !ctx.tour.drives) hud.hint(phone ? 'Tap Ask' : 'Q to ask', 6); }); }
     } else if (s.part === 'meal') s.meal += dt;
     if (s.part !== 'arrive' && s.part !== 'broom' && s.fluteAt < director.clock && director.quiet && api.clears > .8) { s.fluteAt = director.clock + 95; s.flute = sound.play('flute_ashram', .30); }
     if (s.sageHas) { // he uses it as a stick while he walks, and holds it out when he stands in front of Dhruva
@@ -452,7 +453,7 @@ export async function createDay(ctx, { root, tex, sweeping, blocks }) {
   }
 
   let s;
-  const fresh = () => ({ part: 'broom', turns: null, gives: 0, lies: false, sweeps: 0, flew: false, ears: false, word: '', wordFor: 0, shows: -1, shown: -1, said: new Set(), tellAt: 0, pause: 9, called: -1, calling: 0, enoughAt: 0, leaning: null, over: false, seen: false, waited: 0, hinted: false, sageHas: false, asking: false, leans: false, enough: false, thought: false, keeper: null, meal: 0, fluteAt: 12, flute: null, goal: null, held: null, nandan: 'works', place: 0, worked: 0, told: false, began: -1, has: false, takes: 0, x: 0, y: 0, swing: 0, alone: 0, down: 0, speed: 0, first: true, taught: new Set(), nextCall: 5, best: 0 });
+  const fresh = () => ({ tale: {}, part: 'broom', turns: null, gives: 0, lies: false, sweeps: 0, flew: false, ears: false, word: '', wordFor: 0, shows: -1, shown: -1, said: new Set(), tellAt: 0, pause: 9, called: -1, calling: 0, enoughAt: 0, leaning: null, over: false, seen: false, waited: 0, hinted: false, sageHas: false, asking: false, leans: false, enough: false, thought: false, keeper: null, meal: 0, fluteAt: 12, flute: null, goal: null, held: null, nandan: 'works', place: 0, worked: 0, told: false, began: -1, has: false, takes: 0, x: 0, y: 0, swing: 0, alone: 0, down: 0, speed: 0, first: true, taught: new Set(), nextCall: 5, best: 0 });
   function arrange() {
     s?.flute?.source.stop();
     s = fresh();
@@ -641,7 +642,7 @@ export async function createDay(ctx, { root, tex, sweeping, blocks }) {
     s.word = now;
     if (s.wordFor > .35 && !ears.on) { hud.setVoice(now); hud.openVoice(!!tale()?.word()); }
     if (!s.ears) return;
-    ears.listen(input.voice.down && (ears.on || now === 'Listen') && !things.working && !s.leaning);
+    ears.listen((input.voice.down || ctx.tour.listens) && (ears.on || now === 'Listen') && !things.working && !s.leaning);
   }
 
   let hear = 0;
@@ -660,6 +661,10 @@ export async function createDay(ctx, { root, tex, sweeping, blocks }) {
     sound.near('stream', .42 * smooth(16, 3, player.z - W.streamZ(player.x)), 0);
   }
 
+  const storyTale = createTale({
+    state: () => s, player, eye, looking: things.looking, sage, nandan, work, friends, curse, hearing, nights, dawn, use: { offered, away },
+    quiet: () => director.quiet && !director.expecting,
+  });
   const api = {
     get clears() { return sky.clear ?? smooth(...SUN_COMES, sweeping.swept); }, // how far the sky has cleared: the more he sweeps, the more
     begin,
@@ -685,7 +690,7 @@ export async function createDay(ctx, { root, tex, sweeping, blocks }) {
       const shown = tale()?.guide();
       if (shown) return shown;
       if (s.leaning) { const dx = BY_WALL[0] - player.x, dz = BY_WALL[1] - player.z, d = Math.hypot(dx, dz) || 1, v = s.leaning.from ? 0 : Math.min(1.9, d * 3.5) / d; return Object.assign(walks, { vx: dx * v, vz: dz * v, yaw: Math.atan2(player.x - lx, player.z - lz), pitch: -.32 }); }
-      if (things.working === sweep) return Object.assign(looks, { yaw: player.yaw, pitch: -.60, pull: 2.2 });
+      if (things.working === sweep && !ctx.tour.drives) return Object.assign(looks, { yaw: player.yaw, pitch: -.60, pull: 2.2 });
       if (s.shows >= 0 && !input.looking) return Object.assign(looks, { yaw: Math.atan2(player.x - tip.x, player.z - tip.z), pitch: -.52, pull: 2.0 }); // the old sage shows him something
       if (s.calling > 0 && director.clock < s.called + 2.6 && Math.hypot(player.vx, player.vz) < .4 && Math.hypot(lx - player.x, lz - player.z) > OFFERS && !input.looking && Math.abs(input.turnYaw) + Math.abs(input.turnPitch) < .003) return Object.assign(looks, { yaw: Math.atan2(player.x - nandan.at.x, player.z - nandan.at.z), pitch: -.04, pull: 1.6 }); // he turns his head to whoever calls
       if (work.kneels > .5 && work.now === 'cow') return Object.assign(looks, { yaw: Math.PI / 2, pitch: -.42, pull: 1.4 });
@@ -719,7 +724,7 @@ export async function createDay(ctx, { root, tex, sweeping, blocks }) {
       wood.update(dt);
       listens(dt);
       callers.update(dt);
-      help.update(dt, s.part === 'broom' || (nights.runs && nights.state.step === 'teeth') ? null : api.goal(), { busy: busy() || callers.beside, quiet: director.quiet && !director.expecting && !friends.shows && s.calling <= 0 && !callers.talks }); // whoever hides behind the wood is found by listening
+      help.update(dt, s.part === 'broom' || ctx.tour.drives || (nights.runs && nights.state.step === 'teeth') ? null : api.goal(), { busy: busy() || callers.beside, quiet: director.quiet && !director.expecting && !friends.shows && s.calling <= 0 && !callers.talks }); // whoever hides behind the wood is found by listening
       player.low = nights.low ? nights.low : s.part === 'meal' ? .62 : s.has && s.lies && s.takes < .5 ? DEEP : work.kneels;
       player.still = work.still || s.part === 'meal' || (ears.on && !hearing.blind) || curse.asking || dawn.still;
       ears.fades = nights.runs ? 1.7 : .5; // what he has heard stays before his eyes for a moment
@@ -752,7 +757,7 @@ export async function createDay(ctx, { root, tex, sweeping, blocks }) {
     },
     pose() { if (s.pretends === 'swept') { s.has = true; s.takes = 1; s.down = 1; const a = camera.rotation.y; player.x = eye.x; player.z = eye.z; player.yaw = a; s.down = .98; things.working = sweep; s.x = .3; broom(.016); things.working = null; for (let i = 0; i < 30; i++) { clasp(touch.right, 1.62, 1); clasp(touch.left, 1.62 - APART, -1); touch.update(.03); } } },
     get state() { return s; },
-    sweeping,
+    sweeping, tale: storyTale,
   };
   const looks = { yaw: 0, pitch: 0, pull: 1 }, goal = { mark: [0, 0, 0], near: 0 }, walks = { vx: 0, vz: 0, yaw: 0, pitch: 0, pull: 2.4 };
   arrange();

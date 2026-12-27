@@ -25,7 +25,7 @@ export function createHud({ settings, phone }) {
   const hintBox = $('hint'), subtitleBox = $('subtitle');
   const askBox = $('ask'), askText = askBox.querySelector('p'), askAnswers = askBox.querySelector('div');
   const speaker = subtitleBox.querySelector('b'), line = subtitleBox.querySelector('span');
-  let shown = null, shownDone = -1, voiceTimer = 0, lesson = null;
+  let shown = null, shownDone = -1, voiceTimer = 0, voiceNext = null, lesson = null;
   let hintLeft = 0;                 // seconds that the hint still stays
   let pages = [], pageLeft = 0;     // a long line is shown in parts: [{ text, seconds }]
   let choose = null;                // what to do with the answer while a question is on the screen
@@ -66,12 +66,14 @@ export function createHud({ settings, phone }) {
 
     // The word is Dhruva's character. It dissolves and forms again; nobody explains it. '' leaves the button blank.
     // `now`: without dissolving, at the start of a scene
+    // May be called in every picture with the same word.
     setVoice(text, now = false) {
-      if (now) { clearTimeout(voiceTimer); voiceWord.textContent = text; voice.classList.remove('melting', 'open'); return; }
-      if (text === voiceWord.textContent && !voice.classList.contains('melting')) return;
+      if (now) { clearTimeout(voiceTimer); voiceNext = null; voiceWord.textContent = text; voice.classList.remove('melting', 'open'); return; }
+      if (text === (voiceNext ?? voiceWord.textContent)) return; // it is there already, or on its way
       clearTimeout(voiceTimer);
+      voiceNext = text;
       voice.classList.add('melting');
-      voiceTimer = setTimeout(() => { voiceWord.textContent = text; voice.classList.remove('melting'); }, 750);
+      voiceTimer = setTimeout(() => { voiceNext = null; voiceWord.textContent = text; voice.classList.remove('melting'); }, 750);
     },
     // nothing but Action, for moments when nothing else matters
     onlyAction(yes) { document.body.classList.toggle('calm', yes); },

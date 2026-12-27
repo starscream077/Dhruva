@@ -11,6 +11,7 @@ import { createCallers } from '../callers.js';
 import { createProps } from '../props.js';
 import { createDeer, createParrot } from '../creatures.js';
 import { loadShape, unloadModel } from '../models.js';
+import { createTale } from './dawn.tale.js';
 
 const LINES = ['s7a', 's7b', 's7c', 's7d'];
 export const DAWN_SOUNDS = ['bell', 'rustle', 'wings', 'squawk', 'sigh', 'inhale', 'koel', 'robin', 'bulbul', 'chant', 'flute_dawn', 'gust', ...voicesOf(LINES)];
@@ -84,7 +85,7 @@ export async function createDawn(ctx, { root, blocks }) {
   }
 
   let s;
-  const fresh = () => ({ began: -1, time: 0, step: 'wakes', film: false, white: 1, stars: 1, smoke: 0, led: 0, ledTo: null, taught: new Set(), gust: 0, start: 0, nextCall: 3, gone: false, meets: false, follows: 0, near: 0, was: 0, comes: 0, perch: undefined });
+  const fresh = () => ({ tale: {}, began: -1, time: 0, step: 'wakes', film: false, white: 1, stars: 1, smoke: 0, led: 0, ledTo: null, taught: new Set(), gust: 0, start: 0, nextCall: 3, gone: false, meets: false, follows: 0, near: 0, was: 0, comes: 0, perch: undefined });
   // wakes, sees, goes (the deer), smoke, bowed, down, over
   const lead = (x, y, z, seconds, pull = 1.1) => { s.led = seconds; s.ledTo = { x, y, z, pull }; };
 
@@ -215,7 +216,7 @@ export async function createDawn(ctx, { root, blocks }) {
   function helps(dt) {
     const none = s.step !== 'down' || s.film;
     if (!none) { const [x, z] = W.wayPoint(W.LONG - DOWN + 1); leads.mark[0] = x; leads.mark[1] = W.floorAt(x, z) + 1.1; leads.mark[2] = z; }
-    grows.update(dt, none ? null : leads, { busy: player.inAir, quiet: director.quiet && !director.expecting && !callers.talks });
+    grows.update(dt, none || ctx.tour.drives ? null : leads, { busy: player.inAir, quiet: director.quiet && !director.expecting && !callers.talks });
   }
 
   let hear = 0;
@@ -228,16 +229,17 @@ export async function createDawn(ctx, { root, blocks }) {
   }
   function help(dt) {
     if (s.film) return;
-    if (s.step === 'smoke' && s.word) { hud.openVoice(true); if (s.time - s.smokeAt > 12 && !s.taught.has('bow')) { s.taught.add('bow'); hud.hint(phone ? 'Press Bow' : 'Q to bow', 6); } }
+    if (s.step === 'smoke' && s.word) { hud.openVoice(true); if (!ctx.tour.drives && s.time - s.smokeAt > 12 && !s.taught.has('bow')) { s.taught.add('bow'); hud.hint(phone ? 'Press Bow' : 'Q to bow', 6); } }
   }
 
+  const tale = createTale({ state: () => s, down: DOWN });
   const eyes = { yaw: 0, pitch: 0, pull: 1 }, look = { white: 0, stars: 0, star: 0 };
   const api = {
     thick: true, deer, parrot,
     get sky() { look.white = s.white; look.stars = s.stars; look.star = .35 * s.stars; return look; },
     get gale() { return .8 + 1.4 * s.gust; },
     pixels() {},
-    begin, command, goal, wind, callers, help: grows,
+    begin, command, goal, tale, wind, callers, help: grows,
     get state() { return s; },
     guide() {
       if (s.led <= 0 || input.looking || Math.abs(input.turnYaw) > .002 || Math.abs(input.turnPitch) > .002) return null;

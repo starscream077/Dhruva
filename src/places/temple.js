@@ -177,6 +177,7 @@ export default {
   },
 
   guide: () => here.story.guide(),
+  get tale() { return here.dawn ? null : here.story.tale; },
   update({ engine, player }, dt) {
     here.clock += dt;
     here.story.update(dt);
