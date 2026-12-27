@@ -16,7 +16,7 @@ export class Things {
 
   // thing: {
   //   at: [x, y, z]      where to look            size: metres from its middle to its edge
-  //   mark: [x, y, z]    where the firefly sits
+  //   mark: [x, y, z]    where the firefly sits; null: there is nothing to show, it goes on showing where the story continues
   //   word, icon         what the button says
   //   hold: seconds      leave out for a quick tap
   //   pace()             how fast the work goes right now, 1 is usual; may be missing

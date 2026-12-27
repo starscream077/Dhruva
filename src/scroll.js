@@ -44,9 +44,11 @@ export function createScroll({ engine, sound, hud, say, calm }, book) {
   const parts = SCORE.map((part, i) => {
     const from = i ? end : 0, arrives = i ? from + TRAVEL : OPENS, long = part.say ? LINES[part.say].voice ?? 4 : 0;
     const speaks = i ? from + TRAVEL * .8 : FIRST_WORD;
-    end = part.say ? speaks + long + part.after : arrives + part.stays;
-    return { ...part, x: i * WIDE, from, arrives, speaks, long, leaves: end };
+    const again = speaks + long + .6; // a second line on the same panel
+    end = part.also ? again + (LINES[part.also].voice ?? 4) + part.after : part.say ? speaks + long + part.after : arrives + part.stays;
+    return { ...part, x: i * WIDE, from, arrives, speaks, long, again, leaves: end };
   });
+  const words = parts.flatMap(p => [p.say, p.also]).filter(Boolean);
   const closes = end;            // the moment when the cloth begins to roll up, if this scroll does
   const turns = end + ROLLS_UP;  // the moment when the paint starts to become real, or when all is over
 
@@ -56,6 +58,7 @@ export function createScroll({ engine, sound, hud, say, calm }, book) {
     ...parts.flatMap(p => (p.cues ?? []).map(([at, name, gain, ...more]) => [p.arrives + at, () => sound.play(name, gain, ...more)])),
     ...parts.slice(1).map(p => [p.from, () => sound.play('unroll', .55)]),
     ...parts.filter(p => p.say).map(p => [p.speaks, () => say(p.say)]),
+    ...parts.filter(p => p.also).map(p => [p.again, () => say(p.also)]),
     ...DRUM.map((s, i) => [parts[LAST].arrives + s, () => sound.play('drum', i ? 1 : .85)]),
   ].sort((a, b) => a[0] - b[0]);
 
@@ -182,6 +185,13 @@ export function createScroll({ engine, sound, hud, say, calm }, book) {
         panels[parts.indexOf(part)].dust = dust.uniforms.uThickness;
       }
 
+      if (part.rain) { // long painted lines of rain that never stop falling
+        const drops = material(/* glsl */`uniform vec4 uClip; uniform float uThick;
+          float line(vec2 u, float wide, float fast, float seed) { float c = floor(u.x), r = fract(sin(c * 91.7 + seed) * 4375.5), y = fract(u.y * (.55 + .25 * r) + uNow * fast * (.85 + .3 * r) + r * 7.); return smoothstep(wide, wide * .35, abs(fract(u.x) - .5)) * smoothstep(.0, .05, y) * smoothstep(.34 + .2 * r, .26 + .2 * r, y) * step(.35, fract(r * 13.7)); }
+          void main() { if (vP.x < uClip.x || vP.x > uClip.y || vP.y < uClip.z || vP.y > uClip.w || vP.x < uOpen.x || vP.x > uOpen.y) discard; vec2 u = vec2((vUv.x - .5) * 2.36 + vUv.y * .13, vUv.y);
+            float a = line(u * vec2(34., 1.6), .055, 1.15, 3.) * .75 + line(u * vec2(52., 2.3) + 9., .05, .95, 8.) * .45; gl_FragColor = finish(light(vec3(.16, .22, .34)) * underRolls(), a * uThick * .8); }`, { uClip: clip, uThick: { value: part.rain } });
+        group.add(plane(WIDE, 1, drops, 7, 0, 0, .012));
+      }
       if (part.star) {
         const star = plane(.42, .42, material(/* glsl */`uniform float uShine;
           void main() { vec2 q = (vUv - .5) * 2.; float r = length(q), a = atan(q.y, q.x), rays = pow(abs(cos(a * 2.)), 40.) + .5 * pow(abs(cos(a * 2. + .785)), 60.);
@@ -218,7 +228,7 @@ export function createScroll({ engine, sound, hud, say, calm }, book) {
       stage.add(group);
       rolls.push({ group, turn });
     }
-    await sound.load([...SOUNDS, ...voicesOf(parts.filter(p => p.say).map(p => p.say))]);
+    await sound.load([...SOUNDS, ...voicesOf(words)]);
     await renderer.compileAsync(stage, camera);
     ready = true;
   }
@@ -333,7 +343,7 @@ export function createScroll({ engine, sound, hud, say, calm }, book) {
     free(keep = []) {
       if (!ready) return;
       owned.forEach(o => o.dispose());
-      sound.forget([...SOUNDS, ...voicesOf(parts.filter(p => p.say).map(p => p.say))].filter(name => !keep.includes(name)));
+      sound.forget([...SOUNDS, ...voicesOf(words)].filter(name => !keep.includes(name)));
       stage = loading = null;
       ready = false;
       panels = []; rolls = []; owned = []; ink = null;

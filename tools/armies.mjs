@@ -1,5 +1,5 @@
 // Turns the paintings of the war into what the game uses: "npm run armies".
-//   models-raw/scroll/w1.png, w2, w5, s7e   ->  public/scroll/*.webp         backgrounds, without their border
+//   models-raw/scroll/w1.png, w2, w5, s7e, c2d ->  public/scroll/*.webp         backgrounds, without their border
 //   models-raw/scroll/sheet_*.png           ->  public/scroll/crowd.webp     all small figures side by side in one picture, for the many
 //                                               public/scroll/king.webp, king_mask.webp, lord.webp
 //                                               src/crowd.cells.js           where each figure is in crowd.webp
@@ -15,7 +15,7 @@ const size = file => (statSync(file).size / 1024).toFixed(0) + ' KB';
 mkdirSync(OUT, { recursive: true });
 
 // ---------- backgrounds ----------
-for (const name of ['w1', 'w2', 'w5', 's7e']) {
+for (const name of ['w1', 'w2', 'w5', 's7e', 'c2d']) {
   let px = await sharp(`${RAW}${name}.png`).removeAlpha().raw().toBuffer({ resolveWithObject: true });
   if (name === 's7e') withoutAntlers(px.data, px.info.width);
   await sharp(px.data, { raw: px.info }).resize(W, H, { fit: 'fill' }).extract(INNER).webp({ quality: 82, effort: 6 }).toFile(`${OUT}${name}.webp`);

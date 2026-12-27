@@ -2,7 +2,7 @@
 // and a way down. Nothing can go wrong here. When he has gone a little way, the picture becomes the last panel of the scroll.
 import * as THREE from 'three';
 import * as W from './hill.world.js';
-import { smooth, lerp, rng } from '../world.js';
+import { clamp, smooth, lerp, rng } from '../world.js';
 import { voicesOf, hasDone } from '../story.js';
 import { createDirector } from '../director.js';
 import { createProps } from '../props.js';
@@ -16,9 +16,13 @@ const MODELS = {
   deer: { foot: [-.05, 0, -.10], bright: 1.25, metal: 0 },
   parrot_sit: { turn: .65, foot: [-.045, .162, .050], size: 1.2, bright: 1, metal: 0 }, parrot_fly: { turn: -Math.PI / 2, foot: [.02, .10, 0], size: 1.2, bright: 1, metal: 0 },
 };
-const DEER = { mid: 0, fore: .27, hind: -.26, hip: .50, belly: .36, knee: .23, neck: [.58, .30], tail: -.40, rest: .55, swing: .46, pace: .80 };
+const DEER = { mid: 0, fore: .27, hind: -.26, hip: .50, belly: .36, knee: .23, tail: -.40, swing: .46, pace: .80 };
 export const DAWN_MODELS = Object.keys(MODELS);
 const ROCK = [-6.3, -24.9];                    // the tall one at the edge of the top
+// The parrot. If he was never fed he sits down out of reach: on a branch of the dead pine, with the bright clouds behind him. Else on the edge of the stone, beside Dhruva.
+const BRANCH = [-7.12, 24.225, -27.34], NEARER = 25; // x, y, z; how far his eyes close in on him there, in degrees
+const COMES = [-14, 26.8, -37.5];              // from the side of the smoke, so that one sees him come
+const PERCHES = [[1.70, 20.07, -14.68], [-4.19, 19.13, -12.80]]; // the tops of rocks beside the way down, the first one in the sun
 const STANDS = [-3.0, -28.7];                  // where the deer waits for him to wake
 const GOES = [[-3.9, -27.3], [-5.2, -26.6], [-7.2, -26.5], [-8.05, -25.0], [-8.0, -24.2]]; // behind the rock, and no further
 const SMOKE = [-52, -46];                      // the holy fire in the valley, far away
@@ -77,12 +81,14 @@ export async function createDawn(ctx, { root }) {
   }
 
   let s;
-  const fresh = () => ({ began: -1, time: 0, step: 'wakes', film: false, white: 1, stars: 1, smoke: 0, led: 0, ledTo: null, stuck: 0, taught: new Set(), gust: 0, start: 0, nextCall: 3, gone: false });
+  const fresh = () => ({ began: -1, time: 0, step: 'wakes', film: false, white: 1, stars: 1, smoke: 0, led: 0, ledTo: null, stuck: 0, taught: new Set(), gust: 0, start: 0, nextCall: 3, gone: false, meets: false, follows: 0, near: 0, was: 0, comes: 0, perch: undefined });
   // wakes, sees, goes (the deer), smoke, bowed, down, over
   const lead = (x, y, z, seconds, pull = 1.1) => { s.led = seconds; s.ledTo = { x, y, z, pull }; };
 
+  const plainEyes = () => { const wide = camera.aspect < 1 ? 66 : 50; if (camera.fov !== wide) { camera.fov = wide; camera.updateProjectionMatrix(); } };
   function arrange() {
     s = fresh();
+    plainEyes();
     director.restart();
     deer.vanish();
     deer.appear(STANDS[0], W.floorAt(...STANDS), STANDS[1], Math.atan2(W.SEAT.x - STANDS[0], W.SEAT.z - STANDS[1]) + .5);
@@ -150,6 +156,18 @@ export async function createDawn(ctx, { root }) {
     });
     later(8.4, () => { s.word = true; hud.openVoice(true); });
   }
+  const shy = () => !hasDone('parrotFed');
+  // His eyes go with the parrot while he comes, and close in on him if he sits far away. Whoever looks around by himself is left alone.
+  function meets(dt) {
+    if (s.follows > 0) { s.follows -= dt; lead(parrot.at.x, parrot.at.y + .12, parrot.at.z, .3, 1.9); }
+    s.near = clamp(s.near + (s.meets && shy() ? dt : -dt) / 1.6);
+    if (s.near === s.was) return;
+    s.was = s.near;
+    const wide = camera.aspect < 1 ? 66 : 50;
+    camera.fov = wide - NEARER * wide / 50 * smooth(0, 1, s.near);
+    camera.updateProjectionMatrix();
+    player.ease = 1 - .4 * s.near;
+  }
   function command() {
     if (s.began < 0 || s.film || s.step === 'over' || !player.bow()) return;
     hud.openVoice(false);
@@ -160,21 +178,30 @@ export async function createDawn(ctx, { root }) {
     later(1.6, () => sound.play('bell', .24));
     later(2.4, () => { // the parrot has found him again
       parrot.group.visible = true;
-      parrot.sitAt(player.x + 7, player.y + 3.5, player.z + 5, 0);
-      parrot.flyTo(W.SEAT.x - .35, seatY + .02, W.SEAT.z + .2, 0, () => parrot.chatter(.4));
+      const [x, y, z] = shy() ? BRANCH : [W.SEAT.x - .36, seatY + .02, W.SEAT.z - .46];
+      parrot.sitAt(...COMES, 0);
+      parrot.flyTo(x, y, z, Math.atan2(player.x - x, player.z - z), () => { parrot.chatter(.4); s.meets = true; });
+      s.comes = s.time;
+      later(.5, () => { s.follows = 7.4; });
       sound.play('squawk', .3);
     });
     speak('s7c', 5.0);
     speak('s7d', 5.4);
     later(9.0, () => { parrot.chatter(1.2); });
-    later(10.4, () => { s.step = 'down'; s.start = W.onWay(player.x, player.z).along; s.stuck = 0; const [px, pz] = W.wayPoint(W.LONG - 4.5); parrot.flyTo(px + .9, W.floorAt(px, pz) + 1.0, pz, Math.PI); lead(px, W.floorAt(px, pz) + 1.2, pz, 2.6, 1.2); });
+    later(10.4, () => { s.meets = false; s.follows = 0; s.step = 'down'; s.start = W.onWay(player.x, player.z).along; s.stuck = 0; const [px, pz] = W.wayPoint(W.LONG - 4.5); onwards(); lead(px, W.floorAt(px, pz) + 1.2, pz, 2.6, 1.2); });
   }
+  // ahead of him down the path, from rock to rock
+  const onwards = () => { s.perch = Math.min(PERCHES.length - 1, s.perch === undefined ? 0 : s.perch + 1); parrot.flyTo(...PERCHES[s.perch], Math.PI, () => { // he calls, and whoever looks that way anyhow finds him
+      const { x, y, z } = parrot.at, side = Math.atan2(eye.x - x, eye.z - z) - player.yaw;
+      sound.play('squawk', .3); parrot.chatter(.6);
+      if (Math.abs(Math.atan2(Math.sin(side), Math.cos(side))) < .45) lead(x, y + .1, z, 1.4, .9);
+    }); };
   function down() {
     if (s.step !== 'down') return;
     const { along } = W.onWay(player.x, player.z);
     if (along < W.LONG - DOWN) { s.step = 'over'; ctx.finish(); }
     // the parrot goes ahead of him
-    if (!parrot.flying && Math.hypot(parrot.at.x - player.x, parrot.at.z - player.z) < 2.6) { const [px, pz] = W.wayPoint(Math.max(0, along - 5.5)); parrot.flyTo(px + .8, W.floorAt(px, pz) + 1.1, pz, Math.PI); }
+    if (!parrot.flying && s.perch < PERCHES.length - 1 && Math.hypot(parrot.at.x - player.x, parrot.at.z - player.z) < (shy() ? 4.6 : 2.6)) onwards();
   }
   const beacon = { mark: [0, 0, 0] };
   const goal = () => {
@@ -217,13 +244,14 @@ export async function createDawn(ctx, { root }) {
       s.led = Math.max(0, s.led - dt);
       director.update(dt);
       const sits = s.step === 'sees';
-      player.low = s.film ? 1.62 - SIT : sits && Math.hypot(input.forward, input.side) < .1 && !s.stood ? 1.62 - SIT : 0;
+      player.low = s.film ? 1.62 - SIT : sits && Math.hypot(input.forward, input.side) < .1 && !s.stood ? 1.62 - SIT : s.follows > 0 && !shy() && s.time > s.comes + 1.6 && Math.hypot(player.x - W.SEAT.x, player.z - W.SEAT.z) < 1.3 ? .84 : 0; // he kneels down to a parrot that comes to him
       if (sits && Math.hypot(input.forward, input.side) > .1) s.stood = true;
       if (s.step === 'goes' && !s.gone && Math.hypot(deer.at.x - GOES.at(-1)[0], deer.at.z - GOES.at(-1)[1]) < .7) deerIsGone();
       s.stars = Math.max(0, 1 - s.time / 26);
       uSmoke.value += ((s.step === 'wakes' || s.step === 'sees' || s.step === 'goes' ? .25 : 1) - uSmoke.value) * (1 - Math.exp(-dt * .4));
       deer.update(dt, eye, W.floorAt);
       parrot.update(dt, eye);
+      meets(dt);
       down();
       drift();
       help(dt);
@@ -231,7 +259,7 @@ export async function createDawn(ctx, { root }) {
     },
     idle(dt) { s.time += dt; deer.update(dt, eye, W.floorAt); s.white = 0; uSmoke.value = .8; drift(); },
     reset() { arrange(); },
-    leave() { sound.fadeOut('flute_dawn', .4); player.pace = player.ease = 1; player.low = 0; DAWN_MODELS.forEach(unloadModel); },
+    leave() { plainEyes(); sound.fadeOut('flute_dawn', .4); player.pace = player.ease = 1; player.low = 0; DAWN_MODELS.forEach(unloadModel); },
     // for test pictures: woke, deer, smoke, down
     pretend(name) { arrange(); s.white = 0; s.stars = name === 'woke' ? 1 : .2; uSmoke.value = 1; leafs.visible = true; s.time = 40; drift(); if (name === 'down') { parrot.group.visible = true; const [px, pz] = W.wayPoint(W.LONG - 4.5); parrot.sitAt(px + .9, W.floorAt(px, pz) + 1.0, pz, 0); } if (name === 'smoke' || name === 'down') deer.vanish(); else deer.update(.01, eye, W.floorAt); },
     pose() {},

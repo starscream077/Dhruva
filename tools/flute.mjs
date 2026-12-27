@@ -41,7 +41,17 @@ const DAWN = [
   { rest: 1.5, notes: [[HIGH_SA, .4, .8], [DHA, .5, .75, .12], [PA, .5, .7, .12], [GA, 1.3, .75, .16], [PA, .4, .7, .10], [DHA, .5, .8, .10], [PA, 1.8, .75, .22]] },
   { rest: 1.7, notes: [[PA, .4, .65], [GA, .5, .65, .12], [RE, .5, .6, .12], [LOW_DHA, .7, .55, .24], [SA, 4.4, .70, .32]] },
 ];
-const PIECES = { river: MORNING, hill: HILL, dawn: DAWN }, which = Object.keys(PIECES).find(name => process.argv.includes(name)) ?? '', PHRASES = PIECES[which] ?? EVENING, FILE = `public/snd/flute${which && '_' + which}.mp3`;
+// The days of work in the rains: Megh, the raga of the clouds. It has MA and the low NI in place of GA and DHA, and swings slowly between them.
+const MA = 66, NI = 71, LOW_NI = 59;
+const RAINS = [
+  { rest: .5, notes: [[LOW_PA, .5, .5], [LOW_NI, .6, .6, .16], [SA, 2.8, .8, .28]] },
+  { rest: 1.8, notes: [[SA, .35, .6], [RE, .8, .7, .12], [MA, .5, .8, .22], [RE, 1.9, .8, .26], [SA, 1.3, .6, .20]] },
+  { rest: 2.0, notes: [[RE, .4, .7], [MA, .5, .8, .14], [PA, 2.6, 1, .26], [MA, .5, .75, .16], [PA, 1.2, .85, .14]] },
+  { rest: 2.2, notes: [[MA, .35, .7], [PA, .4, .8, .10], [NI, 1.0, .95, .20], [PA, 1.5, .85, .24], [MA, .4, .7, .14], [RE, 2.0, .75, .28]] },
+  { rest: 2.4, notes: [[PA, .4, .8], [NI, .4, .85, .10], [HIGH_SA, 3.0, 1, .30], [NI, .6, .75, .18], [PA, 1.7, .75, .22]] },
+  { rest: 2.4, notes: [[MA, .5, .7], [RE, .8, .65, .22], [LOW_NI, .7, .55, .24], [SA, 3.8, .65, .30]] },
+];
+const PIECES = { ashram: RAINS, river: MORNING, hill: HILL, dawn: DAWN }, which = Object.keys(PIECES).find(name => process.argv.includes(name)) ?? '', PHRASES = PIECES[which] ?? EVENING, FILE = `public/snd/flute${which && '_' + which}.mp3`;
 
 const raw = read('models-raw/sound/flute.mp3');
 const START = 3, END = 63;                          // the steady part of the recording

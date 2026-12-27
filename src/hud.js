@@ -145,6 +145,7 @@ export function createHud({ settings, phone }) {
       askBox.hidden = false;
       document.body.classList.add('asking');
     },
+    blindfold(on) { document.body.classList.toggle('blindfolded', on); },
     get asking() { return !!choose; },
     endAsking() { choose = null; askBox.hidden = true; document.body.classList.remove('asking'); },
 

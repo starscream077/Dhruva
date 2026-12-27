@@ -16,11 +16,15 @@ const PARROT = {
   s1o: { from: 's1n', words: 'send for somebody', times: 1 },
   s2f: { from: 's2e', words: 'come back here', times: 1 },
   s7d: { from: 's7c', words: 'need any help', times: 2 },
+  '2a04': { from: '2a03', words: ['Great one', 'No'], times: 2 }, // two pieces, one after the other
+  '2c05': { from: 's1k', words: 'meant to be black', times: 1 },
 };
 const SQUAWK = 'rubberband=pitch=1.498:tempo=1.06,vibrato=f=24:d=0.22,highpass=f=520,equalizer=f=2600:t=q:w=1.1:g=7,asoftclip=type=tanh:threshold=0.55,lowpass=f=8200';
 
-// Recordings where he says it twice: only these seconds are used.
-const PART = { s2la: [0, .95], s2ma: [0, 1.85], s3d: [0, 1.95], s3e: [0, 1.3], s4e: [0, 1.8], s4i: [2.6, 9], s5a: [.85, 9], s5c: [1.75, 9], s5g: [1.35, 9], s6f: [0, 1.05], s6g: [1.55, 9], s6h: [1.5, 9], s6i: [4.0, 5.8], s7a: [0, 2.5] };
+// Recordings where he says it twice: only these seconds are used. Several pieces are put together, with a short breath between them.
+const PART = { s2la: [0, .95], s2ma: [0, 1.85], s3d: [0, 1.95], s3e: [0, 1.3], s4e: [0, 1.8], s4i: [2.6, 9], s5a: [.85, 9], s5c: [1.75, 9], s5g: [1.35, 9], s6f: [0, 1.05], s6g: [1.55, 9], s6h: [1.5, 9], s6i: [4.0, 5.8], s6l: [1.95, 9], s6o: [1.75, 9], s6p: [1.9, 9], s7a: [0, 2.5], '2b05': [0, 2.25], '2c02': [0, 3.7], '2c22': [[0, 1.80], [4.52, 6.25]], '2c23': [1.52, 9], '2c25': [1.66, 9], '2c07': [0, 4.95], '2d03': [0, 4.25], '2e01': [6.40, 99], '2e07': [1.80, 9], '2e11': [1.18, 9], '2f04': [3.18, 9.25], '2f06': [0, 2.35], '2f08': [0, 5.75], '2f10': [0, 1.40], '2f11': [0, 1.30] };
+// What he only mutters to himself is quieter than what he says.
+const MUTTERED = ['2c20', '2c21', '2c22', '2c23', '2c24', '2c25', '2c26', '2c27', '2c28', '2c29', '2c30', '2c31', '2c32', '2c33', '2e09', '2e10', '2e11', '2e12', '2e13', '2e14', '2f12', '2f13'], MUTTERS = -23.5; // decibels; everybody else speaks at -19
 // What he can say as a frog: his orders, and what he says when he notices. Each becomes a second file, for example s1c_frog.mp3
 const FROG = ['s1c', 's1d', 's1e', 's1f', 's2r', 's2s', 's2t', 's2u', 's2y'], ALWAYS_FROG = ['s2z'];
 const CROAKY = 'rubberband=pitch=0.72:formant=shifted,tremolo=f=27:d=0.82,vibrato=f=6:d=0.25,highpass=f=150,equalizer=f=750:t=q:w=1.2:g=7,asoftclip=type=tanh:threshold=0.6,lowpass=f=5200';
@@ -31,9 +35,11 @@ const DISTANT = 'highpass=f=380,lowpass=f=2600,aecho=0.8:0.75:97|211|383|640|910
 const HOLLOW = 'highpass=f=90,aecho=0.9:0.8:43|91|157|241|367:0.30|0.24|0.18|0.13|0.08,lowpass=f=7800';
 
 // Lines that the parrot says of his own accord: spoken by Dhruva, squawked by him.
-const BIRD = ['s6c'];
+const BIRD = ['s6c', '2b01', '2c12'];
 // The one who stands higher than the wall: lower than any man, with a little of a great empty place around him.
 const VAST = 'rubberband=pitch=0.76:formant=shifted,equalizer=f=170:t=q:w=1:g=5,aecho=0.9:0.8:71|163|311|523:0.34|0.26|0.18|0.11';
+// The smallest demon: a small voice, made smaller still. It is cold.
+const SMALL = 'highpass=f=90,rubberband=pitch=1.26:formant=shifted';
 // The sage is not there; only his voice is.
 const INWARD = 'highpass=f=140,aecho=0.9:0.7:61|149|283:0.26|0.17|0.09';
 
@@ -51,12 +57,13 @@ const asFrog = x => join(tidy(filter(x, CROAKY), { after: .05 }), .10, tidy(croa
 for (const file of readdirSync(RAW).sort()) {
   const id = file.replace('.mp3', '');
   if (!file.endsWith('.mp3') || !script[id] || PARROT[id] || !wanted(id)) continue;
-  const x = cut(read(RAW + file), ...(PART[id] ?? [0, 1e4]));
+  const raw = read(RAW + file), part = PART[id] ?? [0, 1e4], x = Array.isArray(part[0]) ? join(...part.flatMap((p, i) => i ? [.38, cut(raw, ...p)] : [cut(raw, ...p)])) : cut(raw, ...part);
   if (script[id].who === 'Y') save(id, tidy(filter(tidy(x, { after: .7 }), HOLLOW), { after: .45 }));
   else if (BIRD.includes(id)) save(id, tidy(filter(x, SQUAWK), { level: -18, after: .05 }));
+  else if (script[id].who === 'CH') save(id, tidy(filter(tidy(x, { after: .3 }), SMALL), { level: -21, after: .2 }));
   else if (script[id].who === 'DK') save(id, tidy(filter(tidy(x, { after: .9 }), VAST), { level: -17, after: .6 }));
   else if (script[id].who === 'G') save(id, tidy(filter(tidy(x, { after: .6 }), INWARD), { after: .4 }));
-  else save(id, ALWAYS_FROG.includes(id) ? asFrog(x) : tidy(x));
+  else save(id, ALWAYS_FROG.includes(id) ? asFrog(x) : tidy(x, MUTTERED.includes(id) ? { level: MUTTERS } : {}));
   if (FROG.includes(id)) write(`${OUT}${id}_frog.mp3`, asFrog(x));
   if (FAR.includes(id)) write(`${OUT}${id}_far.mp3`, tidy(filter(tidy(x, { after: 1.6 }), DISTANT), { level: -23, after: .6 }));
 }
@@ -65,9 +72,10 @@ for (const [id, { from, words, times }] of Object.entries(PARROT)) {
   if (!existsSync(`${RAW}${from}.mp3`) || !wanted(id)) continue;
   const timing = JSON.parse(readFileSync(`${RAW}${from}.json`, 'utf8'));
   const letters = timing.flatMap(t => t.characters), starts = timing.flatMap(t => t.character_start_times_seconds), ends = timing.flatMap(t => t.character_end_times_seconds);
-  const at = letters.join('').lastIndexOf(words);
-  const said = cut(read(`${RAW}${from}.mp3`), starts[at] - .02, ends[at + words.length - 1] + .06);
-  const bird = tidy(filter(said, SQUAWK), { level: -20, after: .05 });
-  save(id, join(...Array.from({ length: times }, (_, k) => k ? [.13, bird] : [bird]).flat(), .08));
+  const birds = [words].flat().map(piece => {
+    const at = letters.join('').lastIndexOf(piece), said = cut(read(`${RAW}${from}.mp3`), starts[at] - .02, ends[at + piece.length - 1] + .06);
+    return tidy(filter(said, SQUAWK), { level: -20, after: .05 });
+  });
+  save(id, join(...Array.from({ length: times }, () => birds).flat().flatMap((bird, k) => k ? [.13, bird] : [bird]), .08));
 }
 writeFileSync(SPOKEN, JSON.stringify(spoken, null, 1) + '\n');

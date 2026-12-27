@@ -13,7 +13,7 @@ vec3 skylight(vec3 n) {
 }`;
 
 const VERTEX = /* glsl */`
-attribute vec2 uv2x; attribute float aK; uniform float uWind, uTall, uGale;
+attribute vec2 uv2x; attribute float aK; uniform float uWind, uTall, uGale; uniform vec4 uPuff; uniform vec2 uPuffTo;
 varying vec3 vW, vN, vAbove, vBelow; varying vec2 vAt; varying vec4 vBk, vLook; // vLook: dice for the colour, how far along the leaf, open sky, small lamps
 #include <packing>
 ${LIB}
@@ -31,6 +31,7 @@ void main() {
   #endif
     , tw = uLit.z * 1.1 + dot(w0, vec3(.35, .2, .45));
   vec3 sway = vec3(sin(tw) + .5 * sin(tw * 2.3 + dice * 6.), .35 * sin(tw * 1.7), cos(tw * .8) + .4 * sin(tw * 3.1)) * uWind * uGale * aK;
+  { vec2 d = w0.xz - uPuff.xy; float puff = uPuff.z * exp(-dot(d, d) * uPuff.w); sway += vec3(uPuffTo.x, -.18, uPuffTo.y) * (4.2 + 1.6 * sin(uLit.z * 9. + dot(w0, vec3(2.1, 1.3, 1.7)))) * puff * uWind * aK; } // a gust goes by
   at += transpose(mat3(IM)) * sway / max(.01, dot(IM[0].xyz, IM[0].xyz));
   vW = (IM * vec4(at, 1.)).xyz; vN = normalize(mat3(IM) * normal); vAt = uv; vAbove = skylight(vN); vBelow = skylight(-vN);
   float po; vec2 toL = normalize(uLampP.xz - org.xz) * uTall; vec4 b = bakeAt(org.xz + toL, po); float hh = vW.y - org.y;
@@ -68,6 +69,9 @@ void main() {
     { float l = dot(t.rgb, vec3(.5)); t.rgb = l * mix(mix(vec3(1.5, .85, .38), vec3(.75, .42, .22), fract(vLook.x * 7.)), vec3(2.2, 1.55, .75), step(.8, vLook.x)) * 1.9; thin *= .3; }
   #else
     t.rgb *= mix(vec3(.80, .86, .78), vec3(1.18, 1., .74), vLook.x) * uTint;
+  #endif
+  #ifdef STRAW
+    t.rgb = mix(vec3(.12, .082, .044), vec3(.46, .345, .185), clamp(dot(t.rgb, vec3(1.25)), 0., 1.)) * (.80 + .4 * vLook.x); thin *= .35;
   #endif
   #ifdef TREE
     dark = mix(.10, 1., vLook.z);
@@ -114,7 +118,7 @@ export function leafMaterial(engine, o) {
   const m = new THREE.ShaderMaterial({
     name: near ? 'leaves, near' : 'leaves, far', side: THREE.DoubleSide, toneMapped: false, vertexShader: VERTEX, fragmentShader: '#include <common>\n' + FRAGMENT,
     uniforms: { ...engine.U, map: { value: o.map }, tLight: { value: o.light ?? null }, uTint: { value: new THREE.Color(...(o.tint ?? [1, 1, 1])) }, uWind: { value: o.wind ?? 0 }, uTall: { value: o.tall ?? 0 } },
-    defines: { TEXELS: o.map.image.width.toFixed(1), ...(near && { NEAR: 1 }), ...(o.tree && { TREE: 1 }), ...(o.soft && { SOFT: 1 }), ...(o.fallen && { FALLEN: 1 }), ...(o.thatch && { THATCH: 1 }), ...(o.loose && { LOOSE: 1 }) },
+    defines: { TEXELS: o.map.image.width.toFixed(1), ...(near && { NEAR: 1 }), ...(o.tree && { TREE: 1 }), ...(o.soft && { SOFT: 1 }), ...(o.fallen && { FALLEN: 1 }), ...(o.thatch && { THATCH: 1 }), ...(o.loose && { LOOSE: 1 }), ...(o.straw && { STRAW: 1 }) },
   });
   // three.js reads these three when it draws the shadow; without them every leaf would throw the shadow of a solid square
   m.shadowSide = THREE.DoubleSide;

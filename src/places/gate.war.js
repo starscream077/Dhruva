@@ -9,12 +9,12 @@ import { createDirector } from '../director.js';
 import { createBow, BOW_SOUNDS } from '../bow.js';
 import { createDemon, DEMON_SOUNDS } from '../demons.js';
 import { createGiant, GIANT_SOUNDS } from '../giant.js';
-import { createParrot, createMonkey, createElephant } from '../creatures.js';
+import { createParrot, createMonkey, createElephant, addLids } from '../creatures.js';
 import { loadShape, unloadModel } from '../models.js';
 import { makeSurge, makeRing } from '../engine/smoke.js';
 
-const LINES = ['s6b', 's6c', 's6d', 's6e', 's6f', 's6g', 's6h', 's6i', 's6j', 's6k'], BURSTS = [1, 2, 3, 4].map(n => 'war_burst_' + n);
-export const WAR_SOUNDS = [...new Set([...BOW_SOUNDS, ...DEMON_SOUNDS, ...GIANT_SOUNDS, ...BURSTS, 'rustle', 'stick', 'wings', 'squawk', 'monkey', 'trumpet', 'wave', 'gate_falls', 'conch', 'inhale', 'bell', 'glow', 'pour', ...voicesOf(LINES)])];
+const LINES = ['s6b', 's6c', 's6d', 's6e', 's6f', 's6g', 's6h', 's6i', 's6j', 's6k', 's6l', 's6m', 's6n'], BURSTS = [1, 2, 3, 4].map(n => 'war_burst_' + n);
+export const WAR_SOUNDS = [...new Set([...BOW_SOUNDS, ...DEMON_SOUNDS, ...GIANT_SOUNDS, ...BURSTS, 'rustle', 'stick', 'wings', 'squawk', 'monkey', 'trumpet', 'wave', 'gate_falls', 'conch', 'inhale', 'bell', 'glow', 'pour', 'wind', ...voicesOf(LINES)])];
 // The friends. How each model has to be turned to stand on its feet and look along +z, as in river.morning.js.
 const FRIENDS = {
   parrot_sit: { turn: .65, foot: [-.045, .162, .050], size: 1.2, bright: 1, metal: 0 }, parrot_fly: { turn: -Math.PI / 2, foot: [.02, .10, 0], size: 1.2, bright: 1, metal: 0 },
@@ -33,6 +33,14 @@ const EASIER = .12;                    // each time it goes wrong, a little more
 const WASTED = 3, WAITS = 12;          // arrows that burn, or seconds, until the sage speaks
 const ROAD = [13.5, -15, 2.9];         // the water: from this z to that one, in so many seconds
 const HOLDS = 4.2;                     // seconds that the monkey can hold him
+// The ones who watch: those of the three whom he has not helped. They are close together beside the fallen gate, so that he sees them all at once:
+// the monkey on the left, the parrot on the rim of the cold fire bowl, the elephant on the right. The corner on the right stays free: a phone has its buttons there.
+const STANDS = [-2.1, -1.3], WATCHERS = { parrot: [W.POSTS[0][0] + .12, 1.222, W.POSTS[0][1] + .35], monkey: [-4.05, .02, -6.25], elephant: [-2.25, -6.55] };
+const ROOM = { parrot: [-3.55, -2.80, 1.00, 1.62], monkey: [-4.45, -3.65, -.05, .72], elephant: [-3.05, -1.45, -.10, 1.55] }, AROUND = .18, SMALLEST = [1.7, 1.15]; // the room each of them takes in the picture: x from, to, height from, to; so much is left free around them; and never closer than this
+const DEEDS = { parrot: 'parrotFed', monkey: 'monkeyKind', elephant: 'elephantClean' };
+const LIDS = { parrot: [[[.0216, .2056, .0227], [-.0067, .1983, .0595]], .010, [.16, .20, .06]], monkey: [[[.0059, .4803, .0548], [.0418, .4803, .0473]], .014, [.34, .20, .15]], elephant: [[[.1602, .875, .6375], [-.1107, .870, .700]], .036, [.10, .085, .070]] };
+const MIST = .12, THIN = .075, PATIENT = 12;        // how much of the white stays, and how thick the mist is then; seconds until he speaks, even if he has looked away
+const FINDS = Math.cos(16 * Math.PI / 180), NEARER = 3.4; // so near to the middle of his view they must be for his eyes to close in on them; seconds until they fill the picture
 const LAST = 4;                        // seconds with an empty quiver before the gate falls
 const EAST = [W.BREACH[1][0], -8.4], WEST = [W.BREACH[0][0], -8.4], SOUTH = [3.4, 10.6];
 
@@ -81,8 +89,8 @@ export async function createWar(ctx, { root, smoke, doors, painted, blocks }) {
   // ---------- the friends ----------
   const parrot = createParrot(engine, { sit: parrotSit, fly: parrotFly, sound }), monkey = createMonkey(engine, { sit: monkeySit, run: monkeyRun, sound, floorAt: W.floorAt }), elephant = createElephant(engine, { stand: elephantStands, shape: ELEPHANT, sound });
   root.add(parrot.group, monkey.group, elephant.group);
-  elephant.mud.fill(0); // he washed her; that is why she comes
-  const PERCH = [W.BANNERS[2][0] - .62, 2.98, W.BANNERS[2][1] - .1];
+  const lids = { parrot: addLids(parrotSit, ...LIDS.parrot), monkey: addLids(monkeySit, ...LIDS.monkey), elephant: addLids(elephantStands, ...LIDS.elephant) };
+  const PERCH = [W.BANNERS[2][0] + .71, 2.99, W.BANNERS[2][1] - .06]; // the top of the leaning pole, measured
 
   // ---------- water, breath, and two painted figures ----------
   const surge = makeSurge(engine, { wide: 34 }), ring = makeRing(engine);
@@ -117,7 +125,7 @@ export async function createWar(ctx, { root, smoke, doors, painted, blocks }) {
     helped: {}, riding: -1, rides: 0, charging: -1,
     sage: false, asked: false, holding: false, held: 0, wet: 0, tries: 0, pause: 0, slow: 1, met: 0,
     flood: -1, washed: 0, toWashed: 0, passed: false, soaked: false, water: 0,
-    led: 0, ledTo: null, kingAt: 0, kingShow: 0, lordShow: 0, opening: 0, fallen: 0, white: 0, fire: 1, drops: 0, ended: false,
+    led: 0, ledTo: null, kingAt: 0, kingShow: 0, lordShow: 0, opening: 0, fallen: 0, white: 0, fire: 1, drops: 0, ended: false, watch: -1, seen: 0, spoke: false, zoom: 0, close: 0,
   });
   const quiet = () => { s.stuck = 0; };
   const go = step => { s.step = step; s.stepTime = 0; quiet(); };
@@ -190,12 +198,14 @@ export async function createWar(ctx, { root, smoke, doors, painted, blocks }) {
     go(step);
     s.left = 0;
     if (step === 'first') { send(0, EAST, delay + .2); send(1, WEST, delay + 5.5); }
+    s.extra = 0;
     if (step === 'second') {
       send(0, EAST, delay + .2);
       send(1, SOUTH, delay + 5.0); // this one comes from behind
       if (hasDone('parrotFed')) later(delay + 5.3, () => { parrot.flyTo(clamp(player.x + 1.2, -9, 9), 2.4, clamp(player.z + 1.4, -6, 7.6), 0, () => { parrot.chatter(1); parrot.flyTo(...PERCH, 0); }); director.sayNow('s6c'); s.helped.parrot = true; });
     }
     if (step === 'great') {
+      ctx.safe('great');
       later(delay + .4, () => { giant.come([-13.6, -10.6], [-5.4, -4.6]); sound.play('conch', .5); lead(-11, 2.6, -8, 2.6); });
       s.wasted = 0;
       if (s.sage) later(delay + 6, openAsking); // he knows already what helps
@@ -204,6 +214,8 @@ export async function createWar(ctx, { root, smoke, doors, painted, blocks }) {
   function waves(dt) {
     if (s.step === 'wait' && s.began >= 0 && s.stepTime > 4.6) startWave('first');
     if ((s.step === 'first' || s.step === 'second') && s.left <= 0 && s.stepTime > 2) {
+      // He has shot them all before a friend could come: then one more demon comes, so that the friend can too
+      if (s.step === 'second' && s.extra < 3 && (comes('monkey') || comes('elephant'))) { s.extra++; if (comes('elephant')) send(0, EAST, .4); if (comes('monkey')) send(1, WEST, comes('elephant') ? 2.4 : .4); return; }
       if (!s.next) { s.next = s.stepTime + (s.step === 'first' ? 2.6 : 3.4); return; }
       if (s.stepTime < s.next) return;
       s.next = null;
@@ -212,17 +224,20 @@ export async function createWar(ctx, { root, smoke, doors, painted, blocks }) {
   }
 
   // ---------- friends who come back ----------
+  // Whoever he has helped helps him now, once, however quickly he shoots: they start as soon as a demon steps out of the smoke.
+  const comes = name => hasDone(DEEDS[name]) && !s.helped[name];
   function friends(dt) {
     // the monkey drops from the wall and pulls one of them by the horns
-    if (hasDone('monkeyKind') && !s.helped.monkey && s.step === 'first' && demons[1].state === 'comes' && s.riding < 0) {
-      const { x, z } = demons[1].at;
-      if (z > -7 && near(x, z) < 8.5) {
+    const his = s.step === 'first' || s.extra ? 1 : s.step === 'second' && !comes('elephant') && s.charging < 0 ? 0 : -1; // which of the two is for the monkey
+    if (comes('monkey') && his >= 0 && demons[his].state === 'comes' && s.riding < 0) {
+      const { x, z } = demons[his].at;
+      if (z > -7.9 && z < 4) {
         s.helped.monkey = true;
-        s.riding = 1;
+        s.riding = his;
         s.rides = 0;
         monkey.appear(x < 0 ? -5.6 : 5.6, W.WALL.high, W.WALL.z + .1);
-        demons[1].hold(HOLDS + 1.1);
-        const h = demons[1].head;
+        demons[his].hold(HOLDS + 1.1);
+        const h = demons[his].head;
         monkey.hop([[lerp(monkey.at.x, h.x, .5), 3.2, lerp(monkey.at.z, h.z, .5)], [h.x, h.y + .10, h.z]], () => { s.rides = .001; monkey.chatter(); }, 1.5);
       }
     }
@@ -233,13 +248,14 @@ export async function createWar(ctx, { root, smoke, doors, painted, blocks }) {
       else { s.riding = -1; s.rides = 0; const out = h.x < 0 ? -1 : 1; monkey.go([[h.x + out * 1.6, W.FLOOR, h.z - .8], [out * 6.5, W.FLOOR, -7.4], [out * 7.4, 3.0, W.WALL.z + .3], [out * 7.4, W.WALL.high, W.WALL.z], [out * 7.4, .5, W.WALL.z - 2.4]], () => monkey.vanish(), 1.6); }
     }
     // the elephant runs right through one of them
-    if (hasDone('elephantClean') && !s.helped.elephant && s.step === 'second' && demons[0].state === 'comes' && demons[0].at.z > -5.6 && s.charging < 0) {
+    if (comes('elephant') && s.step === 'second' && demons[0].state === 'comes' && demons[0].at.z > -7.6 && s.charging < 0) {
       s.helped.elephant = true;
       s.charging = 0;
-      elephant.appear(-15.4, W.floorAt(-15.4, demons[0].at.z), demons[0].at.z + .6, Math.PI / 2);
+      const from = clamp(demons[0].at.z + .6, -5, 6);
+      elephant.appear(-15.4, W.floorAt(-15.4, from), from, Math.PI / 2);
       elephant.rejoice(6);
-      sound.play('trumpet', .9, 0, undefined, undefined, side(-13, demons[0].at.z));
-      lead(-9, 1.2, demons[0].at.z, 1.2, .9);
+      sound.play('trumpet', .9, 0, undefined, undefined, side(-13, from));
+      lead(-9, 1.2, from, 1.2, .9);
     }
     if (s.charging >= 0) {
       const d = demons[s.charging], through = d.state === 'thrown' || d.state === 'breaks' || d.state === 'gone' || d.state === 'fall';
@@ -412,7 +428,64 @@ export async function createWar(ctx, { root, smoke, doors, painted, blocks }) {
       if (t > 1.6 && !s.hushed) { s.hushed = true; sound.only({}, 2.6); }
       if (t > 3.4 && !spoken) { spoken = true; director.sayNow('s6j'); }
       return t > 8.2;
-    });
+    }, Object.values(DEEDS).every(hasDone) ? null : theyWatch);
+  }
+  // Some did not come, because he had never been kind to them. The white thins to mist, and there they stand and look at him.
+  function theyWatch() {
+    go('watch');
+    s.watch = 0;
+    s.fallen = 1;
+    s.kingAt = 0;
+    king.mesh.visible = lord.mesh.visible = false;
+    demons.forEach(d => d.vanish());
+    giant.vanish();
+    smoke.crowd.visible = false; // nobody fights any more
+    s.absent = Object.keys(DEEDS).filter(name => !hasDone(DEEDS[name]));
+    const rooms = s.absent.map(name => ROOM[name]), [x0, x1, y0, y1] = [0, 1, 2, 3].map(k => Math[k % 2 ? 'max' : 'min'](...rooms.map(r => r[k])));
+    s.group = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: -6.4, wide: Math.max(SMALLEST[0], x1 - x0 + AROUND), high: Math.max(SMALLEST[1], y1 - y0 + AROUND) };
+    const [x, z] = STANDS, [ex, ez] = WATCHERS.elephant;
+    player.stand(x, z, W.floorAt(x, z), Math.atan2(x - s.group.x, z - s.group.z), -.10);
+    player.still = true;
+    s.riding = s.charging = -1;
+    monkey.vanish();
+    elephant.vanish();
+    parrot.group.visible = s.absent.includes('parrot');
+    if (parrot.group.visible) { parrot.sitAt(...WATCHERS.parrot, Math.atan2(x - WATCHERS.parrot[0], z - WATCHERS.parrot[2])); parrot.stare(true); }
+    if (s.absent.includes('monkey')) { monkey.appear(...WATCHERS.monkey); monkey.face(x, z); }
+    if (s.absent.includes('elephant')) { elephant.appear(ex, W.floorAt(ex, ez), ez, Math.atan2(x - ex, z - ez)); elephant.mud.fill(1); } // nobody has washed her
+    sound.only({ wind: .55 }, 3);
+    hud.onlyAction(false);
+    bow.begin(); // his hands are empty
+    bow.take(false);
+    for (let i = 0; i < 40; i++) bow.update(.05);
+  }
+  const towards = new THREE.Vector3(), looks = new THREE.Vector3();
+  function watched(dt) {
+    if (s.watch < 0) return;
+    s.watch += dt;
+    s.fire = 0;
+    if (!s.leaves) s.white = lerp(1, MIST, smooth(0, 3.6, s.watch));
+    for (const name in lids) lids[name].update(dt);
+    camera.getWorldDirection(looks);
+    // His eyes are led to them, and close in until they fill the picture, whatever the shape of the screen. He may look away: then the view opens again.
+    const far = towards.set(s.group.x - eye.x, s.group.y - eye.y, s.group.z - eye.z).length(), sees = towards.dot(looks) / far > FINDS;
+    if (!s.leaves) lead(s.group.x, s.group.y, s.group.z, .5, 1.5);
+    s.zoom = clamp(s.zoom + (sees && s.watch > 2.4 ? dt : -dt) / NEARER);
+    s.close = smooth(0, 1, s.zoom);
+    if (s.zoom === 1) s.seen += dt;
+    const wide = camera.aspect < 1 ? 66 : 50, fits = 2 * Math.atan(Math.max(s.group.high, s.group.wide / camera.aspect) / 2 / far) * 180 / Math.PI;
+    camera.fov = lerp(wide, Math.min(wide, fits), s.close);
+    camera.updateProjectionMatrix();
+    player.ease = 1 - .5 * s.close;
+    if (s.spoke || !(s.watch > PATIENT || s.seen > 2.2)) return;
+    s.spoke = true;
+    const say1 = (id, then) => later(director.sayNow(id) + 1.7, then);
+    const many = s.absent.length; // whether some of them did come
+    later(.8, () => say1(many === 3 ? 's6l' : many === 2 ? 's6o' : 's6p', () => say1(many === 3 ? 's6m' : 's6q', () => say1('s6n', () => { // white again
+      s.leaves = true;
+      sound.only({}, 2.4);
+      ctx.film(t => { s.white = lerp(MIST, 1, smooth(0, 2.4, t)); if (t > 2.8) s.watch = -1; return t > 2.8; });
+    }))));
   }
   const pivot = new THREE.Matrix4(), tilt = new THREE.Matrix4();
   function moveDoors() {
@@ -456,6 +529,10 @@ export async function createWar(ctx, { root, smoke, doors, painted, blocks }) {
     director.restart();
     clearField();
     parrot.sitAt(...(hasDone('parrotFed') ? PERCH : [0, -60, 0]), .8);
+    monkey.watch();
+    elephant.mud.fill(0); // he washed her; that is why she comes
+    player.still = false;
+    smoke.crowd.visible = true;
     parrot.group.visible = hasDone('parrotFed');
     player.shoes = null;
     player.pace = player.ease = 1;
@@ -469,10 +546,10 @@ export async function createWar(ctx, { root, smoke, doors, painted, blocks }) {
     smoke.opening.value = 0;
   }
 
-  const eyes = { yaw: 0, pitch: 0, pull: 1 }, look = { washed: 0, white: 0, fire: 1, exposure: 1, drops: 0 };
+  const eyes = { yaw: 0, pitch: 0, pull: 1 }, look = { washed: 0, white: 0, fire: 1, exposure: 1, drops: 0, thick: -1 }; // thick: the mist while the three watch; -1: as usual
   const api = {
-    bow, demons, giant, friends: { parrot, monkey, elephant },
-    get look() { look.washed = s.washed; look.white = s.white; look.fire = s.fire; look.drops = s.drops; look.exposure = 1 - .25 * s.water; return look; },
+    bow, demons, giant, friends: { parrot, monkey, elephant }, lids,
+    get look() { look.washed = s.washed; look.white = s.white; look.fire = s.fire; look.drops = s.drops; look.thick = s.watch < 0 ? -1 : lerp(THIN * (1 - .72 * s.close), .9, smooth(MIST, 1, s.white)); look.exposure = 1 - .25 * s.water; return look; },
     get wet() { return s.wet; },
     get state() { return s; },
     pixels(height) { for (const d of demons) d.pixels.value = height; giant.pixels = height; },
@@ -483,10 +560,21 @@ export async function createWar(ctx, { root, smoke, doors, painted, blocks }) {
       sound.fadeOut('war_drums', 5);
       march(MARCH, 4);
       sound.mood({ battle: .30 }, 2);
+      if (ctx.at === 'great') { startWave('great', 2.2); return; } // the safe point: the small ones are gone, and the great one comes
+      if (ctx.at === 'watch') { // for trying: the last seconds before the gate falls
+        s.washed = s.toWashed = s.wet = 1;
+        bow.empties();
+        march(0, .1);
+        go('lord');
+        lord.mesh.visible = true;
+        s.lordShow = s.opening = 1;
+        s.lastAt = s.time - LAST + 1.5;
+        return;
+      }
       later(1.7, () => director.sayNow('s6b'));
     },
     command,
-    lessons: () => [
+    lessons: () => ctx.at === 'watch' ? [] : [
       { text: phone ? 'Hold to draw' : 'Hold the mouse button to draw', done: () => bow.state.shots > 0 || bow.state.full },
       { text: phone ? 'Slide the same thumb to aim' : 'Move the mouse to aim', done: () => bow.state.shots > 0 },
       { text: 'Let go to shoot', done: () => bow.state.shots > 1 },
@@ -518,6 +606,7 @@ export async function createWar(ctx, { root, smoke, doors, painted, blocks }) {
       moveDoors();
       smoke.opening.value = s.opening;
       smoke.update(dt);
+      watched(dt);
       if (!s.film) bow.update(dt);
       help(dt);
     },
@@ -525,6 +614,7 @@ export async function createWar(ctx, { root, smoke, doors, painted, blocks }) {
     reset() { arrange(); },
     leave() {
       bow.leave();
+      player.still = false;
       player.pace = player.ease = 1;
       ['demon_small', 'demon_big', ...Object.keys(FRIENDS)].forEach(unloadModel);
     },
@@ -554,9 +644,10 @@ export async function createWar(ctx, { root, smoke, doors, painted, blocks }) {
         smoke.opening.value = s.opening;
         moveDoors();
       }
+      if (name === 'watch') { s.washed = s.toWashed = s.wet = 1; theyWatch(); s.watch = 6; s.white = MIST; s.zoom = s.close = 1; moveDoors(); for (const who of [parrot, monkey]) who.update(.02, eye); elephant.update(.02, eye, W.floorAt); }
       camera.updateMatrixWorld();
     },
-    pose() { bow.pose(0); if (ring.mesh.visible) { ring.mesh.position.set(0, 0, -1).applyMatrix4(camera.matrixWorld); ring.mesh.quaternion.copy(camera.quaternion); } },
+    pose() { if (s.pretends === 'watch') return; bow.pose(0); if (ring.mesh.visible) { ring.mesh.position.set(0, 0, -1).applyMatrix4(camera.matrixWorld); ring.mesh.quaternion.copy(camera.quaternion); } },
   };
   arrange();
   return api;

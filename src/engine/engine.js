@@ -34,6 +34,7 @@ export function createEngine(canvas, { phone }) {
     uWater: { value: new THREE.Vector4() }, uFall: { value: new THREE.Vector4() }, uSpray: { value: new THREE.Vector4() }, uSkyC: { value: new THREE.Color(1, 1, 1) },
     uLampC: { value: new THREE.Color(1, .52, .19) }, uRoams: { value: 0 }, // see shaders.js
     uGale: { value: 1 }, // how hard the wind moves the leaves, 1 is a calm day
+    uPuff: { value: new THREE.Vector4(0, 0, 0, .16) }, uPuffTo: { value: new THREE.Vector2(0, 1) }, // one gust that goes by: x, z, how strong, how narrow; and where it blows (src/wind.js)
     uAir: { value: .0095 }, uHigh: { value: new THREE.Vector2(1e4, 2e4) }, uWaterFrom: { value: new THREE.Vector2(-1e4, 1e4) }, // for places that are not a forest floor, see shaders.js
     uWet: { value: 0 }, // rain on everything under the open sky, 0 dry to 1 soaked
     uSky: { value: Array.from({ length: 9 }, () => new THREE.Vector3()) }, // light from all around, see SKYLIGHT in leaves.js

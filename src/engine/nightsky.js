@@ -12,6 +12,7 @@ const LEAN = .62, NEAREST = 27 * Math.PI / 180, towards = mix3([Math.cos(LEAN), 
 const CLOSE = unit(mix3([Math.cos(NEAREST), POLE], [Math.sin(NEAREST), towards])), BAND = unit(mix3([-Math.sin(NEAREST), POLE], [Math.cos(NEAREST), towards]));
 const ALONG = [BAND[1] * CLOSE[2] - BAND[2] * CLOSE[1], BAND[2] * CLOSE[0] - BAND[0] * CLOSE[2], BAND[0] * CLOSE[1] - BAND[1] * CLOSE[0]];
 const vec = v => `vec3(${v.map(x => x.toFixed(5)).join(', ')})`;
+const RAYS = 3.9;                      // how long the points of a bright star are, counted from its middle in halves of its width
 const FAR_AWAY = 'vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * at, 1.); gl_Position = p.xyww;';
 
 // light: { zenith, horizon, cloud } three colours that the place may change; peaks: a shape from buildPeaks() in hill.world.js
@@ -98,7 +99,7 @@ export function makeNightSky(engine, { peaks, count = 3500 }) {
     const near = v.angleTo(pole);
     if (near < .060) continue;             // he stands alone
     at.push(v.x, v.y, v.z);
-    look.push((kind < .30 ? .035 + .12 * random() ** 2.5 : kind < .45 ? .05 + .90 * random() ** 7 : .075 + .90 * random() ** 5.5) * (near < .20 ? .6 : 1), random());
+    look.push((kind < .30 ? .035 + .12 * random() ** 2.5 : kind < .45 ? .05 + .90 * random() ** 7 : .055 + .90 * random() ** 7.5) * (near < .20 ? .6 : 1), random());
   }
   for (let j = 0; j <= S; j++) corners.push(j / S, -1, 0, j / S, 1, 0);
   for (let j = 0; j < S; j++) { const q = j * 2; index.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); }
@@ -108,14 +109,20 @@ export function makeNightSky(engine, { peaks, count = 3500 }) {
   sg.setAttribute('star', new THREE.InstancedBufferAttribute(new Float32Array(at), 3));
   sg.setAttribute('look', new THREE.InstancedBufferAttribute(new Float32Array(look), 2));
   sg.instanceCount = stars;
-  layer('stars', sg, 9.5, /* glsl */`attribute vec3 star; attribute vec2 look; varying vec2 q; varying vec3 c; varying float vL; uniform float uTrail, uPix, uT, uShine;
+  layer('stars', sg, 9.5, /* glsl */`attribute vec3 star; attribute vec2 look; varying vec2 q; varying vec3 c; varying float vL, vRays; uniform float uTrail, uPix, uT, uShine;
     ${TURNED}
     void main() {
-      vec3 k = ${vec(POLE)}, d0 = normalize(star); float wide = max(1.75, uPix * (.0019 + .0026 * look.x)) * .93 / uPix, out2 = length(cross(k, d0)), arc = uTrail * (.75 + .5 * look.y), l = arc * out2 / wide; // its length, counted in half widths
+      vec3 k = ${vec(POLE)}, d0 = normalize(star), d0t = turned(d0, uTurn); float wide = max(1.75, uPix * (.0019 + .0026 * look.x)) * .93 / uPix, out2 = length(cross(k, d0)), arc = uTrail * (.75 + .5 * look.y), l = arc * out2 / wide; // its length, counted in half widths
       float t = position.x, x = mix(-1., l + 1., t), a = uTurn - x * wide / max(out2, .02); vec3 d = turned(d0, a), side = normalize(cross(d, cross(k, d)));
-      vec3 at = d + side * position.y * wide; q = vec2(x, position.y); vL = l; ${FAR_AWAY}
+      vec3 at = d + side * position.y * wide; q = vec2(x, position.y); vL = l;
+      // While the sky stands still a bright star has four fine points, upright for whoever looks at it. They need room: the card gets larger.
+      vRays = smoothstep(.16, .55, look.x) * (1. - smoothstep(0., .04, uTrail));
+      if (vRays > 0.) { q = vec2(t * 2. - 1., position.y) * ${RAYS.toFixed(1)}; vec3 rise = normalize(vec3(0., 1., 0.) - d0t * d0t.y); at = d0t + (cross(d0t, rise) * q.x + rise * q.y) * wide; }
+      ${FAR_AWAY}
       float b = look.x * (1. + .28 * sin(uT * (2. + 5. * look.y) + look.y * 80.) * (1. - min(1., uTrail * 3.))) * smoothstep(-.01, .20, d.y); c = mix(vec3(1., .82, .62), vec3(.70, .82, 1.), look.y) * b * uShine / (1. + .10 * min(l, 14.));
-    }`, `varying vec2 q; varying vec3 c; varying float vL; void main() { float x = q.x < 0. ? q.x : max(0., q.x - vL), r = length(vec2(x, q.y)), tail = vL > 1. ? 1. - .75 * clamp(q.x / vL, 0., 1.) : 1.; gl_FragColor = vec4(c * tail * pow(max(0., 1. - r), 1.4), 1.); }`, { ...GLOW, side: THREE.DoubleSide });
+    }`, `varying vec2 q; varying vec3 c; varying float vL, vRays; void main() {
+      if (vRays > 0.) { vec2 s = abs(q); float core = pow(max(0., 1. - length(q)), mix(1.4, 2.6, vRays)) * mix(1., 1.5, vRays), rays = exp(-s.y * 5.2) * pow(max(0., 1. - s.x / ${RAYS.toFixed(1)}), 2.2) + exp(-s.x * 5.2) * pow(max(0., 1. - s.y / ${RAYS.toFixed(1)}), 2.2); gl_FragColor = vec4(c * (core + .22 * rays * vRays), 1.); return; }
+      float x = q.x < 0. ? q.x : max(0., q.x - vL), r = length(vec2(x, q.y)), tail = vL > 1. ? 1. - .75 * clamp(q.x / vL, 0., 1.) : 1.; gl_FragColor = vec4(c * tail * pow(max(0., 1. - r), 1.4), 1.); }`, { ...GLOW, side: THREE.DoubleSide });
 
   // ---------- the star that does not move, and the ring of breath around it ----------
   layer('the star', new THREE.PlaneGeometry(2, 2), 9.6, /* glsl */`varying vec2 q; void main() { q = position.xy; vec3 at = ${vec(POLE)} + (${vec(SIDE)} * position.x + ${vec(UP)} * position.y) * .30; ${FAR_AWAY} }`, /* glsl */`

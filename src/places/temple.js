@@ -9,6 +9,7 @@
 //   floorAt, canStand, surfaceAt, blocks         where the player can walk
 //   voice(ctx)        the Voice button was pressed       lessons(ctx)     controls to teach after walking and looking
 //   goal(ctx)         { mark: [x, y, z] } where the marker firefly waits while nothing is near, or null
+//   fireflies()       false by day, in places where the wind shows the way instead (src/wind.js); may be missing
 //   sounds            names of its clips; what the next place does not need is forgotten
 //   bed               the loops one hears when a scene begins, for example { rain: .8 }
 //   files             addresses of everything it loads, to be fetched while the place before it is played; or a function that gets the name of the scene

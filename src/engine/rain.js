@@ -7,7 +7,7 @@ import { rng } from '../world.js';
 const BOX = 11.5, HIGH = 7;      // metres: the piece of air around the camera that is filled with rain
 const AHEAD = 3.6;             // most of it in front of him, where he looks
 const SPEED = 9;               // metres a second
-const MOST_ROOFS = 3;
+const MOST_ROOFS = 4;
 
 const SHARED = /* glsl */`
 uniform float uRain, uPix; uniform vec2 uMiddle; uniform vec4 uRoofs[${MOST_ROOFS}]; uniform float uRoofY[${MOST_ROOFS}];

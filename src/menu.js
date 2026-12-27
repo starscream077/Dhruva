@@ -1,6 +1,7 @@
 // The pause screen and its settings.
 import { save, setSetting, onSetting } from './save.js';
-import { reachedScenes } from './story.js';
+import { reachedScenes, trial, playing } from './story.js';
+import { copyCode, showCode } from './journeys.js';
 
 const ROWS = [
   { name: 'subtitles', label: 'Subtitles', kind: 'switch' },
@@ -53,7 +54,7 @@ const CONTROLS = {
 
 export function createMenu({ phone, onResume, onRestart, onReplay }) {
   const menu = document.getElementById('menu'), resume = document.getElementById('resume');
-  const list = document.getElementById('settings');
+  const list = document.getElementById('settings'), whereWas = document.getElementById('where');
   for (const row of ROWS) {
     if (row.only === 'phone' && !phone) continue;
     const label = make('span', { textContent: row.label });
@@ -63,6 +64,11 @@ export function createMenu({ phone, onResume, onRestart, onReplay }) {
     label.append(note);
     onSetting((name, value) => { if (name === row.name) note.hidden = value === before; });
   }
+  // his journey as a code, to go on with it on another phone or PC. Behind a test link there is none
+  const take = make('small', { hidden: true }), copy = make('button', { type: 'button', textContent: 'Copy the code' });
+  take.setAttribute('role', 'status');
+  copy.onclick = async () => { const done = await copyCode(playing.journey); take.replaceChildren((done ? 'Copied.' : 'Copy this code.') + ' Paste it on the other device, under “Bring back a journey”.', showCode(playing.journey)); take.hidden = false; };
+  if (!trial) list.append(make('div', { className: 'row take' }, make('span', {}, 'Take my journey with me', take), make('div', { className: 'choice' }, copy)));
   // scenes that were reached once can be played again
   const scenes = make('div', { className: 'choice' }), sceneRow = make('div', { className: 'row' }, make('span', { textContent: 'Play again' }), scenes);
   list.append(sceneRow);
@@ -74,7 +80,8 @@ export function createMenu({ phone, onResume, onRestart, onReplay }) {
   resume.onclick = onResume;
   document.getElementById('restart').onclick = onRestart;
   return {
-    open() { listScenes(); menu.hidden = false; list.scrollTop = 0; resume.focus({ preventScroll: true }); },
+    // where: one sentence in his own words that says what he was doing; empty where a place has none
+    open(where = '') { take.hidden = true; whereWas.hidden = !where; whereWas.querySelector('p').textContent = where; listScenes(); menu.hidden = false; list.scrollTop = 0; resume.focus({ preventScroll: true }); },
     close() { menu.hidden = true; document.activeElement?.blur(); },
   };
 }

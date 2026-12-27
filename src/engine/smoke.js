@@ -91,20 +91,20 @@ export function makeSmoke(engine, { inner, outer, squash = 1, fighters, picture,
 // ---------- a wall of river water that crosses the courtyard ----------
 // It runs from `from` to `to` (both z) over the whole width; `at` is where its front is now.
 export function makeSurge(engine, { wide, high = 3.7 }) {
-  const { U } = engine, nx = 60, ny = 16, p = [], index = [], uAt = { value: 0 }, uPower = { value: 0 }, uT = { value: 0 };
+  const { U } = engine, nx = 60, ny = 16, p = [], index = [], uAt = { value: 0 }, uX = { value: 0 }, uWay = { value: 1 }, uLow = { value: 0 }, uPower = { value: 0 }, uT = { value: 0 };
   for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) p.push(i / nx - .5, j / ny, 0);
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const a = j * (nx + 1) + i, b = a + nx + 1; index.push(a, a + 1, b, a + 1, b + 1, b); }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
   g.setIndex(index);
   const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-    name: 'surge', transparent: true, toneMapped: false, side: THREE.DoubleSide, uniforms: { uNoise: U.uNoise, uLit: U.uLit, uLampP: U.uLampP, uAt, uPower, uT },
+    name: 'surge', transparent: true, toneMapped: false, side: THREE.DoubleSide, uniforms: { uNoise: U.uNoise, uLit: U.uLit, uLampP: U.uLampP, uAt, uX, uWay, uLow, uPower, uT }, // uX: its middle; uWay: 1 it runs towards -z, -1 towards +z
     // along v: 0 is the trailing sheet far behind, .55 the back, .8 the crest, 1 the foot of the curl in front
-    vertexShader: /* glsl */`uniform float uAt, uPower, uT; uniform sampler2D uNoise; varying vec3 vW; varying vec2 vQ;
+    vertexShader: /* glsl */`uniform float uAt, uX, uWay, uLow, uPower, uT; uniform sampler2D uNoise; varying vec3 vW; varying vec2 vQ;
       void main() { float x = position.x * ${wide.toFixed(1)}, v = position.y, n = textureLod(uNoise, vec2(position.x * 1.3, uT * .13), 0.).r - .5, m = textureLod(uNoise, vec2(position.x * 4.1 + v * .3, uT * .4), 0.).g - .5;
         float H = ${high.toFixed(1)} * uPower * (1. + .35 * n - .55 * pow(abs(position.x) * 2., 4.)), z, y;
         if (v < .55) { float k = v / .55; z = 7.5 * (1. - k) + 1.6; y = H * (.06 + .55 * k * k * k); } else if (v < .80) { float k = (v - .55) / .25; z = 1.6 * (1. - k) - .35 * k; y = H * mix(.61, 1., sin(k * 1.5708)); } else { float k = (v - .80) / .20; z = -.35 - .75 * sin(k * 2.4) + .55 * k; y = H * (1. - k * k); }
-        y += m * .30 * smoothstep(0., .5, v) * uPower; vW = vec3(x, max(y, .02), uAt + z + 1.4 * n + m * .3); vQ = vec2(x, v); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`,
+        y += m * .30 * smoothstep(0., .5, v) * uPower; vW = vec3(x + uX, max(y, .02) + uLow, uAt + uWay * (z + 1.4 * n + m * .3)); vQ = vec2(x, v); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); }`,
     fragmentShader: /* glsl */`varying vec3 vW; varying vec2 vQ; uniform sampler2D uNoise; uniform float uT, uPower; uniform vec4 uLit; uniform vec3 uLampP;
       void main() { vec3 N = normalize(cross(dFdx(vW), dFdy(vW))); vec3 V = normalize(cameraPosition - vW); if (dot(N, V) < 0.) N = -N; float a = texture2D(uNoise, vec2(vQ.x * .11, vQ.y * 1.6 - uT * .9)).r, b = texture2D(uNoise, vec2(vQ.x * .37, vQ.y * 4.2 - uT * 1.7)).g, c = texture2D(uNoise, vec2(vQ.x * .9, vQ.y * 9. - uT * 2.6)).b;
         N = normalize(N + vec3(a - .5, b - .5, c - .5) * .9); float rim = pow(1. - max(dot(N, V), 0.), 3.), foam = smoothstep(.50, .74, a * .35 + b * .35 + c * .30 + .34 * smoothstep(.62, .95, vQ.y) + .10 * smoothstep(.12, 0., vQ.y)); vec3 L = uLampP - vW; float d2 = dot(L, L); L /= sqrt(d2);
@@ -114,7 +114,7 @@ export function makeSurge(engine, { wide, high = 3.7 }) {
   mesh.frustumCulled = false;
   mesh.renderOrder = 10.2;
   mesh.visible = false;
-  return { mesh, at: uAt, power: uPower, time: uT };
+  return { mesh, at: uAt, x: uX, way: uWay, low: uLow, power: uPower, time: uT };
 }
 
 // ---------- the ring of breath ----------

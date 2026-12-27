@@ -5,7 +5,9 @@ import { existsSync } from 'node:fs';
 import { read, write, filter, tidy, cut, join, loudness, seconds, forSmallSpeakers } from './sound.mjs';
 
 // Loops: the recording already joins its own end. `src/audio.js` needs .2 s more on both sides, or the join clicks.
-const LOOPS = { stream: -27, night: -28, fire: -27, river: -26, fall_far: -25, fall: -24, scrub: -24, rain: -26, rain_roof: -26, breath: -27, wind: -28, brook: -27, battle: -26, chant: -27 };
+const LOOPS = { stream: -27, night: -28, fire: -27, river: -26, fall_far: -25, fall: -24, scrub: -24, rain: -26, rain_roof: -26, breath: -27, wind: -28, brook: -27, battle: -26, chant: -27, broom: -24, slosh: -26, stew: -27, hooves: -24, teeth: -25, sages_hum: -27, night_drone: -27 };
+// These do not join their own end: only these seconds are used, and the end is blended into the beginning
+const JOINS = { sages_hum: [.1, 9.0, 1.2], night_drone: [2, 50, 4] };
 // Clips: loudness; then, if needed: which part to keep in seconds, a filter, how much of the fading end stays
 const CLIPS = {
   bell: { level: -24, after: 1.1 },
@@ -72,6 +74,20 @@ const CLIPS = {
   giant_step: { level: -19, after: .3, small: -8 },
   giant_roar: { level: -18, after: .5 },
   arrow_burns: { level: -21 },
+  moo: { level: -22, after: .4 },
+  snort: { level: -23 },
+  milk: { level: -24, after: .1 },
+  empty: { level: -23 },
+  boar_grunt: { level: -21, after: .3 },
+  boar_flees: { level: -21, after: .5 },
+  whispers: { level: -26, after: .5 },
+  slap: { level: -21 },
+  laundry: { level: -19, after: .5 },
+  ghee: { level: -21, after: .4 },
+  small_feet: { level: -25 },
+  laugh_grumpy: { level: -20, after: .4 },
+  rhyme: { level: -24, after: 1.5 },
+  chew: { level: -23 },
 };
 const ONLY = process.argv.slice(2); // names to make; without names, everything
 
@@ -84,9 +100,15 @@ function farAway(rumble) {
   const k = 10 ** ((loudness(rumble) - 1 - loudness(soft)) / 20);
   return rumble.slice(0, n).map((v, i) => v + (soft[i] ?? 0) * k);
 }
+function joined(x, from, to, blend) {
+  const all = cut(x, from, to), n = Math.round(blend * 44100), y = all.slice(0, all.length - n);
+  for (let i = 0; i < n; i++) { const k = i / n; y[i] = all[i] * Math.sqrt(k) + all[y.length + i] * Math.sqrt(1 - k); }
+  return y;
+}
 for (const [name, level] of Object.entries(LOOPS)) {
   if (ONLY.length && !ONLY.includes(name)) continue;
   let x = read(`${RAW}${name}.mp3`);
+  if (JOINS[name]) x = joined(x, ...JOINS[name]);
   if (name === 'fall_far') x = farAway(x);
   if (name === 'chant') x = cut(forSmallSpeakers(x, -9), 0, seconds(x));
   const gain = 10 ** ((level - loudness(x)) / 20), whole = seconds(x);

@@ -22,7 +22,7 @@ export const LAYERS = {
   { name: "cup", x: 941, y: 203, w: 191, h: 324 },
   { name: "shade", x: 599, y: 86, w: 215, h: 441 },
   { name: "fan", x: 343, y: 116, w: 199, h: 411 },
-  { name: "fourth", x: 113, y: 182, w: 167, h: 345 }
+  { name: "fourth", x: 113, y: 182, w: 184, h: 345 }
  ],
   s0e: [
   { name: "sage", x: 185, y: 163, w: 256, h: 364 },
@@ -42,5 +42,16 @@ export const LAYERS = {
   s0h: [
   { name: "king", x: 380, y: 149, w: 291, h: 378 },
   { name: "prince", x: 889, y: 114, w: 207, h: 413 }
+ ],
+  c2a: [
+  { name: "traveller", x: 318, y: 117, w: 223, h: 410 }
+ ],
+  c2b: [
+  { name: "traveller", x: 570, y: 207, w: 141, h: 320 }
+ ],
+  c2c: [
+  { name: "traveller", x: 428, y: 238, w: 106, h: 286 },
+  { name: "parrot", x: 838, y: 114, w: 671, h: 467, pivot: [ 1165, 520
+   ] }
  ]
 };

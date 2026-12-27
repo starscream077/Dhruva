@@ -100,6 +100,9 @@ function makeWood() {
   };
 }
 
+// the bow without its string, for whoever else holds it
+export function bowShape() { const wood = makeWood(); wood.bend(0); return wood.g; }
+
 // ---------- the bow ----------
 export async function createBow(ctx, { root, solid }) {
   const { engine, player, input, sound, hud, things, settings, phone, calm } = ctx, { camera, U } = engine;
@@ -189,7 +192,7 @@ export async function createBow(ctx, { root, solid }) {
       crooked(a.aim, i);
       if (what === 'ground') sound.play('steps', .5 * loud, .03, .4); else sound.play('hit_wood', .8 * loud);
     }
-    bow.onLand?.(target, what);
+    bow.onLand?.(target, what, a.tip);
     show(a, i);
   }
 

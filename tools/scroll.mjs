@@ -16,8 +16,11 @@ const GROUND = 526;                            // the line that everybody stands
 //   mask   take what the mask picture shows instead, plus whatever is painted inside the `also` boxes
 //   flip   turn it around: painted facing the wrong way
 //   at     stand it somewhere else: the x of its middle
+//   legs   painted walking the other way than he looks: from this line on, corner by corner in pixels of the finished figure, he is turned around
 //   dark   take only the darkest paint: the spider, not its web
+//   green  a box below the ground line from which only green paint and its dark outline are taken: a tail that hangs down
 //   pivot  the point it turns about, if that is not the middle of its feet
+// The first letter of a name is its scroll: s the first one, c2 the road to the ashram. Bare cloth is only borrowed within one scroll.
 const PANELS = {
   s0a: { queen: { box: [190, 120, 440, GROUND] }, king: { box: [580, 90, 930, GROUND] } },
   s0b: { prince: { box: [225, 100, 545, GROUND] }, boy: { box: [740, 270, 1127, GROUND] } },
@@ -25,12 +28,16 @@ const PANELS = {
   // painted in the wrong order, the cup last; `at` puts each one where it belongs. Two were painted looking away from the prince
   s0d: {
     hand: { poly: [[1208, 306], [1262, 310], [1285, 317], [1284, 334], [1279, 342], [1262, 339], [1250, 344], [1208, 344]], pivot: [1280, 331] }, prince: { box: [1150, 180, 1512, GROUND] },
-    cup: { box: [155, 190, 354, GROUND], at: 1036 }, shade: { box: [350, 87, 580, GROUND], at: 706, flip: true }, fan: { box: [625, 105, 845, GROUND], at: 442 }, fourth: { box: [862, 160, 1045, GROUND], at: 196, flip: true },
+    cup: { box: [155, 190, 354, GROUND], at: 1036 }, shade: { box: [350, 87, 580, GROUND], at: 706, flip: true }, fan: { box: [625, 105, 845, GROUND], at: 442 }, fourth: { box: [862, 160, 1045, GROUND], at: 196, flip: true, legs: [[66, 152], [67, 160], [75, 165], [88, 168], [100, 167], [113, 163], [117, 155]] },
   },
   s0e: { sage: { box: [180, 150, 440, GROUND] }, first: { mask: true, flip: true }, second: { mask: true, flip: true }, king: { box: [965, 165, 1175, GROUND] }, prince: { mask: true, also: [[1300, 268, 1372, 330]] } },
   s0f: { hand: { poly: [[1050, 250], [1135, 250], [1147, 284], [1140, 303], [1117, 307], [1109, 291.5], [1062, 291.5], [1050, 278]], pivot: [1137, 296] }, lounge: { box: [800, 90, 1512, GROUND] } },
   s0g: { sage: { mask: true, also: [[1318, 300, 1356, 545]] } },
   s0h: { king: { box: [365, 150, 690, GROUND] }, prince: { box: [890, 92, 1115, GROUND] } },
+  // the road to the ashram
+  c2a: { traveller: { box: [100, 90, 640, GROUND] } },
+  c2b: { traveller: { box: [330, 180, 620, GROUND], flip: true, at: 640 } },
+  c2c: { traveller: { box: [260, 190, 700, GROUND - 3] }, parrot: { box: [820, 90, 1512, GROUND - 3], pivot: [1165, 520], green: [1300, GROUND - 1, 1512, 598] } },
 };
 const walls = (n, i) => n === 's0c' && i % W > 1150; // the spider hangs on a red wall, not on cloth
 const FLOW = ['s0g'];                          // panels where the picture itself, not cloth, lies behind the figure
@@ -96,6 +103,21 @@ const within = (poly, x, y) => { // is the point inside the many-cornered shape?
 };
 const soften = async (mask, sigma) => sharp(Buffer.from(mask.map(v => v * 255)), { raw: { width: W, height: H, channels: 1 } }).blur(sigma).extractChannel(0).raw().toBuffer();
 
+// Everything under the painted line is turned around, about the middle of that line. The line itself is not quite even, so what
+// hangs from it is moved up or down a little until both halves meet, less and less towards the feet.
+function turnLegs(cut, w, h, line) {
+  const [first, last] = [line[0], line.at(-1)], both = first[0] + last[0], wide = Math.max(w, both + 1), out = Buffer.alloc(wide * h * 4), low = Math.max(...line.map(p => p[1]));
+  const under = x => { const k = line.findIndex(p => p[0] >= x); if (k < 0) return last[1]; if (k === 0) return first[1]; const [ax, ay] = line[k - 1], [bx, by] = line[k]; return ay + (by - ay) * (x - ax) / (bx - ax); };
+  const read = (x, y, c) => { if (x < 0 || x >= w) return 0; const a = Math.max(0, Math.min(h - 1, Math.floor(y))), b = Math.min(h - 1, a + 1), k = Math.max(0, Math.min(1, y - a)); return cut[(a * w + x) * 4 + c] * (1 - k) + cut[(b * w + x) * 4 + c] * k; };
+  for (let x = 0; x < wide; x++) for (let y = 0; y < h; y++) {
+    const from = both - x, turned = Math.max(0, Math.min(1, (y - under(x)) / 2 + .5)), y2 = y + (under(from) - under(x)) * Math.max(0, 1 - Math.max(0, y - under(x)) / (h - low) * 2);
+    const a = x < w ? cut[(y * w + x) * 4 + 3] : 0, b = read(from, y2, 3), alpha = a * (1 - turned) + b * turned, o = (y * wide + x) * 4;
+    for (let c = 0; c < 3; c++) out[o + c] = alpha ? ((x < w ? cut[(y * w + x) * 4 + c] * a : 0) * (1 - turned) + read(from, y2, c) * b * turned) / alpha : read(from, y2, c);
+    out[o + 3] = alpha;
+  }
+  return { cut: out, w: wide };
+}
+
 mkdirSync(OUT, { recursive: true });
 const areas = {};
 for (const n of names) {
@@ -112,7 +134,7 @@ const bare = Object.fromEntries(names.map(n => {
 }));
 function clothBehind(n, i, out) {
   let r = 0, g = 0, b = 0, k = 0;
-  for (const m of names) if (m !== n && bare[m][i]) { r += images[m][i * 3]; g += images[m][i * 3 + 1]; b += images[m][i * 3 + 2]; k++; }
+  for (const m of names) if (m !== n && m[0] === n[0] && bare[m][i]) { r += images[m][i * 3]; g += images[m][i * 3 + 1]; b += images[m][i * 3 + 2]; k++; }
   if (!k) return false;
   out[0] = r / k; out[1] = g / k; out[2] = b / k;
   return true;
@@ -138,7 +160,7 @@ const written = file => { const s = statSync(file).size; bytes += s; return (s /
 for (const n of names) {
   const px = images[n], lifted = new Uint8Array(W * H);
   layers[n] = [];
-  for (const [name, { box, poly, mask: fromMask, also = [], flip, dark, pivot, at }] of Object.entries(PANELS[n])) {
+  for (const [name, { box, poly, mask: fromMask, also = [], flip, dark, green, pivot, at, legs }] of Object.entries(PANELS[n])) {
     const mask = new Uint8Array(W * H);
     const [x0, y0, x1, y1] = box ?? (poly ? [Math.min(...poly.map(p => p[0])), Math.min(...poly.map(p => p[1])), Math.max(...poly.map(p => p[0])), Math.ceil(Math.max(...poly.map(p => p[1])))] : [0, 0, 0, 0]);
     if (dark) {
@@ -170,6 +192,13 @@ for (const n of names) {
       }
     }
 
+    if (green) { // only green, and the dark lines that touch it
+      const [l, t, r, b] = green, is = new Uint8Array(W * H);
+      for (let y = t; y < b; y++) for (let x = l; x < r; x++) { const i = (y * W + x) * 3; if (px[i + 1] > px[i] * 1.02 && px[i + 1] > 45) is[y * W + x] = 1; }
+      const near = grow(is, 4);
+      for (let y = t; y < b; y++) for (let x = l; x < r; x++) { const i = y * W + x; if (is[i] || (near[i] && Math.max(px[i * 3], px[i * 3 + 1]) < 95)) mask[i] = 1; }
+    }
+
     // cut it out with a soft edge, a hair inside the outline so no cloth comes along
     const alpha = await soften(mask, .7);
     let l = W, t = H, r = 0, b = 0;
@@ -179,10 +208,11 @@ for (const n of names) {
       const i = (y + t) * W + (flip ? r - x : x + l), o = (y * w + x) * 4;
       cut[o] = px[i * 3]; cut[o + 1] = px[i * 3 + 1]; cut[o + 2] = px[i * 3 + 2]; cut[o + 3] = alpha[i];
     }
-    await sharp(cut, { raw: { width: w, height: h, channels: 4 } }).webp({ quality: 86, alphaQuality: 90, effort: 6 }).toFile(`${OUT}${n}_${name}.webp`);
-    layers[n].push({ name, x: at === undefined ? l : Math.round(at - w / 2), y: t, w, h, ...(pivot && { pivot }) });
+    const done = legs ? turnLegs(cut, w, h, legs) : { cut, w };
+    await sharp(done.cut, { raw: { width: done.w, height: h, channels: 4 } }).webp({ quality: 86, alphaQuality: 90, effort: 6 }).toFile(`${OUT}${n}_${name}.webp`);
+    layers[n].push({ name, x: at === undefined ? l : Math.round(at - w / 2), y: t, w: done.w, h, ...(pivot && { pivot }) });
     for (let i = 0; i < W * H; i++) lifted[i] |= mask[i];
-    console.log(`  ${n}_${name}  ${w} x ${h}  ${written(`${OUT}${n}_${name}.webp`)}`);
+    console.log(`  ${n}_${name}  ${done.w} x ${h}  ${written(`${OUT}${n}_${name}.webp`)}`);
   }
 
   // fill the places where they stood
@@ -252,6 +282,6 @@ if (existsSync(`${RAW}${LAST}.png`)) {
 
 writeFileSync('src/scroll.layers.js', `// Made by "npm run scroll". Where each lifted figure stands on its panel, in pixels of a ${W} x ${H} panel.
 export const PANEL = ${JSON.stringify({ w: W, h: H, inner: INNER, ground: GROUND })};
-export const LAYERS = ${JSON.stringify(layers, null, 1).replace(/\n\s+(?=[\w"}])/g, ' ').replace(/ "(s0\w)"/g, '\n  $1').replace(/"(\w+)":/g, '$1:')};
+export const LAYERS = ${JSON.stringify(layers, null, 1).replace(/\n\s+(?=[\w"}])/g, ' ').replace(/ "([sc]\d\w)"/g, '\n  $1').replace(/"(\w+)":/g, '$1:')};
 `);
 console.log(`all together ${(bytes / 1e6).toFixed(2)} MB`);

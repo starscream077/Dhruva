@@ -112,11 +112,38 @@ export async function createStormNight(ctx, { root, tex, rain, storm, blocks, la
   function begin() {
     arrange();
     s.began = 0;
+    if (ctx.at) { goesOn(ctx.at === 'tend'); return; }
     player.pace = .5;
     player.burden = true;
     swarm.gather(player.x, player.y - .4, player.z - 1.6);
     storm.wait(2.2);
     speak('s4a', 5);
+  }
+
+  // The two safe points: he has leaves, root and water ('flame'), and the lamp burns ('tend').
+  function goesOn(lit) {
+    const x = .9, z = -.9, look = lit ? aimAt({ x, y: W.PLATFORM + 1.62, z }, RX, W.PLATFORM + .4, RZ) : aimAt({ x, y: W.PLATFORM + 1.62, z }, W.LAMP[0], W.LAMP[1], W.LAMP[2]);
+    Object.assign(s, { step: 'gather', laying: -1, neem: 3, turmeric: 2, leaves: true, root: true, water: true });
+    s.taught.add('ask');
+    lying.place(RX, W.PLATFORM, RZ, T.REST[2]);
+    lying.indoors(true);
+    herBlock[0] = RX;
+    herBlock[1] = RZ;
+    potBlock[1] = -99;
+    pot.hide();
+    root1.hide();
+    player.stand(x, z, W.PLATFORM, look.yaw, look.pitch);
+    player.used = true;
+    storm.wait(3);
+    if (!lit) { s.saved = true; swarm.gather(x, W.PLATFORM + 1.3, z - 1.2); return; }
+    s.step = 'tend';
+    s.flutes = 1;
+    lamp.strike();
+    lying.tired(.1);
+    lying.breathe(1.25);
+    storm.every = [16, 24];
+    storm.distance = 1;
+    sound.mood({ tanpura: .20 }, 3);
   }
 
   // ---------- in his arms ----------
@@ -244,7 +271,7 @@ export async function createStormNight(ctx, { root, tex, rain, storm, blocks, la
       const k = smooth(0, .18, fill.done);
       pot.put(lerp(T.POT[0], SX, k), W.PLATFORM + .42 * k, lerp(T.POT[1], SZ, k), 1.1, .16 * k, 0, 1, k < .1);
     } else if (s.fills) { s.fills = null; if (!s.water) pot.put(T.POT[0], W.PLATFORM, T.POT[1], 1.1); }
-    if (s.step === 'gather' && gathered() && !(s.laying >= 0)) { s.step = 'flame'; quiet(); }
+    if (s.step === 'gather' && gathered() && !(s.laying >= 0)) { s.step = 'flame'; quiet(); if (!s.saved) { s.saved = true; ctx.safe('flame'); } }
     if (s.shed >= 0) shed(dt);
   }
   function shed(dt) { // a few leaves come down on him
@@ -379,6 +406,7 @@ export async function createStormNight(ctx, { root, tex, rain, storm, blocks, la
     }, () => {
       s.film = false;
       s.step = 'tend';
+      ctx.safe('tend');
       sound.mood({ tanpura: .20 }, 9);
       s.carried = false;
       s.flame = 0;

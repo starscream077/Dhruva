@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { loadShape, unloadModel } from './models.js';
 import { belong } from './lit.js';
-import { smooth } from './world.js';
+import { clamp, smooth } from './world.js';
 import { bend } from './creatures.js';
 
 const NAMES = ['bow_hand', 'draw_hand'];
@@ -42,59 +42,126 @@ export async function loadHands(U) {
 
 // ---------- his bare hands at work ----------
 // One model, `open_hand`: a flat right hand, palm down, that points along +z with the arm behind it; the left one is its mirror image.
-// In the graphics chip its fingers curl around things (uCurl, in radians) and its arm runs in a bow to where his shoulder is (uEnd).
+// In the graphics chip its fingers curl around things (uCurl, in radians), and its arm is laid from the wrist to the elbow (uElbow)
+// and from there to the shoulder (uEnd): two straight bones with a joint between them.
 export const WORKING_HAND = 'open_hand';
 const PALM = [0, .046, .095];      // this point of it lies on what he touches
-const SHOULDER = [.25, -.46, .06]; // seen from his eyes: to the right, up, behind
+const SHOULDER = [.21, -.30, .03]; // seen from his eyes: to the right, up, behind
+const FOREARM = .275, UPPER = .30; // metres
+const BENT = 1.13, LEAN = .14;       // the way along his bones is always so much longer than the straight one; how far his shoulders come forward
+const ELBOW = 68 / 180 * Math.PI, WRIST = 68 / 180 * Math.PI; // no joint bends further than this; 0 is a straight arm
+const ARM = { elbow: [.80, -1, .10], lean: LEAN }; // where his elbow points, seen from his eyes, and how far that shoulder may come forward; `honest`: what is too far away he only reaches for, with open fingers. Without it his arm is drawn a little longer
+const JOINT = `
+vec3 turnedAlong(vec3 v, vec3 a, vec3 b) { vec3 c = cross(a, b); return v + cross(c, v) + cross(c, cross(c, v)) / max(.05, 1. + dot(a, b)); } // the shortest turn that brings a to b
+`;
 const WORKS = `
   { vec3 p = transformed, n = objectNormal;
     float finger = smoothstep(.040, .056, p.y) * max(0., p.z - .070), t = finger / .130 * uCurl;
     if (t > .0001) { float r = .130 / uCurl + p.y - .070, c = cos(t), s = sin(t); p.yz = vec2(.070 - .130 / uCurl + r * c, .070 + r * s); n.yz = vec2(n.y * c - n.z * s, n.z * c + n.y * s); }
     if (p.z < 0.) {
-      vec3 a = vec3(0., .060, 0.), b = a - vec3(0., 0., .30 * distance(a, uEnd)); float k = min(1., -p.z / .208);
-      vec3 at = mix(mix(a, b, k), mix(b, uEnd, k), k), z = -normalize(mix(b - a, uEnd - b, k)), x = normalize(cross(vec3(0., 1., 0.), z)), y = cross(z, x); vec2 q = (p.xy - a.xy) * (1. + .30 * k);
-      p = at + x * q.x + y * q.y; n = x * n.x + y * n.y + z * n.z;
+      const float SOFT = .055; // so far before and after the elbow the skin goes round the corner
+      vec3 a = vec3(0., .060, 0.), wrist = a - vec3(0., 0., .030), one = uElbow - wrist, two = uEnd - uElbow; float l1 = length(one), l2 = length(two); one /= l1; two /= l2;
+      float k = min(1., -p.z / .208), s = k < .86 ? k / .86 * (l1 + .030) : l1 + .030 + (k - .86) / .14 * l2, fat = 1. + .16 * smoothstep(.55, 1., k);
+      vec3 at, way; float m = s - .030, e = m - l1; // m: from the wrist on; e: from the elbow on
+      if (m < .035) { float q = clamp((s + .005) / .070, 0., 1.); vec3 from = a + vec3(0., 0., .005), to = wrist + one * .035; at = mix(mix(from, wrist, q), mix(wrist, to, q), q); way = normalize(mix(wrist - from, to - wrist, q)); }
+      else if (e < -SOFT) { at = wrist + one * m; way = one; }
+      else if (e < SOFT) { float q = (e + SOFT) / (2. * SOFT); vec3 from = uElbow - one * SOFT, to = uElbow + two * SOFT; at = mix(mix(from, uElbow, q), mix(uElbow, to, q), q); way = normalize(mix(one, two, q)); }
+      else { at = uElbow + two * e; way = two; }
+      vec3 off = vec3((p.xy - a.xy) * fat, 0.); bool past = e > -SOFT; vec3 first = past ? one : way;
+      off = turnedAlong(off, vec3(0., 0., -1.), first); n = turnedAlong(n, vec3(0., 0., -1.), first);
+      if (past) { off = turnedAlong(off, one, way); n = turnedAlong(n, one, way); }
+      p = at + off;
     }
     transformed = p; objectNormal = n; }`;
+// The light model has few corners along the arm. Around the elbow it needs more: each large triangle there becomes four, twice.
+function finer(g) {
+  for (let round = 0; round < 2; round++) {
+    const names = ['position', 'normal', 'uv'], lists = names.map(name => Array.from(g.attributes[name].array)), sizes = names.map(name => g.attributes[name].itemSize), z = i => lists[0][i * 3 + 2], old = g.index.array, index = [], middles = new Map();
+    const middle = (a, b) => {
+      const key = a < b ? a * 1e6 + b : b * 1e6 + a;
+      if (!middles.has(key)) { middles.set(key, lists[0].length / 3); lists.forEach((l, k) => { for (let c = 0; c < sizes[k]; c++) l.push((l[a * sizes[k] + c] + l[b * sizes[k] + c]) / 2); }); }
+      return middles.get(key);
+    };
+    for (let i = 0; i < old.length; i += 3) {
+      const [a, b, c] = [old[i], old[i + 1], old[i + 2]];
+      if (Math.min(z(a), z(b), z(c)) > -.10) { index.push(a, b, c); continue; } // where it borders on these the arm is straight, so no gap can open
+      const ab = middle(a, b), bc = middle(b, c), ca = middle(c, a);
+      index.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca);
+    }
+    names.forEach((name, k) => g.setAttribute(name, new THREE.Float32BufferAttribute(lists[k], sizes[k])));
+    g.setIndex(index);
+  }
+}
 
 // For a place: const touch = await createTouch(engine, root); then in every frame, for each hand that is busy,
-//   touch.right.reach(x, y, z, out, along, curl)   the palm on that point; `out` points away from the surface, `along` is where the fingers point
+//   touch.right.reach(x, y, z, out, along, curl, most, arm)   the palm on that point; `out` points away from the surface, `along` is where the fingers point; `most`: how far the wrist may bend; `arm`: like ARM
 // and touch.update(dt) once. A hand that nobody has asked for in a frame goes back to where it came from.
 export async function createTouch(engine, root, { indoors = false } = {}) {
   const { U, camera } = engine, X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), basis = new THREE.Matrix4(), back = new THREE.Matrix4();
   const hands = await Promise.all([1, -1].map(async side => {
-    const group = await loadShape(WORKING_HAND, { bright: .74, metal: .9 }), own = { uCurl: { value: .2 }, uEnd: { value: new THREE.Vector3(0, 0, -.6) } };
+    const group = await loadShape(WORKING_HAND, { bright: .74, metal: .9 }), own = { uCurl: { value: .2 }, uElbow: { value: new THREE.Vector3(0, 0, -.3) }, uEnd: { value: new THREE.Vector3(0, -.2, -.5) } };
+    for (const { geometry } of group.children) finer(geometry);
     if (side < 0) for (const { geometry: g } of group.children) { // the mirror image
       for (const name of ['position', 'normal']) { const a = g.attributes[name]; for (let i = 0; i < a.count; i++) a.setX(i, -a.getX(i)); a.needsUpdate = true; }
       const f = g.index; for (let i = 0; i < f.count; i += 3) { const k = f.getX(i); f.setX(i, f.getX(i + 1)); f.setX(i + 1, k); } f.needsUpdate = true;
     }
     const seat = belong(group, U, { indoors });
-    bend(group, 'hand', own, WORKS);
+    bend(group, 'hand', own, WORKS, null, JOINT);
     group.traverse(m => { m.frustumCulled = false; });
     group.visible = group.matrixAutoUpdate = false;
     root.add(group);
-    const at = new THREE.Vector3(), out = new THREE.Vector3(0, 1, 0), along = new THREE.Vector3(0, 0, -1), shoulder = new THREE.Vector3(), origin = new THREE.Vector3();
-    let asked = false, there = 0, curl = .2;
+    const at = new THREE.Vector3(), out = new THREE.Vector3(0, 1, 0), along = new THREE.Vector3(0, 0, -1), shoulder = new THREE.Vector3(), origin = new THREE.Vector3(), wrist = new THREE.Vector3(), elbow = new THREE.Vector3(), line = new THREE.Vector3(), down = new THREE.Vector3(), way = new THREE.Vector3(), turn = new THREE.Quaternion(), bends = { elbow: 0, wrist: 0, long: 1 };
+    let asked = false, there = 0, short = 0, curl = .2, stiff = WRIST, arm = ARM;
     return {
-      group,
+      group, bends, // how far his joints are bent, and how many times longer than in life his arm is drawn, for tests
+      get short() { return short; }, // metres that an honest arm is too short
       get there() { return there; }, // 0 not to be seen, 1 on the spot
-      reach(x, y, z, [ox, oy, oz], [ax, ay, az], bent = .2) { at.set(x, y, z); out.set(ox, oy, oz); along.set(ax, ay, az); curl = bent; asked = true; },
+      reach(x, y, z, [ox, oy, oz], [ax, ay, az], bent = .2, most = WRIST, how = ARM) { stiff = most; arm = how; at.set(x, y, z); out.set(ox, oy, oz); along.set(ax, ay, az); curl = bent; asked = true; },
       update(dt) {
         there += ((asked ? 1 : 0) - there) * (1 - Math.exp(-dt * (asked ? 9 : 7)));
         asked = false;
         group.visible = there > .03;
         if (!group.visible) { there = 0; return; }
-        own.uCurl.value += (Math.max(.02, curl) - own.uCurl.value) * (1 - Math.exp(-dt * 10));
-        shoulder.set(SHOULDER[0] * side, SHOULDER[1], SHOULDER[2]).applyMatrix4(camera.matrixWorld);
+        own.uCurl.value += (Math.max(.02, curl * (1 - .75 * smooth(0, .20, short))) - own.uCurl.value) * (1 - Math.exp(-dt * 10));
         Z.copy(along).normalize();
         Y.copy(out).addScaledVector(Z, -out.dot(Z)).normalize();
-        X.crossVectors(Y, Z);
-        basis.makeBasis(X, Y, Z);
-        origin.set(PALM[0], PALM[1], PALM[2]).applyMatrix4(basis).negate().add(at).lerp(shoulder, (1 - there) ** 1.5);
+        for (let round = 0; ; round++) { // where the arm goes depends on how the hand lies, and the hand may not be bent too far from the arm
+          X.crossVectors(Y, Z);
+          shoulder.set(SHOULDER[0] * side, SHOULDER[1], SHOULDER[2]).applyMatrix4(camera.matrixWorld);
+          basis.makeBasis(X, Y, Z);
+          origin.set(PALM[0], PALM[1], PALM[2]).applyMatrix4(basis).negate().add(at).lerp(shoulder, (1 - there) ** 1.5);
+          group.matrix.copy(basis).setPosition(origin);
+          // the elbow: two bones of known length between wrist and shoulder leave only one circle for it, and it hangs where that circle is lowest
+          wrist.set(0, .060, -.030).applyMatrix4(group.matrix);
+          line.subVectors(wrist, shoulder);
+          let far = line.length();
+          const easy = (FOREARM + UPPER) / BENT; // as far as he can reach with his elbows still bent
+          line.divideScalar(far);
+          if (far > easy) { const lean = Math.min(arm.lean, far - easy); shoulder.addScaledVector(line, lean); far -= lean; } // he leans forward, but never so far that one sees where his arm ends
+          short = arm.honest ? Math.max(0, far - easy) : 0;
+          if (short) { origin.addScaledVector(line, -short); wrist.addScaledVector(line, -short); group.matrix.setPosition(origin); far = easy; }
+          const least = Math.sqrt(UPPER ** 2 + FOREARM ** 2 + 2 * UPPER * FOREARM * Math.cos(ELBOW));
+          if (far < least) { shoulder.addScaledVector(line, far - least); far = least; } // close to his body he takes his shoulder back instead of folding his arm
+          const longer = Math.max(1, far / easy), upper = UPPER * longer, fore = FOREARM * longer, a = (upper ** 2 + far ** 2 - fore ** 2) / (2 * far), h = Math.sqrt(Math.max(0, upper ** 2 - a * a));
+          down.set(arm.elbow[0] * side, arm.elbow[1], arm.elbow[2]).transformDirection(camera.matrixWorld);
+          down.addScaledVector(line, -down.dot(line)).normalize();
+          elbow.copy(shoulder).addScaledVector(line, a).addScaledVector(down, h);
+          way.subVectors(wrist, elbow).normalize();
+          bends.long = longer;
+          bends.wrist = Math.acos(clamp(way.dot(Z), -1, 1));
+          bends.elbow = Math.acos(clamp(way.dot(line.subVectors(elbow, shoulder).normalize()), -1, 1));
+          const over = bends.wrist - stiff;
+          if (over < .01 || round > 5) break;
+          // first the hand turns on what it touches; only what is still missing lifts it
+          const aside = Math.atan2(way.dot(X), way.dot(Z));
+          if (round < 3) turn.setFromAxisAngle(Y, Math.sign(aside) * Math.min(Math.abs(aside), over)); else turn.setFromAxisAngle(X.crossVectors(Z, way).normalize(), over);
+          Z.applyQuaternion(turn); Y.applyQuaternion(turn);
+        }
         seat.place(origin.x, origin.y - 1, origin.z);
-        group.matrix.copy(basis).setPosition(origin);
         group.matrixWorldNeedsUpdate = true;
-        own.uEnd.value.copy(shoulder).applyMatrix4(back.copy(group.matrix).invert());
+        back.copy(group.matrix).invert();
+        own.uElbow.value.copy(elbow).applyMatrix4(back);
+        own.uEnd.value.copy(shoulder).applyMatrix4(back);
       },
     };
   }));

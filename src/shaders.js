@@ -85,8 +85,15 @@ vec3 A = vec3(0.), M = vec3(0.), An = vec3(.5, .5, 1.) * step(close, 0.), Mn = v
 if (mx < 1.) { A += texture2D(tA, u).rgb * (1. - mx); if (close > 0.) An += texture2D(tN, u).xyz * (1. - mx); }
 if (mx > 0.) { A += texture2D(tA, r + .37).rgb * mx; if (close > 0.) { t = texture2D(tN, r + .37).xyz; An += vec3(mat2(.8, -.6, .6, .8) * (t.xy - .5) + .5, t.z) * mx; } }
 float high = smoothstep(uHigh.x, uHigh.y, vW.y + 5. * (q.b - .5)), lw = smoothstep(.30, .62, q.r * .7 + q2.g * .35 + .16 * smoothstep(.6, 2.2, d) - .10) * (1. - high), h = dot(A, vec3(.5));
+float trodden = 0.;
+#ifdef YARD
+  vec2 yu = (xz - uYard.xy) / uYard.z; vec4 yd = texture2D(tYard, clamp(yu, .002, .998)); yd.a *= step(abs(yu.x - .5), .498) * step(abs(yu.y - .5), .498); lw = max(lw, yd.a); // people walk here: no moss
+#endif
 if (lw < .86) { M = texture2D(tC, xz * .36).rgb; if (close > 0.) Mn = texture2D(tMn, xz * .36).xyz; }
 lw = smoothstep(.30, .62, lw * .8 + h * .9 - .06) * (1. - high);
+#ifdef YARD
+  lw = max(lw, yd.a);
+#endif
 vec3 al = mix(M * mix(vec3(.95, .95, .8), vec3(1.02, .92, .56), high), A * mix(vec3(.75, .72, .70), vec3(1.05, .95, .85), q.g), lw); al *= .70 + .55 * q.b;
 vec2 n = (mix(Mn.xy, An.xy, lw) * 2. - 1.) * close; vec3 N2 = normalize(N + vec3(n.x, 0., -n.y) * vec3(1.25, 0., 1.25)); float cav = mix(1., .55 + .75 * smoothstep(.02, .30, h), lw * .7), rgh = mix(Mn.z, An.z, lw); rgh = mix(rgh, .48, smoothstep(.5, .7, q2.b) * .55);
 if (high > 0.) { float trod = high * smoothstep(1.05, .40, d + .55 * (q2.r - .5)); al = mix(al, mix(vec3(.105, .088, .066), vec3(.25, .22, .175), clamp(q2.b * .8 + h * .7 - .1, 0., 1.)), trod * .85); rgh = mix(rgh, .92, trod); }
@@ -95,12 +102,25 @@ if (uWater.w > 0. && over < .40 && vW.z > uWaterFrom.x && abs(vW.x) < uWaterFrom
   float bank = smoothstep(.27, .09, over + .22 * (q2.b - .5)), soak = smoothstep(.17, .03, over + .08 * (q2.r - .5));
   vec3 G = textureGrad(tMn, r * 2.1, sx, sy).xyz; float grain = clamp(q2.b * .5 + dot(textureGrad(tC, r * 2.1, sx, sy).rgb, vec3(.9)) * 1.1, 0., 1.); vec3 sand = mix(vec3(.075, .056, .036), vec3(.27, .22, .155), grain) * (.75 + .5 * q.g);
   al = mix(al, sand, bank); N2 = normalize(mix(N2, normalize(N + vec3(G.x - .5, 0., .5 - G.y) * 1.6), bank)); cav = mix(cav, .7 + .4 * grain, bank); rgh = mix(rgh, .9, bank); al *= 1. - .55 * soak; rgh = mix(rgh, .22, soak); }
-if (uWet > 0.) { float pool = smoothstep(.56, .70, q.b * .55 + q2.r * .5) * smoothstep(.9, .99, N.y); al *= 1. - (.30 + .25 * pool) * uWet; rgh = mix(rgh, mix(.46, .14, pool), uWet); N2 = normalize(mix(N2, N, pool * uWet * .8)); }
+#ifdef YARD // trodden earth under the leaves of a yard. tYard: which way the broom went (red, green), how much still lies there (blue), how much of this is yard (alpha)
+{ vec4 y = yd; al = mix(al, al * vec3(1.42, 1.02, .68), y.a); trodden = y.a * .75;
+  float bare = y.a * smoothstep(.60, .30, y.b + .55 * (h - .30) + .30 * (q2.g - .5)), clean = bare * smoothstep(.35, .02, y.b); vec2 went = y.rg * 2. - 1.; float strong = min(1., length(went) * 1.3);
+  if (bare > 0.) {
+    vec3 earth = mix(vec3(.105, .046, .019), vec3(.205, .104, .049), clamp(q.g * .55 + q2.r * .55 - .05, 0., 1.)) * (.72 + 1.5 * texture2D(tC, xz * 1.3).g); al = mix(al, earth, bare); cav = mix(cav, 1., bare); N2 = normalize(mix(N2, N, bare * .85)); rgh = mix(rgh, .86, bare);
+    // the fine lines that a broom leaves, seen from near
+    float seen = smoothstep(9., 2.5, distance(vW, cameraPosition)) * strong * clean; vec2 side = vec2(-went.y, went.x) / max(length(went), .05); float line = dot(xz, side), a = sin(line * 118. + 5. * q2.b) + .6 * sin(line * 211. + 9. * q2.r);
+    al *= 1. + .085 * a * seen; N2 = normalize(N2 + vec3(side.x, 0., side.y) * cos(line * 118. + 5. * q2.b) * .22 * seen * close); rgh = mix(rgh, .62, clean * .6); trodden = max(trodden, bare);
+  } }
+#endif
+if (uWet > 0.) { float pool = smoothstep(.56, .70, q.b * .55 + q2.r * .5) * smoothstep(.9, .99, N.y) * (1. - .55 * trodden); al *= 1. - (.30 + .25 * pool) * uWet; rgh = mix(rgh, mix(mix(.46, .66, trodden), mix(.14, .24, trodden), pool), uWet); N2 = normalize(mix(N2, N, pool * uWet * .8)); }
 diffuseColor.rgb = al;`;
 export const BARK = /* glsl */`
 vec3 N = normalize(vN); vec2 u = vUv2 * uTile; vec3 al = texture2D(tA, u).rgb, N2 = N; float close = smoothstep(BUMPS * 1.4, BUMPS, distance(vW, cameraPosition));
 if (close > 0.) N2 = bend(N, u, texture2D(tN, u).xy * 2. - 1., close);
 float cav = mix(.55, 1.1, smoothstep(.02, .35, dot(al, vec3(.4)))) * mix(.22, 1., vKv), rgh = .88; // vKv: open sky, less of it inside a crown
+#ifdef STRAW // old thatch: the picture only gives its light and dark
+al = mix(vec3(.105, .068, .033), vec3(.330, .225, .108), clamp(dot(al, vec3(1.5)) * .9 + .55 * (nz(vUv2 * vec2(9., .5)).g - .4), 0., 1.));
+#endif
 float a1 = nz(vW.xz * .21 + vW.y * .05).r, a3 = nz(vec2(vW.x + vW.z, vW.y) * .33).b; al *= (.75 + .5 * a1) * uTint; float ms = smoothstep(.45, .8, .42 * smoothstep(5., 0., vB0y) + N.y * .35 + a1 * .45 + (a3 - .5) * .6 - .06 - uDry);
 al = mix(al, mix(vec3(.030, .046, .008), vec3(.10, .12, .022), a3), ms * .85); al *= 1. - .32 * uWet; rgh = mix(rgh, .52, uWet); diffuseColor.rgb = al;`;
 export const POST_VS = /* glsl */`varying vec2 vU; void main() { vU = uv; gl_Position = vec4(position.xy, 0., 1.); }`;
@@ -154,15 +174,16 @@ varying vec2 vU; uniform sampler2D tIn, tAdd; uniform vec2 uPx; uniform vec4 sI,
 void main() { vec3 s = vec3(0.); for (int i = 0; i < 4; i++) s += tx(tIn, vU + (vec2(i & 1, i >> 1) * 2. - 1.) * uPx, sI).rgb; gl_FragColor = vec4(tx(tAdd, vU, sA).rgb + s * .25 * 1.15, 1.); }`;
 // scene + mist + glow, then film-like colour
 export const FINAL = /* glsl */`
-varying vec2 vU; uniform sampler2D tIn, tMist, tDepth, tBloom; uniform vec2 uPx, uMx, uNF; uniform vec4 sS, sM, sB; uniform float uFade, uExp, uWarm, uColour; float lin(float z) { return uNF.x * uNF.y / (uNF.y - z * (uNF.y - uNF.x)); }
+varying vec2 vU; uniform sampler2D tIn, tMist, tDepth, tBloom; uniform vec2 uPx, uMx, uNF; uniform vec4 sS, sM, sB; uniform float uFade, uExp, uWarm, uColour, uListen; float lin(float z) { return uNF.x * uNF.y / (uNF.y - z * (uNF.y - uNF.x)); }
 vec3 aces(vec3 v) { v = mat3(.59719, .076, .0284, .35458, .90834, .13383, .04823, .01566, .83777) * v; vec3 a = v * (v + .0245786) - .000090537, b = v * (.983729 * v + .432951) + .238081; return clamp(mat3(1.60475, -.10208, -.00327, -.53108, 1.10813, -.07276, -.07367, -.00605, 1.07602) * (a / b), 0., 1.); }
 ` + TX + /* glsl */`
 void main() {
   vec2 c = vU - .5; float z = lin(tx(tDepth, vU, sS).r); vec4 f; 
   if (fwidth(z) < .035 * z) f = tx(tMist, vU, sM); else { f = vec4(0.); float w = 0.; for (int i = 0; i < 4; i++) { vec2 u = vU + (vec2(i & 1, i >> 1) - .5) * uMx; float k = 1. / (.02 + abs(lin(tx(tDepth, u, sS).r) - z) / z); f += tx(tMist, u, sM) * k; w += k; } f /= w; } // at edges, take mist from the right side
   vec3 m = tx(tIn, vU, sS).rgb, n = tx(tIn, vU + vec2(uPx.x, 0.), sS).rgb + tx(tIn, vU - vec2(uPx.x, 0.), sS).rgb + tx(tIn, vU + vec2(0., uPx.y), sS).rgb + tx(tIn, vU - vec2(0., uPx.y), sS).rgb;
-  vec3 x = min(m + clamp(m - n * .25, -m * .5, m * .5) * .35, vec3(60.)) * f.a + f.rgb; x = mix(x, tx(tBloom, vU, sB).rgb * .2, .085); x *= uExp * (1. - .85 * dot(c, c)); x = aces(x);
-  float l = dot(x, vec3(.3, .6, .1)); x = mix(vec3(l), x, uColour); x += (1. - l) * (1. - l) * mix(vec3(-.0010, .0004, .0020), vec3(.0008, .0002, -.0006), uWarm); x = pow(max(x, 0.), vec3(1. / 2.2)); x = mix(x, x * x * (3. - 2. * x), .22); gl_FragColor = vec4(x * uFade, dot(x, vec3(.299, .587, .114))); }`;
+  if (uListen > 0.) f = mix(f, vec4(0., 0., 0., 1.), uListen * smoothstep(1.5, 5., max(m.r, max(m.g, m.b)) - min(m.r, min(m.g, m.b)))); // the mist does not lie on what he hears
+  vec3 x = min(m + clamp(m - n * .25, -m * .5, m * .5) * .35, vec3(60.)) * f.a + f.rgb; x = mix(x, tx(tBloom, vU, sB).rgb * .2, .085); x *= uExp * (1. - .85 * dot(c, c)); float heard = smoothstep(.10, .34, max(x.r, max(x.g, x.b)) - min(x.r, min(x.g, x.b))); x = aces(x);
+  float l = dot(x, vec3(.3, .6, .1)); x = mix(vec3(l), x, uListen > 0. ? mix(uColour, 1.35 * heard, uListen) : uColour); /* while he listens only what he hears keeps its colour */ x += (1. - l) * (1. - l) * mix(vec3(-.0010, .0004, .0020), vec3(.0008, .0002, -.0006), uWarm); x = pow(max(x, 0.), vec3(1. / 2.2)); x = mix(x, x * x * (3. - 2. * x), .22); gl_FragColor = vec4(x * uFade, dot(x, vec3(.299, .587, .114))); }`;
 // smooth jagged edges
 export const EDGES = /* glsl */`
 varying vec2 vU; uniform sampler2D tIn; uniform vec2 uPx; uniform vec4 sI;

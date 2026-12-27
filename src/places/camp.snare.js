@@ -27,7 +27,7 @@ const MODELS = {
 };
 export const SNARE_MODELS = [...Object.keys(MODELS), WORKING_HAND];
 // Joints in metres, for createDeer.
-const DEER = { mid: 0, fore: .27, hind: -.26, hip: .50, belly: .36, knee: .23, neck: [.58, .30], tail: -.40, rest: .55, swing: .46, pace: .80 };
+const DEER = { mid: 0, fore: .27, hind: -.26, hip: .50, belly: .36, knee: .23, tail: -.40, swing: .46, pace: .80 };
 export const SILK = 0xe8d8b4;                 // the cloth of his turban
 const REPEAT = 60;                            // seconds before he may give the same order again
 const SILENCE = 4;                            // seconds in which the blank button does nothing
@@ -272,6 +272,7 @@ export async function createSnare(ctx, { root, tex, fire, rain, storm, blocks, s
     // her left front leg is in the noose
     deer.appear(x + .055 * Math.cos(CAUGHT) - .26 * Math.sin(CAUGHT), ground(x, z), z - .055 * Math.sin(CAUGHT) - .26 * Math.cos(CAUGHT), CAUGHT);
     deer.struggle(1);
+    deer.stays(true); // the silk holds her leg
     deer.watchPlayer(true);
     sound.play('cry', .8);
     storm.wait(99);

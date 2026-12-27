@@ -5,8 +5,8 @@
 //   war drums ────────────┘                 │      `calm` while a loud sound is heard
 //   voices ─────────────────────────────────┴─ out
 // seconds in each loop; the files are .4 s longer so the join cannot be heard
-const LOOPS = { forest: 32, tanpura: 19.2, stream: 20, night: 22, fire: 15, river: 20, fall_far: 20, fall: 20, scrub: 3.5, rain: 20, rain_roof: 20, breath: 8, wind: 20, brook: 20, war_march: 24, battle: 20, chant: 15 };
-const MUSIC = ['tanpura', 'flute', 'flute_river', 'flute_hill', 'flute_dawn', 'war_drums', 'war_march'];
+const LOOPS = { forest: 32, tanpura: 19.2, stream: 20, night: 22, fire: 15, river: 20, fall_far: 20, fall: 20, scrub: 3.5, rain: 20, rain_roof: 20, breath: 8, wind: 20, brook: 20, war_march: 24, hooves: 4, teeth: 5, sages_hum: 7.7, night_drone: 44, battle: 20, chant: 15, broom: 8, slosh: 5, stew: 7 };
+const MUSIC = ['tanpura', 'flute', 'flute_river', 'flute_hill', 'flute_dawn', 'flute_ashram', 'war_drums', 'war_march', 'night_drone', 'rhyme'];
 const DRUMS = ['war_drums', 'war_march'];    // these do not step back for anything
 const LOUD = .6, BEHIND_A_SOUND = .5;        // from this loudness on a sound makes the quiet instruments step back, so far
 const LOUDEST = .85, BEHIND_A_VOICE = .42;   // 7.5 decibels down
@@ -114,6 +114,7 @@ export class Sound {
 
   // side: -1 comes from the left, 1 from the right
   play(name, gain, from = 0, length, to = this.busFor(name), side = 0) {
+    this.heard?.(name, gain); // a place may want to show where a sound comes from (src/ears.js)
     if (!this.context || !this.clips[name]) return null;
     if (gain >= LOUD && to === this.world) this.stepBack(Math.min(length ?? 9, this.clips[name].duration - from, 3));
     const source = this.context.createBufferSource(), volume = this.context.createGain();
@@ -135,6 +136,19 @@ export class Sound {
   }
 
   has(name) { return !!this.clips[name]; }
+
+  // Whoever is speaking now stands over there. Call it often: side -1 is fully left, 1 fully right.
+  comesFrom(side) {
+    const voice = this.speaking;
+    if (!voice || !this.context.createStereoPanner) return;
+    if (!voice.pan) {
+      voice.pan = this.context.createStereoPanner();
+      voice.volume.disconnect();
+      voice.volume.connect(voice.pan).connect(this.voices);
+      voice.pan.pan.value = side;
+    }
+    voice.pan.pan.setTargetAtTime(side, this.context.currentTime, .1);
+  }
 
   // Plays a recorded line. Only one person speaks at a time.
   speak(id) {

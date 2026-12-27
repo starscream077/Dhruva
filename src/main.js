@@ -15,19 +15,23 @@ import { createInput } from './input.js';
 import { createHud } from './hud.js';
 import { createMenu } from './menu.js';
 import { createScroll } from './scroll.js';
-import { save, onSetting, startOver } from './save.js';
+import { createJourneys } from './journeys.js';
+import { save, onSetting, askToKeep, canSave, journeys as kept } from './save.js';
 import * as FIRST from './scroll.score.js';
 import * as WAR from './scroll.war.js';
 import * as LAST from './scroll.last.js';
-import { SCENES, sceneById, sceneAfter, savedScene, askedScene, reach, finished, createSay } from './story.js';
+import * as ROAD from './scroll.road.js';
+import * as FLAME from './scroll.flame.js';
+import { SCENES, sceneById, sceneAfter, askedScene, trial, latest, target, describe, goOnWith, newJourney, playAgain, playing, reach, finished, rests, createSay } from './story.js';
 import { fillScreen, keepAwake, letSleep, toggleFullScreen, whenScreenShrinks, isPhone, isApple, isInstalled } from './screen.js';
+import ashram from './places/ashram.js';
 import camp from './places/camp.js';
 import gate from './places/gate.js';
 import hill from './places/hill.js';
 import river from './places/river.js';
 import temple from './places/temple.js';
 
-const PLACES = { camp, river, temple, hill, gate }; // every built place, by the name that story.js uses
+const PLACES = { camp, river, temple, hill, gate, ashram }; // every built place, by the name that story.js uses
 
 const $ = id => document.getElementById(id), page = document.body.classList;
 const still = !!window.__still; // set by "npm run shot": hold still for a picture
@@ -44,12 +48,15 @@ const placeOf = scene => PLACES[playedIn(scene).place];
 const rest = () => new Promise(r => setTimeout(r, 0)); // lets the loading bar move
 function progress(share, text) {
   $('bar').style.setProperty('--f', share);
+  $('between').style.setProperty('--f', share);
   if (text) $('stage').textContent = text;
 }
 function fail(text) {
   page.remove('ready', 'begun', 'playing', 'paused', 'painted');
   $('stage').textContent = text;
   $('bar').hidden = true;
+  $('between').classList.remove('show');
+  page.remove('travels');
 }
 
 async function start() {
@@ -65,15 +72,18 @@ async function start() {
   const input = createInput({ canvas, stick: $('stick'), buttons: hud, phone, settings });
   const marker = makeMarker(engine);
   scene.add(marker.dot);
-  const tools = { engine, sound, hud, say, calm }, books = { first: createScroll(tools, FIRST), war: createScroll(tools, WAR), last: createScroll(tools, LAST) };
+  const tools = { engine, sound, hud, say, calm }, books = { first: createScroll(tools, FIRST), war: createScroll(tools, WAR), last: createScroll(tools, LAST), road: createScroll(tools, ROAD), flame: createScroll(tools, FLAME) };
+  const closing = scroll => scroll === books.last || scroll === books.flame; // the scrolls that end a chapter (`last` in story.js)
   let scroll = books.first; // the one that is shown, or was shown last
-  const ctx = { engine, pipeline, sound, player, things, hud, input, settings, say, phone, calm, progress, rest, goTo, film, wipe, finish };
+  const ctx = { engine, pipeline, sound, player, things, hud, input, settings, say, phone, calm, progress, rest, goTo, film, wipe, finish, safe, at: null, bits: 0 };
   const asked = askedScene();
+  const saved = i => target(kept()[i]); // where the journey in this place goes on: { scene, at, bits }, or null
   // the place where the player will go on, or the forest behind the title; test pictures ask for another one, by the name of a scene or of a place
-  const wish = still && window.__place, first = playedIn((still ? sceneById(wish) ?? SCENES.find(s => s.place === wish) : asked.scene ?? savedScene()) ?? SCENES[0]);
+  const wish = still && window.__place, first = playedIn((still ? sceneById(wish) ?? SCENES.find(s => s.place === wish) : asked.scene ?? saved(latest())?.scene) ?? SCENES[0]);
   let place = placeOf(first);
   let openFor = null; // the scene that `place` was built for: the camp is used twice, and looks different the second time
-  let mist = null; // a change of place that is under way: { to, thick, closing, waiting }
+  let openWith = -1;  // and the journey: some things are built according to what he has done
+  let mist = null; // a change of place that is under way: { to, at, bits, thick, closing, waiting }
 
   function draw(time, everything, target = null) {
     place.light(ctx, time);
@@ -88,6 +98,7 @@ async function start() {
   // Builds a place for a scene and gets the graphics card ready for it. The place finds the name of the scene in ctx.scene.
   async function open(next, played) {
     openFor = ctx.scene = playedIn(played).id;
+    openWith = playing.place;
     await next.build(ctx);
     if (!pipeline.ready) pipeline.resize();
     progress(.95);
@@ -101,7 +112,7 @@ async function start() {
     engine.sweep(); // what the place before has left behind and this one did not need
   }
 
-  const stands = scene => placeOf(scene) === place && openFor === playedIn(scene).id; // is it ready for this scene?
+  const stands = scene => placeOf(scene) === place && openFor === playedIn(scene).id && (openWith === playing.place || !scene.place); // is it ready for this scene?
 
   // Fetches the files of the next place while this one is played, one by one and without hurry. The browser keeps them.
   const fetched = new Set();
@@ -158,26 +169,29 @@ async function start() {
   let filmThen = null;         // what follows a film in the middle of a scene; null: the scene is over
 
   // Must run straight from the tap: full screen, sound and hiding the mouse are refused otherwise.
-  function begin(scene, fresh) {
+  function begin({ scene, at = null, bits = 0 }) {
     if (mode !== 'title') return;
+    $('note').hidden = true;
     keepAwake();
     fillScreen();
     input.hideMouse();
     sound.start();
-    if (fresh) startOver();
     page.add('begun');
-    if (stands(scene)) enterScene(scene);
-    else { mode = 'travel'; mist = { to: scene, thick: 0, closing: true, waiting: false }; }
+    if (stands(scene)) enterScene(scene, at, bits);
+    else { mode = 'travel'; mist = { to: scene, at, bits, thick: 0, closing: true, waiting: false }; }
     // Whoever goes on from a saved scene does not see the scroll: give its memory back.
     if (scene.id !== 'scroll') books.first.load().then(() => { if (current === scene && mode !== 'title') books.first.free(place.sounds); }, () => {});
   }
 
-  // Starts a scene in the place that is already open.
-  function enterScene(scene) {
-    reach(scene.id);
+  // Starts a scene in the place that is already open, at its beginning or at one of its safe points (`points` in story.js).
+  function enterScene(scene, at = null, bits = 0) {
+    if (!at || scene.points?.[at] !== undefined) reach(scene.id, at, bits);
+    openWith = playing.place;
     current = scene;
+    ctx.at = at;
+    ctx.bits = bits;
     modeTime = 0;
-    if (scene.scroll) {
+    if (scene.scroll && !at) {
       scroll = books[scene.scroll];
       mode = 'scroll';
       page.add('painted');
@@ -199,7 +213,7 @@ async function start() {
   // The torn end of the scroll becomes the forest, and we are already walking into it.
   function scrollEnds() {
     if (mode !== 'scroll') return;
-    if (scroll === books.last) { chapterEnds(); return; }
+    if (closing(scroll)) { chapterEnds(); return; }
     if (current.place) { // the scene begins where its scroll ends
       page.remove('painted', 'skippable');
       hud.setVoice(current.voice ?? 'Command', true);
@@ -212,6 +226,7 @@ async function start() {
     }
     const next = sceneAfter('scroll');
     reach(next.id);
+    ctx.at = null;
     current = next;
     page.remove('painted', 'skippable');
     hud.setVoice(next.voice ?? 'Command', true);
@@ -261,17 +276,19 @@ async function start() {
     hud.clear();
     page.remove('playing');
     page.add('painted');
-    scroll = books.last;
+    scroll = books[current.last];
     scroll.load().catch(e => { console.error(e); chapterEnds(); });
     scroll.begin();
     newPaper();
   }
   function chapterEnds() {
     if (mode === 'title') return;
-    finished();
+    const { chapter } = current, first = finished(chapter);
+    journeys.offer(first); // to keep it safe, once
     backToTitle();
     letSleep();
     page.add('ended');
+    $('end').querySelector('p').textContent = `End of the ${['first', 'second'][chapter - 1] ?? 'last'} scroll.`;
     $('end').hidden = false;
   }
 
@@ -279,7 +296,7 @@ async function start() {
   function play() {
     mode = 'play';
     setTimeout(() => { if (mode === 'play') fetchAhead(current); }, 20000);
-    if (current.last) books.last.load().catch(e => console.error(e)); // it must be there when he goes down the path
+    if (current.last) books[current.last].load().catch(e => console.error(e)); // it must be there when he goes down the path
     place.cameraJumped();
     input.release();
     input.on = !paused;
@@ -325,6 +342,9 @@ async function start() {
     hud.hint(`Next comes: ${SCENES[SCENES.indexOf(current) + 1]?.name.toLowerCase() ?? 'the end'}. It is still being built.`, 14);
   }
 
+  // The scene has come to a point from which it can go on another time. `bits`: up to four small things it has to know then.
+  function safe(at, bits = 0) { if (mode !== 'title') reach(current.id, at, bits); }
+
   // Goes to another scene. Mist thickens, the place is exchanged behind it, and the mist thins again.
   function goTo(id) {
     if (mist || mode === 'title') return;
@@ -340,31 +360,41 @@ async function start() {
     U.uThick.value = mist.thick ** 3 * 1.6;
     if (mist.closing && mist.thick === 1) {
       mist.waiting = true;
-      const { to } = mist; // after this frame, so that nothing is taken apart while it is being drawn
-      setTimeout(() => changePlace(to).catch(e => { console.error(e); fail('The next place could not load. Check your connection and reload.'); }));
+      const { to, at, bits } = mist; // after this frame, so that nothing is taken apart while it is being drawn
+      setTimeout(() => changePlace(to, at, bits).catch(e => { console.error(e); fail('The next place could not load. Check your connection and reload.'); }));
     } else if (!mist.closing && mist.thick === 0) mist = null;
   }
-  async function changePlace(scene) {
+  // While there is nothing to see yet, a sentence says where he is going (`way` in story.js).
+  let told = null;
+  function tellWay() {
+    const place = mist?.closing && (mist.fresh || !stands(mist.to)), to = place ? mist.to : mode === 'scroll' && !scroll.ready ? current : null;
+    if (to === told) return;
+    told = to;
+    const box = $('between');
+    if (to) { box.firstElementChild.textContent = to.way ?? 'The mist is moving'; box.classList.toggle('bare', !place); if (place) progress(0); }
+    box.classList.toggle('show', !!to);
+    page.toggle('travels', !!to);
+  }
+  async function changePlace(scene, at, bits) {
     const job = mist, before = place.sounds, next = placeOf(scene);
     if (!stands(scene) || mist.fresh) {
       sound.only(scene.silent ? {} : { forest: .35 }, 2);
-      if (!scene.silent) hud.hint('The mist is moving', 60);
       place.leave(ctx);
-      if (!scene.last) books.last.free(place.sounds);
+      if (!scene.last) { books.last.free(place.sounds); books.flame.free(place.sounds); }
       await open(next, scene);
       sound.forget(before.filter(name => !next.sounds.includes(name)));
       place.cameraJumped();
-      if (scene.scroll && scene.place) await books[scene.scroll].load().catch(e => console.error(e));
+      if (scene.scroll && scene.place && !at) await books[scene.scroll].load().catch(e => console.error(e));
     } else place.reset();
     if (mist !== job) return; // the player went back to the title meanwhile
     mist.waiting = false;
     mist.closing = false;
-    hud.hideHint();
-    enterScene(scene);
+    enterScene(scene, at, bits);
     if (pauseSoon) { pauseSoon = false; pause(); }
   }
 
   function backToTitle() {
+    rests();
     mode = 'title';
     modeTime = 0;
     input.on = false;
@@ -376,9 +406,11 @@ async function start() {
     sound.only(place.bed ?? BED, 2);
     if (paper) paintIsGone();
     books.last.free(place.sounds);
+    books.flame.free(place.sounds);
     if (scroll !== books.first) { scroll.free(place.sounds); scroll = books.first; }
     paint = 0;
     mist = null;
+    tellWay();
     U.uThick.value = 0;
     place.reset();
     place.cameraJumped();
@@ -387,24 +419,40 @@ async function start() {
     prepareScroll();
   }
 
-  // What the title offers: go on from the last scene, or start from the beginning.
+  // What the title offers: go on with the journey that was played last, or begin a new one. Behind a test link: that scene, and nothing is saved.
   function offerStart() {
-    const saved = asked.scene ?? savedScene();
-    $('continue').hidden = !saved;
+    const i = latest(), any = !trial && i >= 0, on = trial ? !!asked.scene : any && !!saved(i);
+    $('continue').hidden = !on;
     $('continue').textContent = asked.scene ? `Test: ${asked.scene.name}` : 'Continue';
-    $('enter').textContent = saved ? 'Start again' : 'Enter the forest';
-    page.toggle('saved', !!saved);
+    $('enter').textContent = trial ? 'Start again' : any ? 'New journey' : 'Enter the forest';
+    $('which').hidden = !(on && any);
+    if (any) $('which').textContent = describe(kept()[i]);
+    $('journeys').hidden = trial;
+    $('journeys').textContent = any ? 'My journeys' : 'Bring back a journey';
+    page.toggle('saved', on);
     if (asked.problem) hud.hint(asked.problem, 12);
+    if (trial) tell('A test link: nothing here is saved.');
+    else if (!canSave() && !toldOnce) { toldOnce = true; tell('This browser can\'t save your journey. Keep this page open until you have finished.'); }
+    if (any && !still) askToKeep();
   }
+  let toldOnce = false; // that nothing can be saved here
+  function tell(text) { $('note').textContent = text; $('note').hidden = false; }
   // the card at the end of the chapter, and the credits behind it
   function closeCard() { page.remove('ended'); $('end').hidden = true; $('credits').hidden = true; }
-  $('again').onclick = () => { closeCard(); startNew(); };
+  $('again').onclick = () => startNew();
   $('show-credits').onclick = $('pause-credits').onclick = () => { $('credits').hidden = false; $('credits').scrollTop = 0; $('close-credits').focus({ preventScroll: true }); };
   $('close-credits').onclick = () => { $('credits').hidden = true; $($('end').hidden ? 'resume' : 'again').focus({ preventScroll: true }); };
   $('to-title').onclick = closeCard;
 
-  const goOn = () => begin(asked.scene ?? savedScene(), false);
-  const startNew = () => begin(SCENES[0], true);
+  // All of these run straight from a tap.
+  const journeys = createJourneys({
+    onGo(i) { closeCard(); const to = goOnWith(i); if (to) begin(to); },
+    onNew(i) { closeCard(); newJourney(i); begin({ scene: SCENES[0] }); },
+    onAgain(i) { closeCard(); goOnWith(i); playAgain(); begin({ scene: SCENES[0] }); }, // a finished one: only looked at once more
+    onChange() { openWith = null; if (mode === 'title') offerStart(); }, // another journey lies in one of the places now
+  });
+  const goOn = () => { if (asked.scene) begin({ scene: asked.scene, at: asked.at }); else journeys.go(latest()); };
+  const startNew = () => { if (trial) { closeCard(); begin({ scene: SCENES[0] }); } else journeys.begin(); }; // asks first if there is a journey already
 
   // The scroll is fetched while the title is showing, so that Start never has to wait for it.
   function prepareScroll() { if (!still) books.first.load().catch(e => console.error(e)); }
@@ -418,13 +466,15 @@ async function start() {
       closeMenu();
       sound.resume();
       backToTitle();
-      begin(scene, false);
+      playAgain(); // his journey stays where it is
+      begin({ scene });
     },
   });
 
   let pauseSoon = false; // asked for a pause while a new place was being built
   function pause() {
     if (paused || mode === 'title') return;
+    rests();
     if (mist?.waiting) { pauseSoon = true; return; }
     paused = true;
     input.on = false;
@@ -433,7 +483,7 @@ async function start() {
     sound.pause();
     letSleep();
     page.add('paused');
-    menu.open();
+    menu.open(mode === 'play' ? place.where?.() : '');
   }
   function closeMenu() {
     paused = false;
@@ -465,10 +515,11 @@ async function start() {
   $('tip').hidden = !(isPhone && isApple && !isInstalled);
   $('enter').onclick = startNew;
   $('continue').onclick = goOn;
+  $('journeys').onclick = () => { if (latest() < 0) journeys.bringBack(); else journeys.show(); };
   $('pause').onclick = pause;
   $('skip').onclick = () => scroll.skip();
   addEventListener('keydown', e => {
-    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || journeys.open) return; // he may be typing a code
     if (e.code === 'KeyF') toggleFullScreen();
     if (e.code === 'Escape' && (mode === 'arrive' || mode === 'scroll')) pause();
     if (mode === 'scroll' && !paused && (e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); scroll.skip(); }
@@ -503,6 +554,7 @@ async function start() {
       show(true);
       return false;
     }
+    tellWay();
     if (mist?.waiting) return false; // a new place is being built behind the mist
     clock += dt;
     modeTime += dt;
@@ -552,7 +604,7 @@ async function start() {
       place.update(ctx, dt);
       if (!mist && filmStep(modeTime)) filmEnds();
     }
-    marker.update(dt, mode === 'play' && !mist ? things.current ?? place.goal?.(ctx) : null);
+    marker.update(dt, mode === 'play' && !mist && (place.fireflies?.() ?? true) ? (things.current?.mark ? things.current : place.goal?.(ctx)) : null);
     show();
     return paint <= 0;
   }
@@ -593,7 +645,7 @@ async function start() {
     return;
   }
   if (import.meta.env.DEV) { // only while developing
-    window.game = { ctx, books, get scroll() { return scroll; }, pace, frame, get place() { return place; }, now: () => ({ mode, paused, clock, paint, mist: !!mist }), rebuild(id) { goTo(id); mist.fresh = true; } };
+    window.game = { ctx, books, get scroll() { return scroll; }, pace, frame, get place() { return place; }, now: () => ({ mode, paused, clock, paint, mist: !!mist, scene: current?.id, at: ctx.at }), playing, rebuild(id) { goTo(id); mist.fresh = true; } };
   }
   Object.keys(settings).forEach(apply);
   onSetting(apply);

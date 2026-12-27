@@ -35,13 +35,18 @@
     <button id="enter">Enter the forest</button>
     <button id="continue" hidden>Continue</button>
   </div>
+  <p id="which" hidden></p>
+  <button id="journeys">Bring back a journey</button>
+  <p id="note" role="status" hidden></p>
   <p id="tip" hidden>For full screen on an iPhone, tap Share, then Add to Home Screen.</p>
 </main>
 
+<div id="between" role="status"><p></p><i></i></div>
 <p id="hint" role="status"></p>
 <p id="turn">Turn your phone sideways.</p>
 <p id="subtitle" aria-live="polite"><b></b><span></span></p>
 
+<div id="blindfold" aria-hidden="true"></div>
 <section id="ask" aria-label="A question" hidden><p></p><div></div></section>
 
 <div id="hurt" aria-hidden="true"></div>
@@ -62,6 +67,7 @@
 <section id="menu" aria-label="Paused" hidden>
   <div id="choices">
     <h2>Paused</h2>
+    <div id="where" hidden><h3>Where was I?</h3><p></p></div>
     <button id="resume">Resume</button>
     <button id="restart">Back to the title</button>
     <button id="pause-credits">Credits</button>
@@ -72,11 +78,24 @@
 <section id="end" aria-label="The end of the first scroll" hidden>
   <h2>Dhruva</h2>
   <p>End of the first scroll.</p>
+  <div id="safe" hidden>
+    <h3>Keep your journey safe</h3>
+    <button id="safe-code">Copy the code</button>
+    <button id="safe-file">Save it as a file</button>
+    <p id="safe-said" role="status"></p>
+  </div>
   <div>
     <button id="again">Play again</button>
     <button id="show-credits">Credits</button>
     <button id="to-title">Title</button>
   </div>
+</section>
+
+<section id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" hidden>
+  <h2 id="sheet-title"></h2>
+  <p id="sheet-said" role="status"></p>
+  <div id="sheet-body"></div>
+  <div id="sheet-buttons"></div>
 </section>
 
 <section id="credits" aria-label="Credits" hidden>

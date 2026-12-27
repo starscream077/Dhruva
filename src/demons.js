@@ -28,8 +28,9 @@ const TOUGH = 2;                        // arrows; one at full draw in the chest
 
 const turnTo = (from, to, most) => { const d = Math.atan2(Math.sin(to - from), Math.cos(to - from)); return from + clamp(d, -most, most); };
 
-export async function createDemon(engine, { sound, steer }) {
-  const { U } = engine, model = await loadModel('demon_small'), { object, mixer, clips } = model, group = new THREE.Group(), seat = belong(object, U, { radius: .55 });
+// What he looks like: cracks and eyes that glow, and how he burns away. Also for those who only throw things (src/throwers.js).
+export function dressDemon({ U }, object) {
+  const group = new THREE.Group(), seat = belong(object, U, { radius: .55 });
   const u = { uGlow: { value: 0 }, uGone: { value: 0 }, uHurt: { value: 0 }, uLow: { value: new THREE.Vector3() }, uWide: { value: new THREE.Vector3(1, 1, 1) } };
   const bones = {};
   object.traverse(o => {
@@ -61,6 +62,11 @@ export async function createDemon(engine, { sound, steer }) {
   });
   group.add(object, seat.shade);
   group.visible = false;
+  return { group, seat, bones, u };
+}
+
+export async function createDemon(engine, { sound, steer }) {
+  const model = await loadModel('demon_small'), { object, mixer, clips } = model, { group, seat, bones, u } = dressDemon(engine, object);
 
   const embers = makeEmbers({ count: EMBERS, lasts: BREAKS * .75 }), { chance } = embers, v = new THREE.Vector3();
   group.add(embers.dots);

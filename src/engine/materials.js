@@ -42,6 +42,9 @@ float skyShine(float nv, float r) { vec4 q = r * vec4(-1., -.0275, -.572, .022) 
 const fragment = kind => /* glsl */`
 varying vec3 vW, vN; varying vec2 vUv2; varying vec4 vBk; varying float vPo, vB0y, vKv; flat varying float vRow;
 uniform sampler2D tA, tN, tC, tMn, uGloss; uniform vec2 uTile; uniform vec3 uTint; uniform float uDry, uGlossy;
+#ifdef YARD
+  uniform sampler2D tYard; uniform vec3 uYard;
+#endif
 #include <common>
 #define ENVMAP_TYPE_CUBE_UV
 #ifdef SLOW
@@ -96,6 +99,8 @@ void main() {
 //   wind        how far leaves sway in metres   tall    how far a plant leans its light lookup towards the lamp
 //   dry         less moss; 1 is none at all
 //   paved       a floor of slabs with open joints
+//   straw       old thatch, for bark and leaves
+//   yard        { map, at: [x, z, size] } ground that can be swept, see src/sweeping.js
 // For leaves only (they are drawn by leaves.js):
 //   map         the picture, leaves.webp or grass.webp       light   the second one, leaves_n.webp       near   the full version, for what is close
 //   tree        a crown: every piece knows how much sky it sees      soft   small undergrowth, darker at its foot
@@ -107,7 +112,7 @@ export function dress(engine, kind, o = {}) {
     name: kind, toneMapped: false, shadowSide: THREE.DoubleSide, vertexShader: VERTEX, fragmentShader: fragment(kind),
     defines: {
       CUBEUV_TEXEL_WIDTH: (1 / (3 * Math.max(2 ** most, 112))).toFixed(9), CUBEUV_TEXEL_HEIGHT: (1 / height).toFixed(9), CUBEUV_MAX_MIP: most.toFixed(1),
-      ...(kind !== 'bark' && !engine.slow && { GLOSS: 1 }), ...(o.baked && { STATIC: 1 }), ...(o.paved && { PAVED: 1 }), ...(engine.slow && { SLOW: 1 }),
+      ...(kind !== 'bark' && !engine.slow && { GLOSS: 1 }), ...(o.baked && { STATIC: 1 }), ...(o.paved && { PAVED: 1 }), ...(o.yard && { YARD: 1 }), ...(o.straw && { STRAW: 1 }), ...(engine.slow && { SLOW: 1 }),
     },
     uniforms: {
       ...engine.U,
@@ -115,6 +120,7 @@ export function dress(engine, kind, o = {}) {
       uTall: { value: o.tall ?? 0 }, uDry: { value: o.dry ?? 0 },
       uTile: { value: new THREE.Vector2(...(o.tile ?? [1, 1])) }, uTint: { value: new THREE.Color(...(o.tint ?? [1, 1, 1])) },
       tA: { value: o.a }, tN: { value: o.n }, tC: { value: o.c ?? null }, tMn: { value: o.mn ?? null },
+      ...(o.yard && { tYard: { value: o.yard.map }, uYard: { value: new THREE.Vector3(...o.yard.at) } }),
     },
   });
 }

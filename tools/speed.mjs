@@ -12,7 +12,7 @@ import { sceneById } from '../src/story.js';
 const option = (name, fallback) => { const i = process.argv.indexOf('--' + name); return i > 0 ? process.argv[i + 1] : fallback; };
 const scene = sceneById(option('scene', 'camp')), only = option('things');
 const known = VIEWS[scene?.id] ?? VIEWS[scene?.place];
-if (!scene?.built || !known) { console.log('There is no such scene yet, or it has no views in tools/views.mjs.'); process.exit(1); }
+if (!scene || !known) { console.log('There is no such scene yet, or it has no views in tools/views.mjs.'); process.exit(1); }
 const views = Object.entries(known).filter(([name]) => !only || name === only);
 if (!views.length) { console.log(`Known views: ${Object.keys(known).join(', ')}`); process.exit(1); }
 

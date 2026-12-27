@@ -182,9 +182,9 @@ export default {
     const flicker = 1 + .10 * Math.sin(time * 7.3) * Math.sin(time * 3.1 + 1) + .07 * Math.sin(time * 13.7) + .04 * Math.sin(time * 23.1), fire = NIGHT.fire + (WASHED.fire - NIGHT.fire) * k;
     mix(U.uSunC.value, 'sun');
     sun.color.copy(U.uSunC.value);
-    mix(U.uSkyC.value, 'sky', 1 + s.white * 20);
+    mix(U.uSkyC.value, 'sky', 1 + s.white * (s.thick >= 0 ? 9 : 20));
     mix(U.uAmb.value, 'mist');
-    if (s.white > 0) { U.uAmb.value.lerp(WHITE, Math.min(1, s.white)); U.uThick.value = Math.max(U.uThick.value, .9 * s.white ** 2); }
+    if (s.white > 0) { U.uAmb.value.lerp(WHITE, Math.min(1, s.white)); U.uThick.value = s.thick >= 0 ? s.thick : Math.max(U.uThick.value, .9 * s.white ** 2); }
     U.uWet.value = war.wet;
     U.uGale.value = 1;
     U.uRoams.value = 0;

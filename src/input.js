@@ -14,6 +14,7 @@ const EDGE_TURN = 1.25, EDGE_TILT = .55; // radians a second
 
 export function createInput({ canvas, stick, buttons, phone, settings }) {
   const keys = new Set();       // keys that are down
+  const voicers = new Set();    // the same for Voice
   const holders = new Set();    // everything that is holding Action: a thumb, the mouse, the E key
   const looks = new Map();      // pointers that are turning the view
   const knob = stick.firstElementChild;
@@ -28,6 +29,7 @@ export function createInput({ canvas, stick, buttons, phone, settings }) {
     turnYaw: 0, turnPitch: 0, looking: false, locked: false,
     showMouse: false,           // true while there is something to click on the screen
     turnsOnly: false,           // true while he stands with his hands full: then the walking thumb turns him, because the other one is holding Action
+    voice: { down: false },
     action: { down: false, pressed: false, lost: false }, // lost: not let go, but taken away, for example because the game paused
     onVoice() {}, onJump() {}, onPause() {}, onMouseFree() {},
     update, release, hideMouse, freeMouse,
@@ -63,6 +65,7 @@ export function createInput({ canvas, stick, buttons, phone, settings }) {
     input.turnPitch = addPitch;
     addYaw = addPitch = 0;
 
+    input.voice.down = voicers.size > 0;
     input.action.down = holders.size > 0;
     input.action.pressed = pressed; // true for one frame, even if the tap was over before the frame came
     pressed = false;
@@ -74,6 +77,7 @@ export function createInput({ canvas, stick, buttons, phone, settings }) {
   function release() { // let go of everything, for example when the game pauses
     keys.clear();
     holders.clear();
+    voicers.clear();
     looks.clear();
     dropStick();
     addYaw = addPitch = spinYaw = spinPitch = 0;
@@ -149,6 +153,7 @@ export function createInput({ canvas, stick, buttons, phone, settings }) {
     if (thumb?.id === e.pointerId) dropStick();
     looks.delete(e.pointerId);
     holders.delete(e.pointerId);
+    voicers.delete(e.pointerId);
   };
   canvas.addEventListener('pointerup', lift);
   canvas.addEventListener('pointercancel', lift);
@@ -168,7 +173,7 @@ export function createInput({ canvas, stick, buttons, phone, settings }) {
     button.addEventListener('contextmenu', e => e.preventDefault()); // a long press must not open the browser's menu
   }
   wire(buttons.action, e => hold(e.pointerId));
-  wire(buttons.voice, () => input.onVoice());
+  wire(buttons.voice, e => { voicers.add(e.pointerId); input.onVoice(); });
   wire(buttons.jump, () => input.onJump());
 
   // ---------- keys ----------
@@ -178,13 +183,14 @@ export function createInput({ canvas, stick, buttons, phone, settings }) {
     if (e.repeat) return;
     keys.add(e.code);
     if (e.code === 'KeyE') hold('key');
-    if (e.code === 'KeyQ') input.onVoice();
+    if (e.code === 'KeyQ') { voicers.add('key'); input.onVoice(); }
     if (e.code === 'Space') input.onJump();
     if (e.code === 'Escape') input.onPause(); // a hidden mouse swallows Esc; then onMouseFree is called instead
   });
   addEventListener('keyup', e => {
     keys.delete(e.code);
     if (e.code === 'KeyE') holders.delete('key');
+    if (e.code === 'KeyQ') voicers.delete('key');
   });
   addEventListener('blur', release);
 

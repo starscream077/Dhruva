@@ -9,14 +9,15 @@ import { LINES as SCRIPT } from '../lines.js';
 import { makeSwarm } from '../engine/effects.js';
 import { createDirector } from '../director.js';
 
-const LINES = ['s5a', 's5b', 's5c', 's5d', 's5e', 's5f', 's5g'];
+const LINES = ['s5a', 's5b', 's5c', 's5d', 's5e', 's5g'];
 // What drifts past while he breathes: old lines, who said them, and from which side they come. The last one has no words.
 const MEMORIES = [['s1d', 'Dhruva', .85], ['s1h', 'Dhruva', -.85], ['s0f', 'Dhruva', .8], ['s0h', 'King', -.8], [null, '', .7]];
 export const STAR_SOUNDS = [
   'bell', 'glow', 'rustle', 'cry', 'owl', 'drips', 'sigh', 'inhale', 'exhale', 'flute_hill', ...voicesOf(LINES), ...MEMORIES.filter(([id]) => id).map(([id]) => `voice/${id}_far`),
 ];
 const MUTTER = 25;                      // seconds without progress before he says something
-const LEAD = 38;                        // seconds of looking for the star before his eyes are led to it
+const LEAD = 26;                        // seconds of looking for the star before his eyes are led to it
+const ROUND = 16;                       // seconds in which the stars go around once
 const NEAR = 7.5, HOLD = 2;             // how close to the middle of the view the star must be, in degrees, and for how long
 const IN = 4, OUT = 4;                  // seconds for breathing in and out
 const ENOUGH = 2.5;                     // seconds of each that make a calm breath
@@ -40,7 +41,7 @@ export function createStar(ctx, { root, sky }) {
     along: 0, best: 0, stuck: 0, taught: new Set(), film: false,
     lookedUp: false, told: false, led: 0, ledTo: null,
     still: 0, flow: 0, gaze: 0, search: 0,
-    turn: .6, rest: null, trail: 0, shine: .85, milky: .34, star: .42, moon: 1, exposure: 1,
+    turn: .6, circle: -1, from: 0, rest: 0, trail: 0, shine: .85, milky: .34, star: .42, moon: 1, exposure: 1,
     word: false, bows: 0, gust: 0,
     lung: 0, phase: 'rest', inFor: 0, outFor: 0, rested: 0, breaths: 0, tries: 0, hurried: 0, ring: 0, ownWill: 0, away: false, voice: null,
     settled: 0, glow: 1, hush: 1, nextCall: 7, nextDrip: 1.5,
@@ -58,12 +59,17 @@ export function createStar(ctx, { root, sky }) {
     hud.onlyAction(false);
     for (const thing of things.list) thing.done = 0;
   }
-  // "?scene=star&at=seat" begins in front of the seat, for testing
-  const atSeat = new URLSearchParams(location.search).get('at') === 'seat';
   function begin() {
     arrange();
     s.began = 0;
-    if (atSeat) { player.stand(W.SEAT.x, W.SEAT.z + 1.5, W.floorAt(W.SEAT.x, W.SEAT.z + 1.5), 0, -.2); s.step = 'bowed'; s.seated = s.told = true; swarm.gather(W.SEAT.x, seatY + 1, W.SEAT.z); return; }
+    if (ctx.at === 'seat') { // the safe point: he has found the star and bowed, and stands in front of the seat
+      player.stand(W.SEAT.x, W.SEAT.z + 1.5, W.floorAt(W.SEAT.x, W.SEAT.z + 1.5), 0, -.2); 
+      Object.assign(s, { step: 'bowed', seated: true, told: true, lookedUp: true, word: true, wordAt: 0, bows: 1, circle: 1 });
+      s.turn = s.rest = restingPlace();
+      hud.setVoice('Bow', true);
+      swarm.gather(W.SEAT.x, seatY + 1, W.SEAT.z);
+      return;
+    }
     const [x, z] = W.wayPoint(4.5);
     swarm.gather(x, W.floorAt(x, z) + 1.2, z);
   }
@@ -96,33 +102,37 @@ export function createStar(ctx, { root, sky }) {
   }
 
   // ---------- the sky that turns ----------
-  // While he keeps still the stars run in circles. When he walks on, they stand still again.
+  // The stars stand still, on the way up and at the top. Once he has found the one that never moves, all the others go
+  // around it a single time, and come to rest where the Milky Way stands beside it.
   function turnSky(dt) {
-    const walks = Math.hypot(player.vx, player.vz) > .25 || player.inAir, whirls = Math.abs(input.turnYaw) + Math.abs(input.turnPitch) > 2.2 * dt + .02;
-    s.still = walks ? 0 : Math.max(0, s.still + (whirls ? -2 * dt : dt));
-    const open = player.z < 16 && !s.film, turns = s.step === 'climb' || s.step === 'top' ? open ? smooth(1.1, 4.2, s.still) * (s.step === 'climb' ? .45 : 1) : 0 : 0;
-    s.flow += (turns - s.flow) * (1 - Math.exp(-dt * (turns > s.flow ? 1.1 : 2.2)));
-    s.turn += dt * (.003 + (calm ? .08 : .17) * s.flow);
-    const long = 1.35 * s.flow ** 1.5 * (calm ? .7 : 1);
-    s.trail += (long - s.trail) * (1 - Math.exp(-dt * (long > s.trail ? .55 : 1.5)));
+    const walks = Math.hypot(player.vx, player.vz) > .25 || player.inAir;
+    s.still = walks ? 0 : s.still + dt;
+    if (s.circle >= 0 && s.circle < 1) {
+      s.circle = Math.min(1, s.circle + dt / ROUND);
+      s.turn = lerp(s.from, s.rest, smooth(0, 1, s.circle));
+      s.flow = 4 * s.circle * (1 - s.circle); // as fast as the sky is just then
+    } else {
+      s.flow = 0;
+      if (s.circle < 0) s.turn += dt * .003;
+    }
+    const long = 1.35 * s.flow * (calm ? .4 : 1);
+    s.trail += (long - s.trail) * (1 - Math.exp(-dt * (long > s.trail ? 1.2 : 1.5)));
     if (s.step !== 'top' || !s.told) return;
-    const off = offStar(), sees = off < NEAR && s.flow > .30;
+    const off = offStar();
     s.search += dt;
-    s.gaze = clamp(s.gaze + (sees ? dt : -dt * 1.5), 0, HOLD);
-    s.star = .50 + .45 * smooth(26, 6, off) * s.flow + 1.6 * smooth(0, 1, s.gaze / HOLD);
+    s.gaze = clamp(s.gaze + (off < NEAR ? dt : -dt * 1.5), 0, HOLD);
+    s.star = .70 + .45 * smooth(26, 6, off) + 1.4 * smooth(0, 1, s.gaze / HOLD); // a little brighter than the others, so that he can find it
     if (s.gaze >= HOLD && !director.expecting && director.quiet) find();
   }
-  // Once he has found the star the sky comes to rest, slowly, where the Milky Way can be seen.
-  function settleSky(dt) {
-    if (s.step === 'climb' || s.step === 'top') return;
-    if (s.rest === null) {
-      const round = 2 * Math.PI, now = ((s.turn % round) + round) % round;
-      let best = 9;
-      for (const [a, b] of SHOWS) for (const lap of [-round, 0, round]) { const off = clamp(now, a + lap, b + lap) - now; if (Math.abs(off) < Math.abs(best)) best = off; }
-      s.rest = s.turn + best;
-    }
-    s.turn += (s.rest - s.turn) * (1 - Math.exp(-dt * .4));
-    const sits = s.step === 'breathe' || s.step === 'silent' || s.step === 'end'; // and the moon does not outshine it
+  // the nearest angle at which the Milky Way can be seen beside the star
+  function restingPlace() {
+    const round = 2 * Math.PI, now = ((s.turn % round) + round) % round;
+    let best = 9;
+    for (const [a, b] of SHOWS) for (const lap of [-round, 0, round]) { const off = clamp(now, a + lap, b + lap) - now; if (Math.abs(off) < Math.abs(best)) best = off; }
+    return s.turn + best;
+  }
+  function dimMoon(dt) { // while he sits, the moon does not outshine the sky
+    const sits = s.step === 'breathe' || s.step === 'silent' || s.step === 'end';
     s.moon += ((sits ? .70 : 1) - s.moon) * (1 - Math.exp(-dt * .6));
   }
   function find() {
@@ -131,7 +141,8 @@ export function createStar(ctx, { root, sky }) {
     hud.buzz(30);
     sound.play('bell', .42);
     speak('s5c', 1.0);
-    later(4.4, () => { s.word = true; s.wordAt = director.clock; hud.setVoice('Bow'); });
+    later(.8, () => { s.from = s.turn; s.rest = restingPlace() + (calm ? 0 : 2 * Math.PI); s.circle = 0; }); // with reduced motion they only move a little
+    later(ROUND * .75, () => { s.word = true; s.wordAt = director.clock; hud.setVoice('Bow'); });
   }
 
   // ---------- bowing ----------
@@ -150,7 +161,7 @@ export function createStar(ctx, { root, sky }) {
     if (s.step !== 'found') return;
     s.step = 'bowed';
     quiet();
-    later(2.6, () => { sound.play('glow', .28); s.seated = true; });
+    later(2.6, () => { sound.play('glow', .28); s.seated = true; ctx.safe('seat'); });
   }
 
   // ---------- sitting down ----------
@@ -271,7 +282,6 @@ export function createStar(ctx, { root, sky }) {
     if (s.film || !director.quiet) return;
     s.stuck += dt;
     if (s.step === 'climb' && s.stuck > MUTTER && !s.taught.has('s5e')) { s.taught.add('s5e'); speak('s5e'); quiet(); }
-    if (s.step === 'top' && s.search > MUTTER && !s.taught.has('s5f')) { s.taught.add('s5f'); speak('s5f'); }
     if (s.step === 'found' && s.word) { hud.openVoice(director.clock - s.wordAt > 1.2); if (director.clock - s.wordAt > 14 && !s.taught.has('bow')) { s.taught.add('bow'); hud.hint(phone ? 'Press Bow' : 'Q to bow', 5); } }
   }
   const beacon = { mark: [W.SEAT.x, seatY + .75, W.SEAT.z] };
@@ -287,7 +297,7 @@ export function createStar(ctx, { root, sky }) {
     const open = smooth(-6, 14, W.TOP.z - player.z + 14), breaths = s.step === 'silent' || s.step === 'end' ? 5 : s.breaths;
     s.milky += (.34 + .22 * open + (s.step === 'climb' || s.step === 'top' ? 0 : .30) + .13 * breaths - .30 * s.flow - s.milky) * (1 - Math.exp(-dt * .7));
     s.shine += (.85 + .10 * open + .055 * breaths - s.shine) * (1 - Math.exp(-dt * .7));
-    if (s.step !== 'top' && s.step !== 'end') s.star += ((s.step === 'climb' ? .42 : 1.3 + .10 * breaths) - s.star) * (1 - Math.exp(-dt * .8));
+    if (s.step !== 'top' && s.step !== 'end') s.star += ((s.step === 'climb' ? .42 : 1.5 + .10 * breaths) - s.star) * (1 - Math.exp(-dt * .8));
     if ((hear -= dt) > 0) return;
     hear = .12;
     const side = (x, z) => { const a = Math.atan2(-(x - player.x), -(z - player.z)) - player.yaw, d = near(x, z); return -Math.sin(a) * Math.min(.7, d / 6); };
@@ -330,7 +340,7 @@ export function createStar(ctx, { root, sky }) {
       input.turnsOnly = sits;
       climb(dt);
       turnSky(dt);
-      settleSky(dt);
+      dimMoon(dt);
       breathe(dt);
       if (s.step === 'breathe') breath.done = s.lung;
       fly(dt);

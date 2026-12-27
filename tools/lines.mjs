@@ -4,20 +4,22 @@
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-const STORY = 'docs/STORY.md', VOICE = 'public/voice/', SPOKEN = 'tools/spoken.json';
+const STORY = 'docs/STORY.md', CHAPTERS = ['docs/chapters/2-the-broom.md'], // of these only what has been recorded goes into the game
+   VOICE = 'public/voice/', SPOKEN = 'tools/spoken.json';
 
 // { s0a: { who: 'N', text: 'In Anandarajya, ...' }, ... } in the order of the story
 export function readScript() {
   const lines = {};
-  for (const row of readFileSync(STORY, 'utf8').split('\n')) {
+  for (const file of [STORY, ...CHAPTERS]) for (const row of readFileSync(file, 'utf8').split('\n')) {
     const cells = row.split('|').map(c => c.trim());
-    if (cells.length < 5 || !/^s\d+[a-z]+$/.test(cells[1])) continue;
+    if (cells.length < 5 || !/^(s\d+[a-z]+|\d[a-z]\d+[a-z]?)$/.test(cells[1])) continue;
     const said = cells[3]
       .replace(/\*?\((?:[^()]|\([^()]*\))*\)\*?/g, ' ') // stage directions and answers stand in brackets
       .replace(/\*\*?/g, '')
       .replace(/\s+/g, ' ')
       .trim();
-    const [, who, text] = said.match(/^(DK|[NDPKYSG]):\s*(.+)$/) ?? [];
+    const [, who, text] = said.match(/^(DK|ND|SG|GS|CH|[NDPKYSG]):\s*(.+)$/) ?? [];
+    if (!who && !said) continue; // a line that only says what happens
     if (!who) { console.log(`! ${cells[1]}: no speaker found in "${cells[3]}"`); continue; }
     if (lines[cells[1]]) console.log(`! ${cells[1]} appears twice`);
     lines[cells[1]] = { who, text };
@@ -29,7 +31,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const script = readScript(), spoken = existsSync(SPOKEN) ? JSON.parse(readFileSync(SPOKEN, 'utf8')) : {};
   const quote = s => `'${s.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
   let voiced = 0;
-  const rows = Object.entries(script).map(([id, { who, text }]) => {
+  const rows = Object.entries(script).filter(([id]) => id.startsWith('s') || existsSync(`${VOICE}${id}.mp3`)).map(([id, { who, text }]) => {
     const file = `${VOICE}${id}.mp3`;
     let voice = 0;
     if (existsSync(file)) {
@@ -37,7 +39,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       voiced++;
       if (spoken[id] !== text) console.log(`! ${id} was changed after it was recorded. Record it again:\n    said    ${spoken[id]}\n    script  ${text}`);
     }
-    return `  ${id}: { who: '${who}', text: ${quote(text)}${voice ? `, voice: ${voice}` : ''} },`;
+    return `  ${/^\d/.test(id) ? `'${id}'` : id}: { who: '${who}', text: ${quote(text)}${voice ? `, voice: ${voice}` : ''} },`;
   });
   writeFileSync('src/lines.js', `// Made by "npm run lines" from the tables in docs/STORY.md. Do not edit here: change the line there and run it again.
 // voice: length of public/voice/<id>.mp3 in seconds; left out while a line has no recording.

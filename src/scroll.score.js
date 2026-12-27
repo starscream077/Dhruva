@@ -7,6 +7,7 @@
 //             t    seconds since the panel arrived; below 0 while it is still sliding in
 //             s    seconds since the line began
 //             long how many seconds the line takes
+//   also    a second line on the same panel      rain   how much painted rain falls over it, from 0 to 1
 //   stays   for a panel without words: how many seconds it is looked at       torn   the scroll ends here in a ragged edge
 //   cues    [seconds after it has come, sound, loudness]
 //   layers  [panel, figure] borrowed from other panels       rows   many small figures, see src/crowd.js: { list, move(p, t), front }

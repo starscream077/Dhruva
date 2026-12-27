@@ -27,7 +27,7 @@ const MODELS = {
   pot: { bright: .8, metal: 0 }, sandals: { turn: -Math.PI / 2, bright: 1.7, metal: .4 }, basket: { bright: .85, metal: 0 },
 };
 // The deer's joints in metres, for createDeer.
-const DEER = { mid: 0, fore: .27, hind: -.26, hip: .50, belly: .36, knee: .23, neck: [.58, .30], tail: -.40, rest: .55, swing: .46, pace: .80 };
+const DEER = { mid: 0, fore: .27, hind: -.26, hip: .50, belly: .36, knee: .23, tail: -.40, swing: .46, pace: .80 };
 const REPEAT = 60;                       // seconds before he may say the same order again
 const MUTTER = 25, GUIDE = 50;           // seconds without progress before he mutters, and before the parrot helps
 const LEAD_AFTER = 12;                   // seconds without touching anything before he walks on by himself, at the very start
@@ -104,7 +104,7 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
     fruit: false, monkeyHere: false,
     morning: -1, led: false, off: false, // seconds since he woke up; the deer goes ahead; he follows her
     bundle: -1, roof: 0, sliding: -1, slid: false, tilt: 0, hut: false,
-    leafFall: -1, flutes: 0, nextCall: 9, taught: new Set(), film: null,
+    leafFall: -1, flutes: 0, nextCall: 9, taught: new Set(), film: null, saved: 0,
   });
   const quiet = () => s.stuck = 0; // the player got somewhere
   const above = (mark, at, up) => { mark[0] = at[0]; mark[1] = at[1] + up; mark[2] = at[2]; };
@@ -141,9 +141,24 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
   function begin() {
     arrange();
     s.began = 0;
+    if (ctx.at) { goesOn(ctx.at === 'hut'); return; }
     setDusk(.22, 260); // the sun goes down a little by itself; the rest follows what he does
     speak('s1a', .8);
     speak('s1b', 6.8);
+  }
+  // The two safe points: the fire burns ('fire'), and supper is over ('hut'). They only have to know whether he is barefoot.
+  const saves = at => ctx.safe(at, s.sandals ? 0 : 1);
+  function goesOn(fed) {
+    const late = fed ? .80 : .64, [x, z] = [W.FIRE[0] + .55, W.FIRE[1] + 1.75], floor = ground(x, z), look = aimAt({ x, y: floor + 1.62, z }, W.FIRE[0], fireY + .5, W.FIRE[1]);
+    Object.assign(s, { commands: 3, complained: true, drunk: true, narrated: true, laid: WOOD, smoking: true, puffs: PUFFS, lit: true, litAt: -20, flutes: 1, monkeyHere: fed, roots: fed ? 'gone' : 'basket', saved: fed ? 2 : 1 });
+    s.taught.add('hold').add('slow');
+    dry.slice(0, WOOD).forEach((item, i) => { item.used = true; item.put(...place(i)); });
+    fire.burn.value = fire.coals.value = 1;
+    fire.smoke.value = .28;
+    if (ctx.bits & 1) { s.sandals = false; s.slips = 1; player.shoes = 'bare'; sandals.put(1.0, W.floorAt(1, -3.35), -3.35, 2.6); }
+    setDusk(late, .001);
+    player.stand(x, z, floor, look.yaw, look.pitch);
+    player.used = true;
   }
 
   // ---------- giving orders ----------
@@ -337,6 +352,8 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
     sound.play('catch', 1);
     hud.buzz(30);
     setDusk(.64, 110);
+    s.saved = 1;
+    saves('fire');
   }
   const toward = (value, to, rate, dt) => { value.value += (to - value.value) * (1 - Math.exp(-dt * rate)); };
   function tendFire(dt) {
@@ -427,7 +444,7 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
         sound.play('sniff', .9);
         later(1.9, () => {
           monkey.bow(-.10);
-          pickUp(yams, () => { s.roots = 'gone'; });
+          pickUp(yams, () => { s.roots = 'gone'; if (s.saved < 2) { s.saved = 2; saves('hut'); } });
           speak('s1l', .5); // the parrot has been listening
           later(3.4, () => { monkey.chatter(); monkey.bow(0); });
           later(4.6, () => monkey.go([[3.7, ground(3.7, 4.8), 4.8], [5.3, ground(5.3, 5.6), 5.6], [6.9, ground(6.9, 6.3), 6.3]], () => monkey.vanish()));
@@ -501,7 +518,7 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
         thatch[third].put(0, 0, 0);
         sound.play('lay', .9);
         s.shake = 1;
-        if (s.roof === 1) setDusk(.92, 100);
+        if (s.roof === 1) { setDusk(.92, 100); if (s.saved < 2) { s.saved = 2; saves('hut'); } } // also if he has kept his supper to himself
         if (s.roof < 3) return;
         if (!s.slid) later(.9, () => { s.slid = true; s.sliding = 0; sound.play('slide', 1); });
         else { s.hut = true; setDusk(1, 90); later(.6, () => parrot.flyTo(W.HUT.x - .8, hutY + 1.89, W.HUT.z + .75, -1.9)); }
@@ -706,7 +723,7 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
     begin, command, goal,
     reset() { wakeWorld(); s.flute?.source.stop(); arrange(); },
     leave() { s.flute?.source.stop(); Object.keys(MODELS).forEach(unloadModel); },
-    lessons: () => [{ text: phone ? 'Give an order' : 'Q to command', done: () => s.commands > 0 }],
+    lessons: () => ctx.at ? [] : [{ text: phone ? 'Give an order' : 'Q to command', done: () => s.commands > 0 }],
 
     // eyes that are led for a moment: to the water while he drinks, then up to the deer; and a player who does nothing at all
     guide() {

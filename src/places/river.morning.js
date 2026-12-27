@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import * as W from './river.world.js';
 import { clamp, smooth, makeTuft } from '../world.js';
 import { aimAt } from '../player.js';
-import { voicesOf, doDeed } from '../story.js';
+import { voicesOf, doDeed, hasDone } from '../story.js';
 import { LINES as SCRIPT } from '../lines.js';
 import { dress } from '../engine/materials.js';
 import { makeJet, makeSwarm } from '../engine/effects.js';
@@ -33,7 +33,7 @@ const MODELS = {
 };
 export const MORNING_MODELS = [...Object.keys(MODELS), WORKING_HAND];
 // Joints in metres, for createDeer and createElephant.
-const DEER = { mid: 0, fore: .27, hind: -.26, hip: .50, belly: .36, knee: .23, neck: [.58, .30], tail: -.40, rest: .55, swing: .46, pace: .80 };
+const DEER = { mid: 0, fore: .27, hind: -.26, hip: .50, belly: .36, knee: .23, tail: -.40, swing: .46, pace: .80 };
 const ELEPHANT = {
   mid: -.035, fore: .21, hind: -.55, hip: .62, belly: .46, knee: .24, swing: .34, pace: .82, trunk: [.025, .66, .74, .64], ear: .20, neck: .40,
   mud: [[.235, .80, -.16], [-.03, 1.13, .60], [.13, .92, -.60], [-.03, 1.23, -.10], [-.30, .80, -.14]], // side, forehead, rump, back, far side
@@ -115,7 +115,7 @@ export async function createMorning(ctx, { root, tex, blocks }) {
     perch: -1, waits: 0, mango: -1, fed: false, copying: false, bowed: false, lastBow: -9,
     pond: 'far',                    // far, waiting, talking, answered, free
     waited: 0, drinks: 0, question: -1, right: 0, frog: 0, lights: false, farewell: false,
-    flutes: 0, nextCall: 6, dripped: 0, roost: 0,
+    flutes: 0, nextCall: 6, dripped: 0, roost: 0, saved: '',
   });
   const quiet = () => s.stuck = 0; // the player got somewhere
   const above = (mark, at, up) => { mark[0] = at[0]; mark[1] = at[1] + up; mark[2] = at[2]; };
@@ -157,7 +157,43 @@ export async function createMorning(ctx, { root, tex, blocks }) {
     for (const thing of things.list) thing.done = 0;
   }
   const START_LEAD = 11.5;
-  function begin() { arrange(); s.began = 0; }
+  function begin() { arrange(); s.began = 0; if (ctx.at) goesOn(ctx.at === 'pond'); }
+  // The two safe points: he goes on from the elephant ('tree'), and he comes to the pond ('pond'). They know whether she is clean (1) and whether
+  // he has his turban back (2). As long as the monkey wears it, nothing is saved.
+  function saves() {
+    if (s.film || s.turban === 'monkey' || s.turban === 'laid') return;
+    const at = s.pond !== 'far' ? 'pond' : (s.washed ? director.clock > s.washedAt + 6 : s.along > W.AT.elephant + 6.5) ? 'tree' : null;
+    const bits = (s.washed ? 1 : 0) | (s.turban === 'back' ? 2 : 0);
+    if (!at || at + bits === s.saved || (at === 'tree' && s.saved.startsWith('pond'))) return;
+    s.saved = at + bits;
+    ctx.safe(at, bits);
+  }
+  function goesOn(pond) {
+    const clean = ctx.bits & 1, back = ctx.bits & 2, along = pond ? W.AT.pond - 2.2 : W.AT.elephant + (clean ? 1.2 : 6.5), [x, z] = W.wayPoint(along), [ax, az] = W.wayPoint(along + 6), floor = W.floorAt?.(x, z) ?? ground(x, z), look = aimAt({ x, y: floor + 1.62, z }, ax, floor + 1.3, az);
+    player.stand(x, z, floor, look.yaw, look.pitch);
+    player.used = true;
+    Object.assign(s, { along, best: along, told: true, belled: true, flutes: 1, saved: ctx.at + ctx.bits });
+    s.taught.add('hold').add('stones');
+    if (clean) {
+      const [ex, ez] = [4.4, 5.8]; // in the river, where she goes on playing
+      Object.assign(s, { met: true, washed: true, washedAt: -99, sprays: SPRAYS, fills: 3 });
+      elephant.vanish();
+      elephant.appear(ex, ground(ex, ez), ez, -.6);
+      elephant.mud.fill(0);
+      elephant.wet.value = .55;
+    }
+    if (back) {
+      Object.assign(s, { turban: 'back', gotIt: -99, perch: 1, bowed: true, copying: true, fed: hasDone('monkeyKind') });
+      monkey.vanish();
+      monkey.appear(...perchAt(1));
+      monkey.watch();
+    }
+    deer.vanish();
+    if (pond) { s.deerGone = true; return; }
+    const lead = along + FAR, [dx, dz] = W.wayPoint(lead);
+    deer.appear(dx, ground(dx, dz), dz, .6);
+    s.lead = lead;
+  }
 
   // ---------- giving orders ----------
   const looking = new THREE.Vector3(), spot = new THREE.Vector3();
@@ -285,6 +321,7 @@ export async function createMorning(ctx, { root, tex, blocks }) {
         // the third time he laughs, and what mud is left washes itself off
         director.forget('s2c', 's2w');
         s.washed = true;
+        s.washedAt = director.clock;
         s.soft = s.water = 0;
         pot.hide();
         quiet();
@@ -702,6 +739,7 @@ export async function createMorning(ctx, { root, tex, blocks }) {
       bath(dt);
       chase(dt);
       if (!s.film) pondSide(dt);
+      saves();
       props.update(dt);
       jet.update(dt);
       touch.update(dt);

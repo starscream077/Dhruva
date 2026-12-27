@@ -3,14 +3,17 @@
 import * as THREE from 'three';
 import { belong } from './lit.js';
 
+const lerp = (a, b, t) => a + (b - a) * t;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const ease = k => k * k * (3 - 2 * k);
+const smooth = (a, b, x) => ease(clamp((x - a) / (b - a), 0, 1));
 const turnTo = (from, to, step) => { const d = Math.atan2(Math.sin(to - from), Math.cos(to - from)); return from + clamp(d, -step, step); };
 
 // Bends a model in the graphics chip while it moves. `code` may change `transformed`, a point of the model in its own space.
 // paint: { declare, colour, rough } may change `diffuseColor` and `roughnessFactor` at vP, the same point at rest. Call it after belong().
 // `objectNormal` may be turned along, so that the light falls right on parts that are bent far.
-export function bend(object, name, uniforms, code, paint = null) {
+// functions: GLSL functions that `code` calls.
+export function bend(object, name, uniforms, code, paint = null, functions = '') {
   object.traverse(o => {
     if (!o.isMesh) return;
     const m = o.material, before = m.onBeforeCompile;
@@ -19,7 +22,7 @@ export function bend(object, name, uniforms, code, paint = null) {
       before(s);
       Object.assign(s.uniforms, uniforms);
       s.vertexShader = s.vertexShader
-        .replace('#include <common>', '#include <common>\n' + Object.entries(uniforms).map(([u, { value }]) => `uniform ${value.isVector3 ? 'vec3' : 'float'} ${u};`).join(' '))
+        .replace('#include <common>', '#include <common>\n' + Object.entries(uniforms).map(([u, { value }]) => `uniform ${value.isVector3 ? 'vec3' : 'float'} ${u};`).join(' ') + functions)
         .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + code);
       if (!paint) return;
       Object.assign(s.uniforms, paint.uniforms);
@@ -30,6 +33,29 @@ export function bend(object, name, uniforms, code, paint = null) {
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + paint.rough);
     };
   });
+}
+
+// Eyelids for a model without a skeleton: whatever lies around an eye is painted over with skin, from above. Call it after belong() and bend().
+//   eyes: [[x, y, z], [x, y, z]] on the model at rest      size: radius of an eye in metres      skin: the colour of the lids
+//   update(dt) blinks now and then; blink() at once
+export function addLids(object, eyes, size, skin) {
+  const uShut = { value: 0 }, uEyeAt = { value: eyes.map(e => new THREE.Vector3(...e)) }, uSkin = { value: new THREE.Color(...skin) };
+  let shut = 0, next = 1 + Math.random() * 2;
+  object.traverse(o => {
+    if (!o.isMesh) return;
+    const m = o.material, before = m.onBeforeCompile, key = m.customProgramCacheKey();
+    m.customProgramCacheKey = () => key + '-lids';
+    m.onBeforeCompile = s => {
+      before(s);
+      Object.assign(s.uniforms, { uShut, uEyeAt, uSkin });
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLid;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLid = position;');
+      s.fragmentShader = s.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vLid; uniform vec3 uEyeAt[2], uSkin; uniform float uShut;')
+        .replace('#include <map_fragment>', `#include <map_fragment>
+          if (uShut > 0.) for (int i = 0; i < 2; i++) { vec3 d = (vLid - uEyeAt[i]) / ${size.toFixed(4)}; float r = length(d); if (r < 1.) diffuseColor.rgb = mix(diffuseColor.rgb, uSkin * (.8 + .2 * d.y), smoothstep(1., .8, r) * step(1. - 2. * uShut, d.y)); }`);
+    };
+  });
+  return { blink() { shut = .18; }, get shut() { return uShut.value; }, update(dt) { if ((next -= dt) < 0) { next = 1.8 + Math.random() * 3.2; shut = .18; } shut = Math.max(0, shut - dt); uShut.value = shut > 0 ? Math.sin(shut / .18 * Math.PI) : 0; } };
 }
 
 // ---------- the parrot ----------
@@ -46,12 +72,12 @@ export function createParrot(engine, { sit, fly, sound }) {
   sit.rotation.order = fly.rotation.order = 'YXZ';
 
   const at = new THREE.Vector3(), from = new THREE.Vector3(), to = new THREE.Vector3();
-  let time = 0, air = -1, lasts = 1, turn = 0, wantedTurn = 0, bob = 0, tilt = 0, wantedTilt = 0, nextLook = 2, sway = 0, landed = null, beat = 0;
+  let time = 0, air = -1, lasts = 1, turn = 0, wantedTurn = 0, bob = 0, tilt = 0, wantedTilt = 0, nextLook = 2, sway = 0, landed = null, beat = 0, stares = false;
 
   return {
     group, at,
     get flying() { return air >= 0; },
-    sitAt(x, y, z, facing) { at.set(x, y, z); turn = wantedTurn = facing; air = -1; sit.visible = true; fly.visible = false; landed = null; },
+    sitAt(x, y, z, facing) { at.set(x, y, z); turn = wantedTurn = facing; air = -1; sit.visible = true; fly.visible = false; landed = null; stares = false; },
     // flies there in an arc; `then` runs after it has landed
     flyTo(x, y, z, facing, then) {
       from.copy(at);
@@ -63,6 +89,7 @@ export function createParrot(engine, { sit, fly, sound }) {
       sound.play('wings', .5);
     },
     chatter(seconds) { bob = seconds; },
+    stare(yes) { stares = yes; }, // looks at the player and nowhere else
     // eye: where the player's eyes are
     update(dt, eye) {
       time += dt;
@@ -95,6 +122,7 @@ export function createParrot(engine, { sit, fly, sound }) {
         wantedTurn = towards + (Math.random() < .6 ? (Math.random() - .5) * .5 : (Math.random() - .5) * 2.4);
         wantedTilt = Math.random() < .4 ? (Math.random() - .5) * .5 : 0;
       }
+      if (stares) { wantedTurn = Math.atan2(eye.x - at.x, eye.z - at.z); wantedTilt *= .5; }
       turn = turnTo(turn, wantedTurn, dt * 7);
       tilt += (wantedTilt - tilt) * (1 - Math.exp(-dt * 9));
       bob = Math.max(0, bob - dt);
@@ -241,12 +269,59 @@ export function createMonkey(engine, { sit, run, hat, sound, floorAt }) {
 // The model stands still; legs, neck and tail are moved in the graphics chip. `shape` says where they are, in metres,
 // in the model's own space, looking along +z:
 //   mid: x between left and right      fore, hind: z of the front and back legs      hip: height they swing from
-//   belly: below this everything is leg      knee: height where they bend      neck: [height, z] where the neck begins
-//   tail: z where the tail begins      rest: how far the head is turned already in the model, in radians
+//   belly: below this everything is leg      knee: height where they bend      tail: z where the tail begins
 //   swing: how far the legs swing, in radians      pace: metres walked in one round of four steps
 const EASY = .92; // metres a second
+// Her neck bends like a neck: in one even curve from the shoulders to the skull, and her head always goes on where it ends.
+//   collar, skull: the middle of the neck where it leaves the body and where the skull begins, in metres on the model
+//   slant: which way a slice of the neck looks      shoulders: so much of the body behind the collar helps when she bends down, 1 is as long as her neck
+//   withers: from there to the collar      lean: how far the neck leans to where she looks      bows: which way she bends down, if her head looks aside already in the model, in radians from +z
+//   legs: [none, all]: below the first height nothing moves, above the second everything
+const STANDING = { collar: [0, .620, .380], skull: [0, .805, .460], slant: [0, .64, .77], shoulders: .7, withers: [0, .04, .13], lean: .30, bows: null, legs: [.34, .40] };
+const LYING = { collar: [-.045, .272, .245], skull: [-.045, .445, .265], slant: [.44, .78, .44], shoulders: .9, withers: [.028, .065, .150], lean: 0, bows: .45, legs: [.10, .20] };
+const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], less = (a, b) => a.map((v, i) => v - b[i]);
+const alongNeck = (neck, p) => dot3(less(p, neck.collar), neck.slant) / dot3(less(neck.skull, neck.collar), neck.slant); // 0 at the collar, 1 where the skull begins
+// neckBend(p, n, bow, aside): bow: how far the shoulders, the neck and the head on it bend down; aside: how far she looks to the side; radians
+function neckCode({ collar, skull, slant, shoulders, withers, lean, bows, legs }) {
+  const v = a => `vec3(${a.map(n => n.toFixed(4))})`, f = n => n.toFixed(4), pitch = 'v = vec3(v.x, v.y * cos(a.x) - v.z * sin(a.x), v.z * cos(a.x) + v.y * sin(a.x));', yaw = 'v = neckRound(v, a.y);';
+  return `
+vec3 neckRound(vec3 v, float a) { return vec3(v.x * cos(a) + v.z * sin(a), v.y, v.z * cos(a) - v.x * sin(a)); }
+vec2 neckTurn(float t, vec3 bow, float aside) { float b = clamp(t / ${f(shoulders)} + 1., 0., 1.), k = clamp(t, 0., 1.); return vec2(bow.x * b * (.5 + .5 * b) + bow.y * k + bow.z * smoothstep(.75, 1.15, t), aside * k); } // how a slice at t is turned
+vec3 neckWay(vec3 v, vec2 a) { ${bows === null ? pitch + yaw : `${yaw} v = neckRound(v, ${f(-bows)}); ${pitch} v = neckRound(v, ${f(bows)});`} return v; }
+vec3 neckBend(vec3 p, inout vec3 n, vec3 bow, float aside) {
+  const vec3 C = ${v(collar)}, K = ${v(less(skull, collar))}, W = ${v(withers)}; const float S = ${f(shoulders)};
+  float along = dot(p - C, ${v(slant)}) / ${f(dot3(less(skull, collar), slant))}, t = min(along, 1.), moves = smoothstep(${f(legs[0])}, ${f(legs[1])}, p.y);
+  if (t <= -S || moves <= 0.) return p;
+  vec3 was = C + (t < 0. ? W / S : K) * t, now = C - W; float s1 = (min(t, 0.) + S) / 4., s2 = max(t, 0.) / 6.; // each slice goes to its place on the curve, and turns with it
+  for (int i = 0; i < 4; i++) now += neckWay(W / S * s1, neckTurn(-S + (float(i) + .5) * s1, bow, aside));
+  for (int i = 0; i < 6; i++) { float u = (float(i) + .5) * s2; now += neckWay(K * s2, neckTurn(u, bow, aside)); now.x += ${f(lean)} * aside * u * s2; }
+  vec2 a = neckTurn(along, bow, aside);
+  n = normalize(mix(n, neckWay(n, a), moves) + 1e-5);
+  return mix(p, now + neckWay(p - was, a), moves);
+}
+`;
+}
+const LEANS = [.020, .040], ASIDE = .635; // in the standing model her neck begins at this x and leans so far to the side, and her head looks aside, in radians: `straighten` takes both away
+const ROUND = .82;                    // the furthest that head and neck together turn to one side, in radians
+const FOLLOWS = [1.2, .74], AROUND = .85; // somebody further round than the first angle: she turns her body until it is only the second; radians a second
+function straighten(object, mid) {
+  object.traverse(o => {
+    if (!o.isMesh || o.geometry.userData.straight) return;
+    o.geometry.userData.straight = true; // the next place may get the same model again
+    const { position: p, normal: n } = o.geometry.attributes;
+    for (let i = 0; i < p.count; i++) {
+      const y = p.getY(i), z = p.getZ(i), t = clamp(alongNeck(STANDING, [0, y, z]), 0, 1);
+      if (t <= 0 || z < .2) continue;
+      const a = -ASIDE * t, c = Math.cos(a), s = Math.sin(a), pivot = STANDING.collar[2] + (STANDING.skull[2] - STANDING.collar[2]) * t, x = p.getX(i) - LEANS[0] - LEANS[1] * smooth(0, .9, t), w = z - pivot;
+      p.setXYZ(i, mid + LEANS[0] * (1 - t) + x * c + w * s, y, pivot + w * c - x * s);
+      n.setXYZ(i, n.getX(i) * c + n.getZ(i) * s, n.getY(i), n.getZ(i) * c - n.getX(i) * s);
+    }
+    p.needsUpdate = n.needsUpdate = true;
+  });
+}
 export function createDeer(engine, { stand, shape }) {
-  const u = { uStep: { value: 0 }, uWalk: { value: 0 }, uTurnHead: { value: 0 }, uNod: { value: 0 }, uBreath: { value: 0 }, uTail: { value: 0 }, uSink: { value: 0 } };
+  const u = { uStep: { value: 0 }, uWalk: { value: 0 }, uTurnHead: { value: 0 }, uNod: { value: new THREE.Vector3() }, uBreath: { value: 0 }, uTail: { value: 0 }, uSink: { value: 0 } };
+  straighten(stand, shape.mid);
   const seat = belong(stand, engine.U, { radius: .50 }), group = new THREE.Group(), f = n => n.toFixed(4);
   group.add(stand, seat.shade);
   group.visible = false;
@@ -260,22 +335,22 @@ export function createDeer(engine, { stand, shape }) {
       float shin = (1. - smoothstep(${f(shape.knee * .75)}, ${f(shape.knee * 1.2)}, transformed.y)) * lift * uWalk; p.y += shin * .06; p.z -= shin * .09;
       p.y += uWalk * .008 * sin(uStep * 12.566) * (1. - leg);
       p.x = ${f(shape.mid)} + (p.x - ${f(shape.mid)}) * (1. + uBreath * smoothstep(${f(shape.belly)}, ${f(shape.hip)}, transformed.y) * smoothstep(.30, .05, abs(transformed.z)));
-      float neck = smoothstep(${f(shape.neck[0])}, ${f(shape.neck[0] + .22)}, transformed.y) * smoothstep(${f(shape.neck[1] - .10)}, ${f(shape.neck[1] + .04)}, transformed.z);
-      vec3 o = vec3(${f(shape.mid)}, ${f(shape.neck[0])}, ${f(shape.neck[1])}), r = p - o; float h = uTurnHead * neck, d = uNod * neck;
-      r = vec3(r.x * cos(h) + r.z * sin(h), r.y, r.z * cos(h) - r.x * sin(h)); r = vec3(r.x, r.y * cos(d) - r.z * sin(d), r.z * cos(d) + r.y * sin(d)); p = r + o;
+      p = neckBend(p, objectNormal, uNod, uTurnHead);
       p.x += uTail * .05 * smoothstep(${f(shape.tail)}, ${f(shape.tail - .05)}, transformed.z);
       // her legs fold under her and she goes down
       float under = max(0., ${f(shape.belly)} - p.y); p.z -= uSink * under * .75; p.y = p.y - uSink * (min(p.y, ${f(shape.belly)}) * .80);
-      transformed = p; }`);
+      transformed = p; }`, null, neckCode(STANDING));
 
   const at = new THREE.Vector3(), path = [];
-  let time = 0, turn = 0, speed = 0, step = 0, head = 0, nod = 0, wantedNod = 0, pull = 0, wantedPull = 0, low = 0, flick = 0, done = null, watch = true, pace = EASY, eats = 0, alone = 0;
+  let time = 0, turn = 0, speed = 0, step = 0, head = 0, nod = 0, wantedNod = 0, pull = 0, wantedPull = 0, low = 0, flick = 0, done = null, watch = true, pace = EASY, eats = 0, alone = 0, held = false, patience = 0, follows = false, round = 0;
   const ahead = [0, 0];
   return {
     group, at,
     get speed() { return speed; },
-    appear(x, y, z, facing) { at.set(x, y, z); turn = facing; speed = eats = alone = pull = wantedPull = low = 0; u.uSink.value = 0; watch = true; path.length = 0; group.visible = true; },
+    appear(x, y, z, facing) { at.set(x, y, z); turn = facing; speed = eats = alone = pull = wantedPull = low = 0; u.uSink.value = 0; watch = true; held = follows = false; head = patience = round = 0; path.length = 0; group.visible = true; },
     vanish() { group.visible = false; path.length = 0; done = null; },
+    stays(yes) { held = yes; if (yes) follows = false, round = 0; }, // she cannot turn round: only head and neck follow him
+    get looks() { return head; }, // how far her head is turned from straight ahead, for tests
     struggle(much) { wantedPull = much; }, // something holds her: 0 she stands still, 1 she pulls with all her strength
     lower(much) { low = much; },           // lowers her head to somebody, 0 to 1
     sink(much) { u.uSink.value = much; },  // 0 stands, 1 lies on her folded legs
@@ -319,13 +394,27 @@ export function createDeer(engine, { stand, shape }) {
       if (alone > 7 && Math.random() < dt * .3) eats = eats ? 0 : 1;
       if (alone < 1) eats = 0;
       const towards = Math.atan2(eye.x - at.x, eye.z - at.z) - turn, side = Math.atan2(Math.sin(towards), Math.cos(towards));
-      head += ((watch && !eats ? clamp(side - shape.rest, -1.3, .9) : -shape.rest) - head) * (1 - Math.exp(-dt * 2.6));
+      // whoever stands behind her makes her turn round with small steps; if she cannot, she does not twist her neck for him either
+      const free = watch && !goal && !held && !eats && !low && !u.uSink.value && !wantedPull && pull < .05;
+      patience = free && Math.abs(side) > FOLLOWS[0] ? patience + dt : 0;
+      if (patience > .5) follows = true;
+      if (!free || Math.abs(side) < FOLLOWS[1]) follows = false;
+      round += ((follows ? 1 : 0) - round) * (1 - Math.exp(-dt * 5));
+      if (round > .03) {
+        turn += Math.sign(side) * AROUND * round * dt;
+        step = (step + dt * .95 * round) % 1;
+        u.uStep.value = step;
+        u.uWalk.value = Math.max(u.uWalk.value, .42 * round);
+      }
+      const behind = smooth(1.7, 2.6, Math.abs(side));
+      head += ((watch && !eats ? clamp(side, -ROUND, ROUND) * (1 - .75 * behind) : 0) - head) * (1 - Math.exp(-dt * 2.4));
       if (Math.random() < dt * .35) wantedNod = Math.random() < .5 ? 0 : (Math.random() - .3) * .16;
       nod += ((eats ? 1.15 + .06 * Math.sin(time * 7) : low ? low * .85 : wantedNod) - nod) * (1 - Math.exp(-dt * (eats ? 2 : low ? 1.6 : 4)));
       if (Math.random() < dt * .5) flick = 1;
       flick *= Math.exp(-dt * 3.2);
       u.uTurnHead.value = head;
-      u.uNod.value = nod + .03 * Math.sin(step * Math.PI * 4) * u.uWalk.value;
+      const deep = nod + .03 * Math.sin(step * Math.PI * 4) * u.uWalk.value, down = Math.max(0, deep);
+      u.uNod.value.set(.70 * down, deep - .17 * down, -.30 * down); // shoulders, neck, and the head comes up a little again
       u.uTail.value = flick * Math.sin(time * 26);
       u.uBreath.value = .012 * Math.sin(time * 2.4);
       const sway = .035 * pull * Math.sin(time * 5.3);
@@ -342,7 +431,7 @@ export function createDeer(engine, { stand, shape }) {
 // cloth: a shape made of a long band, wound around that leg, that appears from one end to the other
 export function createLyingDeer(engine, { rest, cloth, shape }) {
   const v3 = p => new THREE.Vector3(...p), f = n => n.toFixed(4), [nx, ny, nz] = shape.neck;
-  const u = { uNod: { value: 0 }, uTurnHead: { value: 0 }, uBreath: { value: 0 }, uFlick: { value: 0 } };
+  const u = { uNod: { value: new THREE.Vector3() }, uTurnHead: { value: 0 }, uBreath: { value: 0 }, uFlick: { value: 0 }, uAsleep: { value: 0 } };
   const uLids = { value: 0 }, uMuddy = { value: 0 }, uPaste = { value: 0 }, uEyes = { value: shape.eyes.map(v3) }, uLeg = { value: shape.leg.map(v3) };
   const seat = belong(rest, engine.U, { radius: .56 }), group = new THREE.Group();
   group.add(rest, seat.shade);
@@ -352,9 +441,8 @@ export function createLyingDeer(engine, { rest, cloth, shape }) {
   bend(rest, 'lying deer', u, `
     { vec3 p = transformed; float neck = smoothstep(${f(ny + .03)}, ${f(ny + .17)}, p.y) * max(smoothstep(${f(nz - .17)}, ${f(nz - .09)}, p.z), smoothstep(${f(ny + .11)}, ${f(ny + .16)}, p.y)); // whatever is higher than her back is head
       float body = smoothstep(.02, .20, p.y) * (1. - neck); p.x += (p.x - ${f(nx)}) * uBreath * body * smoothstep(-.45, -.10, p.z); p.y += uBreath * .10 * body;
-      float ear = smoothstep(.515, .60, transformed.y); p.y += uFlick * .02 * ear; ear *= clamp(uNod * .7, 0., 1.); p.xz = mix(p.xz, vec2(-.015, .285), ear * .42); p.y -= ear * .035; // asleep, her ears hang
-      vec3 o = vec3(${f(nx)}, ${f(ny)}, ${f(nz)}), r = p - o; float h = uTurnHead * neck, d = uNod * neck;
-      r = vec3(r.x * cos(h) + r.z * sin(h), r.y, r.z * cos(h) - r.x * sin(h)); r = vec3(r.x, r.y * cos(d) - r.z * sin(d), r.z * cos(d) + r.y * sin(d)); transformed = r + o; }`, {
+      float ear = smoothstep(.515, .60, transformed.y); p.y += uFlick * .02 * ear; ear *= uAsleep; p.xz = mix(p.xz, vec2(-.015, .285), ear * .42); p.y -= ear * .035; // asleep, her ears hang
+      transformed = neckBend(p, objectNormal, uNod, uTurnHead); }`, {
     uniforms: { uLids, uMuddy, uPaste, uEyes, uLeg },
     declare: 'uniform float uLids, uMuddy, uPaste; uniform vec3 uEyes[2], uLeg[2];',
     colour: `for (int i = 0; i < 2; i++) { // the lids come down over the eyes
@@ -365,7 +453,7 @@ export function createLyingDeer(engine, { rest, cloth, shape }) {
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.030, .017, .010), vec3(.085, .030, .018), smoothstep(.45, .65, m)), on * uMuddy * .75 * smoothstep(.38, .62, n * .5 + m * .6));
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.16, .17, .03), vec3(.42, .27, .03), m), on * smoothstep(0., .25, uPaste * 1.25 - m * .6)); }`,
     rough: '',
-  });
+  }, neckCode(LYING));
 
   // the band is part of the model, so that it goes wherever she is carried
   const clothSeat = belong(cloth, engine.U, { radius: .1 });
@@ -400,13 +488,16 @@ export function createLyingDeer(engine, { rest, cloth, shape }) {
     breathe(quick) { fast = quick; },   // 1 calm, 2 afraid
     watchPlayer(yes) { watch = yes; },
     stir() { flick = 1; },
+    get looks() { return head + shape.gaze; }, // how far her head is turned from straight ahead, for tests
     get wound() { rest.updateMatrixWorld(); return wound.copy(middle).applyMatrix4(rest.matrixWorld); },
     reset() { sleep = tired = head = nod = lids = 0; fast = 1; watch = true; uMuddy.value = 1; uPaste.value = 0; lying.bandage(0); group.visible = false; lying.indoors(false); },
     update(dt, eye) {
       if (!group.visible) return;
       time += dt;
-      const towards = Math.atan2(eye.x - at.x, eye.z - at.z) - rest.rotation.y - shape.gaze, side = Math.atan2(Math.sin(towards), Math.cos(towards));
-      head += ((watch && sleep < .3 ? clamp(side, -1.25, .55) * (1 - .8 * tired) : -.35 * sleep) - head) * (1 - Math.exp(-dt * 1.8));
+      // Her head may go this far from straight ahead, and no further; for somebody behind her she does not twist it. Tired, she lets it be.
+      const towards = Math.atan2(eye.x - at.x, eye.z - at.z) - rest.rotation.y, side = Math.atan2(Math.sin(towards), Math.cos(towards)), behind = smooth(1.7, 2.6, Math.abs(side));
+      const looks = clamp(side, -.55, .92) * (1 - behind) + .42 * behind, easy = .8 * tired;
+      head += ((watch && sleep < .3 ? looks * (1 - easy) + .74 * easy - shape.gaze : -.35 * sleep) - head) * (1 - Math.exp(-dt * 1.8));
       if (Math.random() < dt * .3) wantedNod = (Math.random() - .3) * .10;
       nod += (wantedNod * (1 - sleep) + .45 * tired * (1 - sleep) + 1.48 * ease(sleep) - nod) * (1 - Math.exp(-dt * 1.5));
       if (Math.random() < dt * .28) blink = .22;
@@ -415,7 +506,8 @@ export function createLyingDeer(engine, { rest, cloth, shape }) {
       if (Math.random() < dt * .4 * (1 - sleep)) flick = 1;
       flick *= Math.exp(-dt * 5);
       u.uTurnHead.value = head;
-      u.uNod.value = nod;
+      u.uNod.value.set(.50 * nod, .92 * nod, -.50 * nod); // shoulders, neck, and the head comes up a little again
+      u.uAsleep.value = clamp(nod * .7, 0, 1);
       uLids.value = lids;
       u.uFlick.value = flick * Math.sin(time * 30);
       u.uBreath.value = .035 * Math.sin(time * (1.5 + 2.6 * (fast - 1))) * (1 + .4 * (fast - 1));
@@ -528,6 +620,143 @@ export function createElephant(engine, { stand, shape, sound }) {
       u.uBreath.value = .010 * Math.sin(time * 1.9);
       u.uShift.value = .018 * Math.sin(time * .55) * (1 - u.uWalk.value);
       seat.place(at.x, at.y, at.z, turn);
+    },
+  };
+}
+
+// ---------- the cow ----------
+// She has a skeleton and bought movements (see docs/MODELS.md): idle with her head low, idle2 with it up, toss, stamp.
+// Her neck is turned on top of them, so that she can look at somebody. She walks in code: the bought walk tore her skin at the flank.
+// Each leg: its bones from the top down, and when in the step it swings, from 0 to 1 (hind left, front left, hind right, front right)
+const COW_LEGS = [[['LeftUpLeg', 'LeftLeg', 'LeftHindFoot'], 0, -1], [['LeftArm', 'LeftForeArm', 'LeftFrontFoot'], .25, 1], [['RightUpLeg', 'RightLeg', 'RightHindFoot'], .5, -1], [['RightArm', 'RightForeArm', 'RightFrontFoot'], .75, 1]];
+const COW_STRIDE = .92, COW_SWINGS = .30; // metres for a whole step of all four; how far a leg swings, in radians
+export function createCow(engine, model, { bright = .80 } = {}) {
+  const { object, mixer, clips } = model, group = new THREE.Group(), seat = belong(object, engine.U, { radius: 1.05 }), bones = {};
+  object.traverse(o => {
+    if (o.isBone) bones[o.name] = o;
+    if (!o.isMesh) return;
+    o.frustumCulled = false;
+    o.material.metalness = 0;
+    o.material.color.multiply(new THREE.Color(1.13 * bright, .93 * bright, .97 * bright));
+  });
+  group.add(object, seat.shade);
+  for (const name in clips) clips[name].tracks = clips[name].tracks.filter(track => !/Tail\d/.test(track.name)); // the bought movements bend the root of her tail into a lump: it swings in code
+  const tail = ['Tail1', 'Tail2', 'Tail3'].map(name => ({ bone: bones[name], was: bones[name].quaternion.clone() })), back = new THREE.Vector3();
+  for (const name of ['toss', 'stamp']) { const a = mixer.clipAction(clips[name]); a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; }
+  const neck = [['Neck', .34], ['Neck1', .33], ['Head', .33]].map(([name, share]) => ({ bone: bones[name], share, was: bones[name].quaternion.clone() }));
+  const at = new THREE.Vector3(), parent = new THREE.Quaternion(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+  const legs = COW_LEGS.map(([names, phase, knee]) => ({ phase, knee, bones: names.map(name => ({ bone: bones[name], was: bones[name].quaternion.clone() })) })), side = new THREE.Vector3(), path = [];
+  let step = 0, walks = 0, pace = .9, done = null, floorOf = null; // step: where in the step she is; walks: 0 to 1
+  let skin = null;
+  object.traverse(o => { if (o.isSkinnedMesh) skin = o; });
+  // Something that hangs on her skin and has to go with it: `follow(x, y, z, near)` takes the corners of the skin around that point,
+  // and from then on hang.x, .y, .z say how far they have moved, and hang.tip how far they lean, all seen from herself
+  const hangs = [], corner = new THREE.Vector3(), inverse = new THREE.Matrix4();
+  function measure(h) {
+    inverse.copy(object.matrixWorld).invert();
+    for (const side of h.sides) {
+      side.now.set(0, 0, 0);
+      for (const i of side.of) side.now.add(skin.getVertexPosition(i, corner).applyMatrix4(skin.matrixWorld).applyMatrix4(inverse));
+      side.now.divideScalar(side.of.length);
+    }
+  }
+  function follow(x, y, z, near) {
+    const p = skin.geometry.attributes.position, found = [];
+    mixer.stopAllAction();
+    mixer.clipAction(clips.idle).reset().play();
+    mixer.update(0);
+    object.updateMatrixWorld(true);
+    inverse.copy(object.matrixWorld).invert();
+    for (let i = 0; i < p.count; i++) { skin.getVertexPosition(i, corner).applyMatrix4(skin.matrixWorld).applyMatrix4(inverse); if (corner.distanceTo(back.set(x, y, z)) < near) found.push([i, corner.z]); }
+    const half = side => found.filter(([, cz]) => cz > z === side).filter((_, k, list) => k % Math.ceil(list.length / 10) === 0).map(([i]) => i); // ten in front, ten behind are enough
+    const hang = { x: 0, y: 0, z: 0, tip: 0, sides: [true, false].map(side => ({ of: half(side), was: new THREE.Vector3(), now: new THREE.Vector3() })) };
+    measure(hang);
+    for (const side of hang.sides) side.was.copy(side.now);
+    hangs.push(hang);
+    return hang;
+  }
+  let turn = 0, playing = null, calm = 'idle', left = 0, looks = false, look = 0, time = 0;
+  function play(name, fade = .5) {
+    const a = mixer.clipAction(clips[name]);
+    if (a === playing) return;
+    a.reset().play();
+    if (playing) playing.crossFadeTo(a, fade, false);
+    playing = a;
+  }
+  // she follows her path, and her legs follow her
+  function goes(dt) {
+    if (path.length) {
+      const [x, z] = path[0], dx = x - at.x, dz = z - at.z, d = Math.hypot(dx, dz), off = Math.atan2(Math.sin(Math.atan2(dx, dz) - turn), Math.cos(Math.atan2(dx, dz) - turn));
+      turn += clamp(off, -1, 1) * (1 - Math.exp(-dt * 2.2));
+      const m = pace * walks * Math.max(.25, Math.cos(off)) * dt;
+      at.x += Math.sin(turn) * m; at.z += Math.cos(turn) * m; at.y = floorOf(at.x, at.z);
+      step = (step + m / COW_STRIDE) % 1;
+      if (d < .35 || (d < .9 && Math.abs(off) > 1.2)) { path.shift(); if (!path.length) { const then = done; done = null; then?.(); } }
+      seat.place(at.x, at.y + .010 * walks * Math.sin(step * 12.57), at.z, turn);
+    }
+    walks += ((path.length ? 1 : 0) - walks) * (1 - Math.exp(-dt * 4));
+    if (walks < .01) return;
+    object.updateMatrixWorld(true);
+    side.set(Math.cos(turn), 0, -Math.sin(turn));
+    for (const { phase, knee, bones: [top, low, foot] } of legs) { // two thirds of the time the foot is on the ground and goes back evenly
+      const k = (step + phase) % 1, on = k < .64, t = on ? k / .64 : (k - .64) / .36, a = on ? lerp(1, -1, t) : -Math.cos(t * Math.PI), lift = on ? 0 : Math.sin(t * Math.PI);
+      swings(top, -a * COW_SWINGS * walks - .22 * lift * walks); swings(low, knee * .62 * lift * walks); swings(foot, -knee * .55 * lift * walks + a * .16 * walks);
+    }
+  }
+  function swings({ bone }, angle) {
+    bone.parent.getWorldQuaternion(parent);
+    q.setFromAxisAngle(side, angle).multiply(parent).premultiply(parent.invert());
+    bone.quaternion.premultiply(q);
+    bone.updateMatrixWorld(true);
+  }
+  return {
+    group, at,
+    get turn() { return turn; },
+    get look() { return look; }, // how far her head is turned, for tests
+    get busy() { return left > 0; }, // she stamps or tosses her head
+    get walking() { return path.length > 0; },
+    // walks along these [x, z] points; `then` runs at the last one. floor(x, z): how high the ground is
+    walk(points, floor, then, speed = .9) { path.length = 0; path.push(...points); floorOf = floor; done = then ?? null; pace = speed; },
+    follow,
+    stand(x, y, z, way) { at.set(x, y, z); turn = way; look = 0; looks = false; left = 0; calm = 'idle'; path.length = 0; walks = 0; done = null; mixer.stopAllAction(); playing = null; play('idle', 0); mixer.update(Math.random() * 3); seat.place(x, y, z, way); },
+    rests(name) { calm = name; },      // what she does while nothing happens
+    does(name) { play(name, .25); left = clips[name].duration * .92; },
+    watch(yes) { looks = yes; },       // turns her head to the player
+    update(dt, eye) {
+      if (left > 0) left -= dt; else play(calm);
+      if (!playing) play('idle', 0);
+      for (const n of neck) n.bone.quaternion.copy(n.was); // see people.js: a movement that has ended does not do this
+      for (const l of legs) for (const b of l.bones) b.bone.quaternion.copy(b.was);
+      mixer.update(dt);
+      for (const n of neck) n.was.copy(n.bone.quaternion);
+      for (const l of legs) for (const b of l.bones) b.was.copy(b.bone.quaternion);
+      goes(dt);
+      const side = Math.atan2(eye.x - at.x, eye.z - at.z) - turn, wanted = looks ? clamp(Math.atan2(Math.sin(side), Math.cos(side)), -1.15, 1.15) : 0;
+      look += (wanted - look) * (1 - Math.exp(-dt * 2.6));
+      object.updateMatrixWorld(true);
+      time += dt;
+      for (const h of hangs) {
+        measure(h);
+        const [f, b] = h.sides;
+        h.x = (f.now.x - f.was.x + b.now.x - b.was.x) / 2; h.y = (f.now.y - f.was.y + b.now.y - b.was.y) / 2; h.z = (f.now.z - f.was.z + b.now.z - b.was.z) / 2;
+        h.tip = Math.atan2(b.now.y - f.now.y, f.now.z - b.now.z) - Math.atan2(b.was.y - f.was.y, f.was.z - b.was.z);
+      }
+      back.set(Math.sin(turn), 0, Math.cos(turn));
+      tail.forEach(({ bone, was }, i) => { // it swings to the side, and now and then harder, at a fly
+        const much = .05 + .16 * Math.max(0, Math.sin(time * .47) * Math.sin(time * .31 + 1));
+        bone.quaternion.copy(was);
+        bone.parent.getWorldQuaternion(parent);
+        q.setFromAxisAngle(back, much * Math.sin(time * 2.1 - i * .8)).multiply(parent).premultiply(parent.invert());
+        bone.quaternion.premultiply(q);
+        bone.updateMatrixWorld(true);
+      });
+      if (Math.abs(look) < .002) return;
+      for (const { bone, share } of neck) {
+        bone.parent.getWorldQuaternion(parent);
+        q.setFromAxisAngle(up, look * share).multiply(parent).premultiply(parent.invert());
+        bone.quaternion.premultiply(q);
+        bone.updateMatrixWorld(true);
+      }
     },
   };
 }
