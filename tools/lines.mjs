@@ -1,10 +1,11 @@
 // Reads every spoken line from the tables in docs/STORY.md and writes src/lines.js: "npm run lines".
 // So the script lives in one place. Change a line in STORY.md, run this, and the subtitle follows.
 // It also says which recordings no longer match what is written.
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-const STORY = 'docs/STORY.md', CHAPTERS = ['docs/chapters/2-the-broom.md'], // of these only what has been recorded goes into the game
+const STORY = 'docs/STORY.md', CHAPTERS = readdirSync('docs/chapters').sort().map(file => 'docs/chapters/' + file), // of these only what has been recorded goes into the game
+   BUILT = 2, // lines of later chapters go into src/lines.later.js, which the game does not load
    VOICE = 'public/voice/', SPOKEN = 'tools/spoken.json';
 
 // { s0a: { who: 'N', text: 'In Anandarajya, ...' }, ... } in the order of the story
@@ -18,7 +19,7 @@ export function readScript() {
       .replace(/\*\*?/g, '')
       .replace(/\s+/g, ' ')
       .trim();
-    const [, who, text] = said.match(/^(DK|ND|SG|GS|CH|[NDPKYSG]):\s*(.+)$/) ?? [];
+    const [, who, text] = said.match(/^([A-Z]{1,2}):\s*(.+)$/) ?? [];
     if (!who && !said) continue; // a line that only says what happens
     if (!who) { console.log(`! ${cells[1]}: no speaker found in "${cells[3]}"`); continue; }
     if (lines[cells[1]]) console.log(`! ${cells[1]} appears twice`);
@@ -31,7 +32,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const script = readScript(), spoken = existsSync(SPOKEN) ? JSON.parse(readFileSync(SPOKEN, 'utf8')) : {};
   const quote = s => `'${s.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
   let voiced = 0;
-  const rows = Object.entries(script).filter(([id]) => id.startsWith('s') || existsSync(`${VOICE}${id}.mp3`)).map(([id, { who, text }]) => {
+  const row = ([id, { who, text }]) => {
     const file = `${VOICE}${id}.mp3`;
     let voice = 0;
     if (existsSync(file)) {
@@ -40,12 +41,19 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       if (spoken[id] !== text) console.log(`! ${id} was changed after it was recorded. Record it again:\n    said    ${spoken[id]}\n    script  ${text}`);
     }
     return `  ${/^\d/.test(id) ? `'${id}'` : id}: { who: '${who}', text: ${quote(text)}${voice ? `, voice: ${voice}` : ''} },`;
-  });
+  };
+  const wanted = Object.entries(script).filter(([id]) => id.startsWith('s') || existsSync(`${VOICE}${id}.mp3`)), later = ([id]) => /^\d/.test(id) && !(+id[0] >= 1 && +id[0] <= BUILT);
+  const rows = wanted.filter(line => !later(line)).map(row), laterRows = wanted.filter(later).map(row);
+  writeFileSync('src/lines.later.js', `// Made by "npm run lines". Nothing loads this file yet, so nobody downloads it, and nobody downloads the recordings that belong to it.
+export const LATER = {
+${laterRows.join('\n')}
+};
+`);
   writeFileSync('src/lines.js', `// Made by "npm run lines" from the tables in docs/STORY.md. Do not edit here: change the line there and run it again.
 // voice: length of public/voice/<id>.mp3 in seconds; left out while a line has no recording.
 export const LINES = {
 ${rows.join('\n')}
 };
 `);
-  console.log(`src/lines.js: ${rows.length} lines, ${voiced} with a voice`);
+  console.log(`src/lines.js: ${rows.length} lines, src/lines.later.js: ${laterRows.length}; ${voiced} with a voice`);
 }

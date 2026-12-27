@@ -139,7 +139,7 @@ export const LINES = {
   '2c25': { who: 'D', text: 'Empty pots. The river is downhill.', voice: 3.2 },
   '2c26': { who: 'D', text: 'The big jar by the kitchen. Slowly. Slowly.', voice: 4.3 },
   '2c27': { who: 'D', text: 'The whole yard is clean. Nearly. There, under the big tree.', voice: 4.7 },
-  '2c28': { who: 'D', text: 'The flour\'s with Nandan. I\'ll go, hat in hand, then.', voice: 4.6 },
+  '2c28': { who: 'D', text: 'Nandan has a flour jar. It isn\'t very far.', voice: 3.5 },
   '2c29': { who: 'D', text: 'There goes the cow. I should follow her now.', voice: 3.2 },
   '2c30': { who: 'D', text: 'He\'s under the tree. He\'s waiting for me.', voice: 3.3 },
   '2c31': { who: 'D', text: 'The old sage is waiting. He\'s hiding something behind his back.', voice: 4.2 },
