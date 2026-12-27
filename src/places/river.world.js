@@ -1,7 +1,7 @@
 // The river: a forest path that comes to a river, follows it upstream, and ends at a pond under a waterfall.
 // Every shape and position is made here from numbers. No drawing code in this file, because "npm run bake -- river" reads it too.
 // x is to the right, z towards the player as he looks at the waterfall, y up; all in metres. The water runs from -z to +z.
-import { Mesh, boulder, flatStone, tube, noise, fbm, smooth, clamp, lerp, rng, makeGround, TREES as FOREST } from '../world.js';
+import { Mesh, boulder, flatStone, tube, card, noise, fbm, smooth, clamp, lerp, rng, makeGround, LEAVES as PICTURES, TREES as FOREST } from '../world.js';
 
 // Morning: behind him when he looks at the waterfall, so that a rainbow can stand in its spray, 42 degrees around his own shadow.
 export const SUN = [.20, .52, .82];
@@ -202,6 +202,16 @@ function buildWood() {
 }
 
 // ---------- plants and trees ----------
+// Leafy shoots on the monkey's branch, on both sides of him. They are apart from the wood because they shake when he does. Seen from the branch under him.
+export function makeTwig() {
+  const m = new Mesh(), R = rng(41), dx = BRANCH[0] - TREE[0], dz = BRANCH[2] - TREE[1], l = Math.hypot(dx, dz), ax = dx / l, az = dz / l;
+  for (const [far, many, down] of [[-.78, 9, .30], [-.50, 7, .22], [.42, 8, .26], [.66, 9, .30]]) for (let i = 0; i < many; i++) {
+    const w = R() * 6.28, s = far + .16 * (R() - .5), dir = [Math.cos(w) * .8 + ax * Math.sign(far) * .5, -.35 - .6 * R(), Math.sin(w) * .8 + az * Math.sign(far) * .5], n = Math.hypot(...dir), size = .26 + .12 * R();
+    card(m, [ax * s, .21 * s - .01 - down * R() * .5, az * s], dir.map(v => v / n), [.3 * (R() - .5), 1, .3 * (R() - .5)], size, size * .8, PICTURES.small[R() * 2 | 0], .14, [.2 * (R() - .5), .92, .2 * (R() - .5)]);
+  }
+  return m;
+}
+
 export const TREES = FOREST.slice(0, 3); // the forest trees of world.js, without the last one, the peepal of the temple
 export const GROUND = { x0: -36, z0: -40, size: 74, n: 190, bake: 400 };
 export const POSTS = [], postFlame = () => [0, 0, 0];         // no lamps here, but the light-baking tool asks for them

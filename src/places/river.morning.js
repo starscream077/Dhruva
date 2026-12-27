@@ -14,12 +14,15 @@ import { createDirector } from '../director.js';
 import { createParrot, createMonkey, createDeer, createElephant } from '../creatures.js';
 import { loadShape, unloadModel } from '../models.js';
 import { createTouch, WORKING_HAND } from '../hands.js';
+import { createWind, LEAVES } from '../wind.js';
+import { createHelp } from '../help.js';
+import { createCallers } from '../callers.js';
 
 const LINES = ['s1c', 's1d', 's1e', 's1f', 's1g', ...Object.keys(SCRIPT).filter(id => id.startsWith('s2'))];
 const FROG = ['s1c', 's1d', 's1e', 's1f', 's2r', 's2s', 's2t', 's2u', 's2y']; // what he can also say as a frog, see tools/voices.mjs
 export const MORNING_SOUNDS = [
   'flute_river', 'bell', 'drink', 'rustle', 'wings', 'squawk', 'monkey', 'stick', 'koel', 'peacock', 'frog', 'robin', 'bulbul',
-  'trumpet', 'purr', 'spray', 'fill', 'pour', 'scrub', 'snatch', 'glow', 'splash', 'bite', 'croak', ...voicesOf(LINES), ...voicesOf(FROG).map(name => name + '_frog'),
+  'trumpet', 'purr', 'spray', 'fill', 'pour', 'scrub', 'snatch', 'glow', 'splash', 'bite', 'croak', 'gust', ...voicesOf(LINES), ...voicesOf(FROG).map(name => name + '_frog'),
 ];
 // How each model has to be turned and moved to stand on its feet and look along +z. Read off the models themselves.
 const MODELS = {
@@ -38,7 +41,7 @@ const ELEPHANT = {
   mid: -.035, fore: .21, hind: -.55, hip: .62, belly: .46, knee: .24, swing: .34, pace: .82, trunk: [.025, .66, .74, .64], ear: .20, neck: .40,
   mud: [[.235, .80, -.16], [-.03, 1.13, .60], [.13, .92, -.60], [-.03, 1.23, -.10], [-.30, .80, -.14]], // side, forehead, rump, back, far side
 };
-const REPEAT = 60, MUTTER = 25, GUIDE = 50;   // seconds: before the same order again; without progress before he mutters, and before the parrot helps
+const REPEAT = 60;                       // seconds before he may say the same order again
 const NEAR = 8, FAR = 12;                     // the deer walks on when he is closer than this, in metres along the way, and stops when he is further
 const LOOKS_AWAY = 50, SPRAYS = 3;            // degrees; and how often the elephant plays her joke
 const POT = 2;                                // patches of mud that one pot of water softens
@@ -71,6 +74,7 @@ export async function createMorning(ctx, { root, tex, blocks }) {
   const elephant = createElephant(engine, { stand: shapes.elephant, shape: ELEPHANT, sound });
   root.add(parrot.group, monkey.group, deer.group, elephant.group);
   const pot = body(shapes.pot, .24), turban = body(shapes.turban, .16), mangoes = [body(shapes.mango, .06), body(shapes.mango.clone(), .06)], stone = body(shapes.yaksha_stone, .8);
+  const [twig] = copies(W.makeTwig(), dress(engine, 'leaf', { map: tex.leaves, light: tex.leaves_n, near: true, loose: true, tint: [1.1, 1.15, .8] }), 1, 3); // the leaves on the monkey's branch
   const jet = makeJet(engine), swarm = makeSwarm(engine), wallow = makeWallow();
   root.add(jet.dots, swarm.dots, wallow);
   const bulk = [[0, 0, .46], [0, 0, .46]]; // she is long: two round things to walk around
@@ -100,6 +104,19 @@ export async function createMorning(ctx, { root, tex, blocks }) {
 
   // ---------- time and voices ----------
   let s;
+  const wind = createWind(ctx, root, LEAVES, { floorAt: W.floorAt, solid: blocks.filter(b => !bulk.includes(b)) });
+  const help = createHelp(ctx, { wind, mutter, ahead: parrotHelps });
+  // Who calls until he has been seen. The monkey does it as well, but what he is up to stays his secret.
+  const callers = createCallers(ctx, root, { floorAt: W.floorAt, solid: blocks.filter(b => !bulk.includes(b)), quiet: () => director.quiet && !director.expecting && !things.working && !hud.asking && !talking() && !elephant.spraying && !parrot.flying && !monkey.busy && !(bathing() && (s.fills || s.sprays)) });
+  callers.add({ sound: 'squawk', at: () => parrot.at, up: .15, tall: .32, left: () => false, here: () => !parrot.flying && !talking(), shows: () => parrot.chatter(1.2) });
+  const thief = callers.add({ sound: 'monkey', loud: 1.15, at: () => monkey.at, up: .25, tall: .55, here: () => s.turban === 'head' && !talking(), left: () => false, shows: () => monkey.jigs(1.4), moves: k => sprouts(k) });
+  const calf = callers.add({ sound: 'trumpet', loud: 1.35, at: () => elephant.at, up: .7, tall: 1.2, leaves: false, here: () => !s.met && !talking(), left: () => s.along > W.AT.elephant + 4.5, keeps: () => !s.washed && !s.fills && !s.sprays, shows() { // a trunk full of muddy water, thrown over her own back
+    elephant.flap();
+    elephant.rejoice(1.6);
+    later(.3, () => { if (elephant.spraying || s.jet === 'pot') return; elephant.trunkTip(jet.from); jet.to.set(elephant.at.x - .9 * Math.sin(elephant.turn), elephant.at.y + .9, elephant.at.z - .9 * Math.cos(elephant.turn)); s.jet = 'joy'; jet.start({ seconds: .7, air: .7, arc: 1.1, spread: .5, size: 1.6 }); });
+    later(.7, () => sound.play('splash', .5));
+  } });
+  const sprouts = k => { const [x, y, z] = W.BRANCH, t = director.clock; twig.put(x, y - .06, z, .12 * k * Math.sin(t * 19), .16 * k * Math.sin(t * 23), .20 * k * Math.sin(t * 17), 1); };
   const director = createDirector({ say(id) {
     const seconds = say(id, s.frog > 0 ? id + '_frog' : id);
     if (id === 's1g' || id === 's2f') parrot.chatter(seconds);
@@ -107,7 +124,7 @@ export async function createMorning(ctx, { root, tex, blocks }) {
   } });
   const { later, speak, sayNow } = director;
   const fresh = () => ({
-    began: -1, stuck: 0, guided: null, best: 0, along: 0, taught: new Set(), film: false,
+    began: -1, guided: null, best: 0, along: 0, taught: new Set(), film: false,
     said: new Map(), silent: 0, loud: 0,
     lead: 0, told: false, belled: false, deerGone: false,
     met: false, water: 0, soft: 0, fills: 0, sprays: 0, away: 0, lastSpray: -99, washed: false, stirred: 0, wet: 0,
@@ -117,7 +134,7 @@ export async function createMorning(ctx, { root, tex, blocks }) {
     waited: 0, drinks: 0, question: -1, right: 0, frog: 0, lights: false, farewell: false,
     flutes: 0, nextCall: 6, dripped: 0, roost: 0, saved: '',
   });
-  const quiet = () => s.stuck = 0; // the player got somewhere
+  const quiet = () => help.done(); // the player got somewhere
   const above = (mark, at, up) => { mark[0] = at[0]; mark[1] = at[1] + up; mark[2] = at[2]; };
   const mudLeft = () => { let n = 0; for (const m of elephant.mud) if (m > .02) n++; return n; };
   const bathing = () => s.met && !s.washed && near(elephant.at.x, elephant.at.z) < 8.5;
@@ -130,6 +147,9 @@ export async function createMorning(ctx, { root, tex, blocks }) {
     props.stop();
     hud.endAsking();
     input.showMouse = false;
+    help.reset();
+    callers.reset();
+    sprouts(0);
     grass.hide();
     pot.hide();
     turban.hide();
@@ -337,6 +357,7 @@ export async function createMorning(ctx, { root, tex, blocks }) {
     const { x, z } = elephant.at, d = near(x, z);
     if (!s.met && d < 6.2 && s.along > W.AT.elephant - 7.5 && angleTo(x, elephant.at.y + .7, z) < 34) {
       s.met = true;
+      calf.met();
       quiet();
       sound.play('trumpet', .55);
       elephant.flap();
@@ -382,6 +403,7 @@ export async function createMorning(ctx, { root, tex, blocks }) {
   // ---------- the monkey and the turban ----------
   function steal() {
     s.turban = 'monkey';
+    thief.met();
     quiet();
     const p = beforeEyes(-.08, -.02, -.42), first = perchAt(0);
     monkey.watch();
@@ -494,7 +516,7 @@ export async function createMorning(ctx, { root, tex, blocks }) {
 
   // ---------- the pond and its three questions ----------
   const LIGHTS = [W.STONE.x + .7, ground(W.STONE.x, W.STONE.z) + 1.5, W.STONE.z + 1.1]; // where the fireflies come from: the old stone figure
-  const drinkSpot = { x: 0, z: 0 };
+  const drinkSpot = { x: 0, z: 0 }, SHORE = (([x, z]) => { const dx = x - W.POND.x, dz = z - W.POND.z, l = Math.hypot(dx, dz), r = W.POND.r - .55; return [W.POND.x + dx / l * r, W.POND.z + dz / l * r]; })(W.wayPoint(W.AT.pond)); // the water he comes to first
   const drink = things.add({
     at: [0, 0, 0], size: 0, mark: [0, 0, 0], low: true, word: 'Drink', icon: 'water', hold: 2.6, kneel: .92,
     ready() {
@@ -625,46 +647,61 @@ export async function createMorning(ctx, { root, tex, blocks }) {
   // ---------- help for a player who is stuck ----------
   const nearest = items => items.filter(i => i.shown).map(i => i.at).sort((a, b) => near(a[0], a[2]) - near(b[0], b[2]))[0];
   function next() { // what would bring the morning on: [line he mutters, where it is, how high the parrot can sit there]
-    if (s.lights) { const [x, z] = W.wayPoint(Math.min(W.EXIT, s.along + 6)); return [null, [x, z]]; }
-    if (s.pond === 'waiting') return ['s2y', [drinkSpot.x, drinkSpot.z], [-.9, -17.0]];
+    if (s.lights) return [null, ...onTheWay(W.EXIT)];
+    if (s.pond === 'waiting') return ['s2y', SHORE, [-.9, -17.0]];
     if (bathing() && (s.fills || s.sprays) && s.along < W.AT.elephant + 5) return ['s2w', s.water || s.soft ? [elephant.at.x, elephant.at.z] : [fillSpot.x, fillSpot.z], [2.3, 6.4]];
     if (s.turban === 'laid') return [null, [turban.at[0], turban.at[2]], null];
     if (s.turban === 'monkey' && s.perch >= 0) { if (s.mango >= 0) return [null, [monkey.at.x, monkey.at.z]]; const m = nearest(mangoes); return ['s2x', m ? [m[0], m[2]] : [monkey.at.x, monkey.at.z], m && [m[0] + .4, m[2]]]; }
     if (s.pond === 'free') return [null, [W.POND.x - 5, W.POND.z + 3]];
-    const [x, z] = W.wayPoint(Math.min(W.AT.pond, s.along + 7));
-    return [s.along < 9 ? 's2v' : null, [x, z], [x + .6, z]];
+    return [s.along < 9 ? 's2v' : null, ...onTheWay(W.AT.pond)];
+  }
+  // The way bends, so it is shown in pieces: where, where the parrot sits, and whether it goes on from there. The next piece comes only when he is nearly there.
+  function onTheWay(end) {
+    if (!(s.leg > s.along + 2.6 && s.leg < s.along + 12 && s.leg <= end)) s.leg = Math.min(end, s.along + 8);
+    const [x, z] = W.wayPoint(s.leg);
+    return [[x, z], [x + .6, z], s.leg < end];
   }
   let plan = null, plannedAt = -1;
   function soon() { // the same, but worked out only four times a second
     if (!plan || Math.abs(director.clock - plannedAt) > .25) { plan = next(); plannedAt = director.clock; }
     return plan;
   }
-  function help(dt) {
-    if (s.film || things.working || talking()) return;
-    if (s.along > s.best + 3) { s.best = s.along; quiet(); }
-    s.stuck += dt;
-    const step = soon();
-    if (s.stuck > MUTTER && step[0] && !s.taught.has(step[0]) && director.clock > director.busy + 1) { s.taught.add(step[0]); speak(step[0]); }
-    if (s.stuck > GUIDE && step[2] && s.guided !== String(step[2]) && !parrot.flying) {
-      s.guided = String(step[2]);
-      parrot.flyTo(step[2][0], ground(...step[2]), step[2][1], 0, () => { parrot.chatter(1.2); sound.play('squawk', .5); });
-    }
+  const place = { mark: [0, 0, 0], near: 2.2, leg: false };
+  function helps(dt) { // when and how much is decided in src/help.js
+    const [, [x, z], , leg] = soon(), none = s.film || talking() || hud.asking;
+    place.mark[0] = x;
+    place.mark[1] = Math.max(ground(x, z), W.waterY(x, z)) + 1.1;
+    place.mark[2] = z;
+    place.leg = !!leg;
+    place.along = s.along;
+    help.update(dt, none ? null : place, { busy: !!things.working || callers.beside || player.inAir, quiet: director.quiet && !director.expecting && !callers.talks });
   }
-  // the parrot comes along, from branch to branch
+  function mutter() {
+    const [id] = soon();
+    if (id && !s.taught.has(id)) { s.taught.add(id); speak(id); }
+  }
+  function parrotHelps(first) { // the parrot flies there and calls, and calls again
+    const [, , at] = soon(), cry = () => { parrot.chatter(1.2); sound.play('squawk', .5); };
+    if (parrot.flying) return;
+    if (!at || (!first && s.guided === String(at))) { cry(); return; }
+    s.guided = String(at);
+    parrot.flyTo(at[0], ground(...at), at[1], 0, cry);
+  }
+  // The parrot comes along, from branch to branch. He is a little ahead, so that he crosses the picture and sits where one looks anyhow.
   function parrotFollows() {
-    const now = s.along > W.AT.pond - 7 ? 3 : s.along > W.AT.elephant + 1.5 ? 2 : s.along > 12 ? 1 : 0, helped = s.guided && s.stuck < 1;
+    const now = s.along > W.AT.pond - 7 ? 3 : s.along > W.AT.elephant - 6 ? 2 : s.along > 12 ? 1 : 0, helped = s.guided && help.waited < 1;
     if (parrot.flying || (now === s.roost && !helped)) return;
     s.roost = now;
     s.guided = null;
     const [x, up, z] = W.PARROT[now];
     parrot.flyTo(x, ground(x, z) + up, z, 0);
   }
-  // Where the firefly waits while no thing is near: where the thing in his hands belongs; or, if he is stuck, at the next thing.
+  // Where the firefly waits while no thing is near: where the thing in his hands belongs. If he is stuck the wind shows the way.
   const beacon = { mark: [0, 0, 0] };
   function goal() {
     if (s.film || talking()) return null;
     const carries = s.water > 0 || s.soft > 0 && bathing() || s.mango >= 0 || s.turban === 'laid';
-    if (!carries && s.stuck < MUTTER + 5) return null;
+    if (!carries) return null;
     const [x, z] = s.water || s.soft ? [elephant.at.x, elephant.at.z] : s.mango >= 0 ? [monkey.at.x, monkey.at.z] : soon()[1];
     beacon.mark[0] = x;
     beacon.mark[1] = Math.max(ground(x, z), W.waterY(x, z)) + (s.water || s.soft ? 1.75 : 1);
@@ -745,8 +782,9 @@ export async function createMorning(ctx, { root, tex, blocks }) {
       touch.update(dt);
       parrotFollows();
       for (const animal of animals) animal.update(dt, eye, ground);
+      callers.update(dt, { going: s.farewell || s.film });
+      helps(dt);
       if (s.film) return;
-      help(dt);
       teach();
       listen(dt);
     },
@@ -761,7 +799,7 @@ export async function createMorning(ctx, { root, tex, blocks }) {
     },
     // where everybody is, for play tests
     get state() { return s; },
-    animals: { parrot, monkey, deer, elephant }, swarm, jet,
+    animals: { parrot, monkey, deer, elephant }, swarm, jet, wind, help, callers, director,
     // behind the title only the animals move
     idle(dt) { for (const animal of animals) animal.update(dt, eye, ground); },
   };

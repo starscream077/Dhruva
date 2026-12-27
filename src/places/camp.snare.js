@@ -15,6 +15,8 @@ import { createDeer, createLyingDeer } from '../creatures.js';
 import { loadShape, unloadModel } from '../models.js';
 import { createTouch, WORKING_HAND } from '../hands.js';
 import { makeBandage, LYING } from './temple.world.js';
+import { createWind, LEAVES } from '../wind.js';
+import { createHelp } from '../help.js';
 
 const LINES = ['s1c', 's1d', 's1e', 's3a', 's3b', 's3c', 's3d', 's3e'];
 export const SNARE_SOUNDS = [
@@ -90,7 +92,7 @@ export async function createSnare(ctx, { root, tex, fire, rain, storm, blocks, s
   const { later, speak, sayNow } = director;
   let s;
   const fresh = () => ({
-    began: -1, stuck: 0, taught: new Set(), film: false, said: new Map(), silent: 0,
+    began: -1, taught: new Set(), film: false, said: new Map(), silent: 0,
     scorned: false,          // he has seen the roots
     bent: 0, tied: false, tiedAt: 0,
     rain: 0, wet: 0, out: false, waited: false,
@@ -99,6 +101,13 @@ export async function createSnare(ctx, { root, tex, fire, rain, storm, blocks, s
     nextCall: 8,
   });
   const over = () => s.rain > 0; // the joke is over
+  // Leaves show the way as long as it is still a joke; from the rain on nobody helps him.
+  const wind = createWind(ctx, root, LEAVES, { floorAt: W.floorAt, solid: [...blocks], over: (x, z) => Math.hypot(x - W.HUT.x, z - W.HUT.z) < 2 ? hutY + 2.6 : -99 }), help = createHelp(ctx, { wind }), leads = { mark: [0, 0, 0], near: 1.5 };
+  function helps(dt) {
+    const none = s.film || over() || s.tied, [x, z] = W.YAMS[0], [mx, my, mz] = !s.scorned ? [x, ground(x, z) + 1, z] : s.bent === 1 ? tie.mark : bend.mark;
+    leads.mark[0] = mx; leads.mark[1] = my; leads.mark[2] = mz;
+    help.update(dt, none ? null : leads, { busy: !!things.working || player.inAir, quiet: director.quiet && !director.expecting });
+  }
   function hut() {
     const standing = new THREE.Matrix4().makeTranslation(W.HUT.x, hutY, W.HUT.z), tilt = new THREE.Matrix4().set(1, 0, 0, 0, 0, Math.cos(.11), 0, 0, 0, Math.sin(.11), 1, 0, 0, 0, 0, 1).premultiply(standing);
     for (const part of [frame, ...thatch]) { part.base = tilt; part.put(0, 0, 0); }
@@ -106,6 +115,7 @@ export async function createSnare(ctx, { root, tex, fire, rain, storm, blocks, s
   function arrange() {
     s = fresh();
     director.restart();
+    help.reset();
     props.stop();
     storm.reset();
     storm.every = null;
@@ -165,7 +175,7 @@ export async function createSnare(ctx, { root, tex, fire, rain, storm, blocks, s
   const bend = things.add({
     at: [W.SAPLING[0], ground(...W.SAPLING) + 1.3, W.SAPLING[1]], size: .55, mark, word: 'Bend the branch', icon: 'wood', hold: 2.2,
     ready: () => s.bent < 1 && !over() && director.clock > 5,
-    use() { s.bent = 1; s.stuck = 0; hud.buzz(); },
+    use() { s.bent = 1; help.done(); hud.buzz(); },
   });
   const tie = things.add({
     at: knot, size: .5, mark: [knot[0], knot[1] + .55, knot[2]], low: true, word: 'Tie the silk', icon: 'turban', hold: 3.2, kneel: .8,
@@ -173,7 +183,6 @@ export async function createSnare(ctx, { root, tex, fire, rain, storm, blocks, s
     use() {
       s.tied = true;
       s.tiedAt = director.clock;
-      s.stuck = 0;
       hud.buzz();
       setNoose(1);
       later(1.6, breakLoose);
@@ -434,6 +443,7 @@ export async function createSnare(ctx, { root, tex, fire, rain, storm, blocks, s
       props.update(dt);
       deer.update(dt, eye, ground);
       lying.update(dt, eye);
+      helps(dt);
       if (swarm.dots.visible) { const { x, y, z } = s.sunk >= 1 ? lying.at : deer.at; if (s.lifted) swarm.update(dt, ahead[0], eye.y - .1, ahead[1]); else swarm.update(dt, x + .15, y + 1.15 - .25 * s.sunk, z + .1); }
       if (!s.film && things.current?.hold && !s.taught.has('hold')) { s.taught.add('hold'); if (!over()) hud.hint(phone ? 'Hold the button' : 'Hold E', 5); }
       listen(dt);
@@ -466,7 +476,7 @@ export async function createSnare(ctx, { root, tex, fire, rain, storm, blocks, s
       return 1;
     },
     get state() { return s; },
-    animals: { deer, lying }, swarm,
+    animals: { deer, lying }, swarm, wind, help,
     idle(dt) { deer.update(dt, eye, ground); lying.update(dt, eye); if (fire.smoke.value && !over()) fire.burn.value = .16; },
   };
   arrange();

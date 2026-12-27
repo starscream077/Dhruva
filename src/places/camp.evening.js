@@ -1,7 +1,6 @@
 // Scene 1, "Nobody comes": everything that happens at the camp between sunset and sleep (GAMEPLAY.md, section 4).
 // He gives orders, drinks, slips, takes off his sandals, makes a fire, burns his supper, builds a hut and lies down.
-// Nothing here says "do this next". The order comes from what is needed for what, and a player who is stuck gets help
-// after 25 seconds (he mutters) and after 50 (the parrot flies to the next thing).
+// Nothing here says "do this next". The order comes from what is needed for what, and a player who is stuck gets help that grows (src/help.js).
 import * as THREE from 'three';
 import * as W from './camp.world.js';
 import { clamp, smooth, makeLeaflet } from '../world.js';
@@ -12,11 +11,14 @@ import { createProps } from '../props.js';
 import { createDirector } from '../director.js';
 import { createParrot, createMonkey, createDeer } from '../creatures.js';
 import { loadShape, unloadModel } from '../models.js';
+import { createWind, LEAVES, FIREFLIES } from '../wind.js';
+import { createHelp } from '../help.js';
+import { createCallers } from '../callers.js';
 
 const LINES = ['s1a', 's1b', 's1c', 's1d', 's1e', 's1f', 's1g', 's1h', 's1i', 's1j', 's1k', 's1l', 's1m', 's1n', 's1o', 's1p', 's1q', 's1r', 's1s', 's1t'];
 export const EVENING_SOUNDS = [
   'flute', 'bell', 'drink', 'sparks', 'catch', 'blow', 'hiss', 'rustle', 'lay', 'slide', 'stick', 'slip', 'clack', 'wings', 'squawk',
-  'monkey', 'sniff', 'roast', 'koel', 'peacock', 'frog', ...voicesOf(LINES),
+  'monkey', 'sniff', 'roast', 'koel', 'peacock', 'frog', 'gust', 'glow', ...voicesOf(LINES),
 ];
 // How each model has to be turned and moved to stand on its feet and look along +z. Read off the models themselves.
 const MODELS = {
@@ -29,7 +31,6 @@ const MODELS = {
 // The deer's joints in metres, for createDeer.
 const DEER = { mid: 0, fore: .27, hind: -.26, hip: .50, belly: .36, knee: .23, tail: -.40, swing: .46, pace: .80 };
 const REPEAT = 60;                       // seconds before he may say the same order again
-const MUTTER = 25, GUIDE = 50;           // seconds without progress before he mutters, and before the parrot helps
 const LEAD_AFTER = 12;                   // seconds without touching anything before he walks on by himself, at the very start
 const PUFFS = 5, TOO_FAST = .55;         // blowing on the fire: how many good breaths, and the least seconds between them
 const LEAF_FALLS = 1.9;                  // seconds that the leaf needs to fall past his face
@@ -92,10 +93,18 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
   } });
   const { later, speak, sayNow } = director;
 
+  // ---------- help, and animals that want to be seen ----------
+  const winds = { floorAt: W.floorAt, solid: [...blocks], over: (x, z) => Math.hypot(x - W.HUT.x, z - W.HUT.z) < 2 ? hutY + 2.6 : -99 };
+  const wind = createWind(ctx, root, LEAVES, winds), night = createWind(ctx, root, FIREFLIES, winds);
+  const help = createHelp(ctx, { wind, night, dark: () => dusk() > .5, mutter, ahead: parrotHelps });
+  const callers = createCallers(ctx, root, { floorAt: W.floorAt, solid: blocks, quiet: () => director.quiet && !director.expecting && !things.working && !meeting() && !parrot.flying && !monkey.busy && s.sliding < 0 });
+  callers.add({ sound: 'squawk', at: () => parrot.at, up: .15, tall: .32, left: () => s.off, here: () => !parrot.flying, shows: () => parrot.chatter(1.2) });
+  callers.add({ sound: 'monkey', at: () => monkey.at, up: .25, tall: .55, leaves: false, left: () => false, here: () => s.monkeyHere && s.roots === 'burnt' && !monkey.busy, shows: () => monkey.jigs(1) });
+
   // ---------- the state of the evening ----------
   let s;
   const fresh = () => ({
-    began: -1, stuck: 0, guided: null,
+    began: -1, guided: null,
     commands: 0, said: new Map(), silent: 0,
     drunk: false, narrated: false, lastDrink: -99, sawDeer: false, deerTime: -1,
     slick: 0, slips: 0, sandals: true,
@@ -106,7 +115,7 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
     bundle: -1, roof: 0, sliding: -1, slid: false, tilt: 0, hut: false,
     leafFall: -1, flutes: 0, nextCall: 9, taught: new Set(), film: null, saved: 0,
   });
-  const quiet = () => s.stuck = 0; // the player got somewhere
+  const quiet = () => help.done(); // the player got somewhere
   const above = (mark, at, up) => { mark[0] = at[0]; mark[1] = at[1] + up; mark[2] = at[2]; };
   const meeting = () => s.deerTime >= 0 && !s.sawDeer; // she is looking at him: nothing else matters now
   const holding = () => s.bundle >= 0 || s.roots === 'held';
@@ -114,6 +123,8 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
   function arrange() { // everything where it is at sunset
     s = fresh();
     api.morning = false;
+    help.reset();
+    callers.reset();
     director.restart();
     props.stop();
     W.DRY.forEach(([x, z, turn], i) => dry[i].put(x, W.floorAt(x, z) + .02, z, turn));
@@ -662,27 +673,36 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
     if (!plan || Math.abs(director.clock - plannedAt) > .25) { plan = next(); plannedAt = director.clock; }
     return plan;
   }
-  function help(dt) {
-    if (s.film || things.working || meeting() || s.sliding >= 0 || s.morning >= 0) return;
-    s.stuck += dt;
-    const step = ahead();
-    if (s.stuck > MUTTER && step[0] && !s.taught.has(step[0]) && director.clock > director.busy + 1) { s.taught.add(step[0]); speak(step[0]); }
-    if (s.stuck > GUIDE && s.guided !== String(step[1]) && !parrot.flying) {
-      s.guided = String(step[1]);
-      parrot.flyTo(...step[2], 0, () => { parrot.chatter(1.2); sound.play('squawk', .5); });
-    }
-    if (s.guided && s.stuck < 1 && !parrot.flying && s.guided !== String(step[1])) { // thank you, back to the branch
+  const leads = { mark: [0, 0, 0], near: 1.7 };
+  function helps(dt) { // when and how much is decided in src/help.js
+    const morning = s.morning >= 0, none = s.film || meeting() || s.sliding >= 0 || (morning && (!s.led || s.off));
+    if (!none) { const [x, z] = morning ? STONES : ahead()[1]; leads.mark[0] = x; leads.mark[1] = Math.max(ground(x, z), W.waterY(x)) + (s.bundle >= 0 ? 1.6 : .9); leads.mark[2] = z; }
+    help.update(dt, none ? null : leads, { busy: !!things.working || callers.beside || player.inAir || player.slipping > 0, quiet: director.quiet && !director.expecting && !callers.talks });
+    if (!none && !morning && s.guided && help.waited < 1 && !parrot.flying && s.guided !== String(ahead()[1])) { // thank you, back to the branch
       s.guided = null;
       if (!s.hut) parrot.flyTo(...W.PERCH, .5);
     }
   }
-  // Where the firefly waits while no thing is near: at the place where the thing in his hands belongs; or, if he is stuck, at the next thing.
+  function mutter() {
+    if (s.morning >= 0) return;
+    const [id] = ahead();
+    if (id && !s.taught.has(id)) { s.taught.add(id); speak(id); }
+  }
+  function parrotHelps(first) { // flies to the next thing and calls, and calls again
+    const cry = () => { parrot.chatter(1.2); sound.play('squawk', .5); };
+    if (parrot.flying) return;
+    const at = s.morning >= 0 ? [STONES[0] + .1, W.floorAt(...STONES) + .02, STONES[1] + .15] : ahead()[2], where = String(s.morning >= 0 ? STONES : ahead()[1]);
+    if (!first && s.guided === where) { cry(); return; }
+    s.guided = where;
+    parrot.flyTo(...at, 0, cry);
+  }
+  // Where the firefly waits while no thing is near: at the place where the thing in his hands belongs; or, at night, if he is stuck, at the next thing.
   const beacon = { mark: [0, 0, 0] }, ford = { mark: [W.STEPS[1][0], W.waterY(W.STEPS[1][0]) + 1, W.STEPS[1][1]] };
   function goal() {
     if (s.film || meeting()) return null;
     if (s.morning >= 0) { if (!s.led || s.off || s.morning < 9) return null; return ford; }
     const carried = toTheFire() || s.roots === 'held' || s.roots === 'burnt' && s.monkeyHere || s.bundle >= 0;
-    if (!carried && s.stuck < (s.roots === 'gone' ? 8 : MUTTER + 5)) return null; // in the dark he needs it sooner
+    if (!carried && (dusk() < .5 || help.waited < (s.roots === 'gone' ? 8 : 30))) return null; // in the dark he needs it sooner
     const [x, z] = ahead()[1];
     beacon.mark[0] = x;
     beacon.mark[1] = Math.max(ground(x, z), W.waterY(x)) + (s.bundle >= 0 ? 1.7 : 1);
@@ -769,8 +789,9 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
       parrot.update(dt, eye);
       monkey.update(dt, eye);
       deer.update(dt, eye, ground);
+      callers.update(dt);
+      helps(dt);
       if (s.film) return;
-      help(dt);
       teach();
       listen(dt);
     },
@@ -795,7 +816,7 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
     },
     // where everybody is, for play tests
     get state() { return s; },
-    animals: { parrot, monkey, deer },
+    animals: { parrot, monkey, deer }, wind, night, help, callers, director,
     // behind the title and during the walk in, only the animals move
     idle(dt) { for (const animal of [parrot, monkey, deer]) animal.update(dt, eye, ground); },
   };

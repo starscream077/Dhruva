@@ -20,7 +20,7 @@ export function createHud({ settings, phone }) {
   const $ = id => document.getElementById(id);
   const action = $('action'), voice = $('voice'), ring = action.querySelector('.ring'), icon = action.querySelector('.icon path');
   const word = action.querySelector('.word'), voiceWord = voice.querySelector('.word');
-  const aimDot = $('aim');
+  const aimDot = $('aim'), heardBox = $('heard');
   let aimed = -1;
   const hintBox = $('hint'), subtitleBox = $('subtitle');
   const askBox = $('ask'), askText = askBox.querySelector('p'), askAnswers = askBox.querySelector('div');
@@ -84,6 +84,14 @@ export function createHud({ settings, phone }) {
       hintBox.textContent = text;
       hintBox.classList.add('show');
       hintLeft = seconds;
+    },
+    // something calls beyond the edge of the picture: x, y from -1 to 1, right and up are positive
+    hears(x, y) {
+      heardBox.style.left = (x + 1) * 50 + '%';
+      heardBox.style.top = (1 - y) * 50 + '%';
+      heardBox.classList.remove('now');
+      void heardBox.offsetWidth; // so that it begins again
+      heardBox.classList.add('now');
     },
     hideHint() { hintLeft = 0; hintBox.classList.remove('show'); },
 

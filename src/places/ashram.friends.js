@@ -304,6 +304,13 @@ export async function createFriends(ctx, { root, tex, touch, parrot, director, b
     roof: when => friend.parrot ? null : roof(ROOFS[when]),
     steals() { if (friend.parrot) steals(); },
     get leftover() { return !friend.parrot; },
+    // she makes herself noticed: a trunk full of water over her own back, if she stands in it
+    plays() {
+      elephant.flap(); elephant.rejoice(1.6);
+      if (s.elephant === 'edge') return;
+      later(.3, () => { if (elephant.spraying || s.jet) return; const { x, y, z } = elephant.at; elephant.trunkTip(jet.from); jet.to.set(x - .9 * Math.sin(elephant.turn), y + .9, z - .9 * Math.cos(elephant.turn)); jet.start({ seconds: .7, air: .7, arc: 1.1, spread: .5, size: 1.6 }); });
+      later(.7, () => sound.play('splash', .5));
+    },
     get shows() { return s.leads > 0; }, // his eyes are being led to one of them
     get tame() { return friend.parrot; },
     get muddy() { return !friend.elephant; },

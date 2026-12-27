@@ -1,6 +1,7 @@
 // How much work is one picture for the graphics chip? Run it when a place is new, or after adding something to it.
 //   npm run speed                       every view of the camp, in the full and in the light version
 //   npm run speed -- --scene storm      another scene, by its name in src/story.js
+//   npm run speed -- --leaves 1          with the full stream of leaves or fireflies in the air (src/wind.js)
 //   npm run speed -- --things arrive    what each step and each kind of thing costs in this view
 // It draws for a phone's screen (2400 x 1080) with this PC's graphics chip, in a hidden Chrome. Takes about a minute; close other games and videos first.
 // The limits are in docs/WORLD.md, section 8. The views are the ones in tools/views.mjs.
@@ -22,7 +23,7 @@ const args = ['--ignore-gpu-blocklist', '--enable-gpu'];
 const browser = await chromium.launch({ channel: 'chrome', args }).catch(() => chromium.launch({ channel: 'chromium', args }));
 
 // Runs inside the page. The chip's own clock is read around every step; the chip is kept busy all the time, or it would slow down and spoil the numbers.
-async function measure({ views, things }) {
+async function measure({ views, things, leaves }) {
   const { ctx, place } = window.game, { engine, pipeline } = ctx, { renderer, camera } = engine, gl = renderer.getContext();
   const timer = gl.getExtension('EXT_disjoint_timer_query_webgl2'), wait = ms => new Promise(r => setTimeout(r, ms));
   if (!timer) return null;
@@ -50,6 +51,13 @@ async function measure({ views, things }) {
     camera.position.set(x, y, z);
     camera.lookAt(atX, atY, atZ);
     place.cameraJumped();
+    if (leaves) {
+      const now = place.morning ?? place.evening ?? place.day ?? place.star ?? place.story, wind = now.wind ?? now.night, { player } = ctx;
+      Object.assign(player, { x, z, yaw: Math.atan2(x - atX, z - atZ) });
+      wind.stop();
+      wind.stream({ mark: [atX, atY, atZ] });
+      for (let i = 0; i < 300; i++) wind.update(1 / 30);
+    }
     frames.length = 0;
     for (let i = -16; i < 24; i++) {
       if (i >= 0) frames.push(log = []);
@@ -75,7 +83,7 @@ for (const slow of [false, true]) {
   await page.addInitScript(slow => { window.__slow = slow; }, slow);
   await page.goto(`${server.resolvedUrls.local[0]}?scene=${scene.id}`);
   await page.waitForFunction(() => window.game && document.body.classList.contains('ready'), null, { timeout: 60000 });
-  const rows = await page.evaluate(measure, { views, things: !!only });
+  const rows = await page.evaluate(measure, { views, things: !!only, leaves: process.argv.includes('--leaves') });
   if (!rows) { console.log('This browser does not tell how long the graphics chip works.'); break; }
   if (!slow) console.log(await page.evaluate(() => { const gl = window.game.ctx.engine.renderer.getContext(), more = gl.getExtension('WEBGL_debug_renderer_info'); return 'Graphics chip: ' + gl.getParameter(more ? more.UNMASKED_RENDERER_WEBGL : gl.RENDERER); }));
   console.log(slow ? '\nLight version' : '\nFull version');

@@ -10,6 +10,8 @@ import { dress, toGeometry } from '../engine/materials.js';
 import { makeFlames, makeSwarm } from '../engine/effects.js';
 import { createProps } from '../props.js';
 import { createDirector } from '../director.js';
+import { createWind, FIREFLIES } from '../wind.js';
+import { createHelp } from '../help.js';
 import { createLyingDeer } from '../creatures.js';
 import { loadShape, unloadModel } from '../models.js';
 import { createTouch, WORKING_HAND } from '../hands.js';
@@ -22,7 +24,6 @@ export const STORM_SOUNDS = [
 const MODELS = { deer_rest: { turn: .94, bright: 1.1, metal: 0 }, pot: { bright: .8, metal: 0 } };
 export const STORM_MODELS = [...Object.keys(MODELS), WORKING_HAND];
 const SILK = 0xb5a27c;
-const MUTTER = 25;                             // seconds without progress before he says something useful
 const FLAME = 12;                              // seconds until the small flame is strong enough
 // The three gusts: when they come, in seconds of a burning flame, and from where, x and z
 const GUSTS = [{ at: 3.2, from: [1, .1] }, { at: 6.6, from: [.15, 1] }, { at: 9.8, from: [-1, .3] }];
@@ -67,7 +68,7 @@ export async function createStormNight(ctx, { root, tex, rain, storm, blocks, la
   let s;
   const fresh = () => ({
     began: -1, step: 'carry',         // carry, gather, flame, light, tend, watch, end
-    stuck: 0, taught: new Set(), film: false, best: 99,
+    taught: new Set(), film: false, best: 99,
     rain: 1, lull: 0,
     neem: 0, bough: 0, leaves: false, thanked: false,
     turmeric: 0, root: false, water: false,
@@ -75,13 +76,16 @@ export async function createStormNight(ctx, { root, tex, rain, storm, blocks, la
     washed: false, pasted: false, bound: false, heavy: 0,
     flutes: 0,
   });
-  const quiet = () => { s.stuck = 0; };
+  // The small swarm always goes ahead of him. If he does not follow, more and more of them come out of the night (src/help.js).
+  const flies = createWind(ctx, root, FIREFLIES, { floorAt, solid: blocks }), help = createHelp(ctx, { wind: flies, mutter });
+  const quiet = () => help.done();
   const gathered = () => s.leaves && s.root && s.water;
   const facingYaw = (x, z) => Math.atan2(-x, -z); // the way he must look to look along x, z
 
   function arrange() {
     s = fresh();
     director.restart();
+    help.reset();
     props.stop();
     storm.reset();
     rain.amount = 1;
@@ -551,15 +555,25 @@ export async function createStormNight(ctx, { root, tex, rain, storm, blocks, la
 
   // ---------- help ----------
   const HELP = { path: 's4h', neem: 's4i', turmeric: 's4j', water: 's4k', lamp: 's4l' };
-  function help(dt) {
-    if (s.film || things.working || s.step === 'watch' || s.step === 'tend') return;
-    if (s.step === 'carry' && player.z < s.best - 2.5) { s.best = player.z; quiet(); }
-    s.stuck += dt;
-    if (s.stuck < MUTTER || !director.quiet) return;
+  const leads = { mark: [0, 0, 0], near: 1.6, leg: false };
+  function helps(dt) {
+    const none = s.film || !['carry', 'gather', 'flame'].includes(s.step);
+    if (!none) {
+      let [x, y, z] = wanted();
+      leads.leg = s.step === 'carry' && player.z > 7.6;
+      if (leads.leg) { // the path is shown in pieces
+        if (!(s.leg < player.z - 2.4 && s.leg > player.z - 12)) s.leg = Math.max(4, player.z - 8);
+        leads.along = -player.z;
+        z = s.leg; x = W.pathX(z); y = W.groundH(x, z) + 1.2;
+      }
+      leads.mark[0] = x; leads.mark[1] = y; leads.mark[2] = z;
+    }
+    help.update(dt, none ? null : leads, { busy: !!things.working || s.laying >= 0, quiet: director.quiet && !director.expecting });
+  }
+  function mutter() {
     const near2 = (x, z) => s.next && Math.hypot(s.next[0] - x, s.next[2] - z) < 1.5;
     const what = s.step === 'carry' ? 'path' : s.step === 'flame' ? 'lamp' : !s.leaves && near2(TIP[0], TIP[2]) ? 'neem' : !s.root && near2(TX, TZ) ? 'turmeric' : !s.water ? 'water' : !s.leaves ? 'neem' : 'turmeric', id = HELP[what];
     if (!s.taught.has(id)) { s.taught.add(id); speak(id); }
-    s.stuck = 8;
   }
   function teach(dt) {
     const who = listener();
@@ -634,7 +648,8 @@ export async function createStormNight(ctx, { root, tex, rain, storm, blocks, la
       props.update(dt);
       lying.indoors(rain.under(lying.at.x, lying.at.z, lying.at.y) && lying.at.y > W.PLATFORM - .1);
       lying.update(dt, eye);
-      if (!s.film) { help(dt); teach(dt); }
+      helps(dt);
+      if (!s.film) teach(dt);
       listen(dt);
     },
     // for test pictures: path, flash, hall, neem, turmeric, flame, lamp, tend, watch
@@ -656,7 +671,7 @@ export async function createStormNight(ctx, { root, tex, rain, storm, blocks, la
       if (s.pretends === 'path' || s.pretends === 'flash') lying.carry(camera, camera.rotation.y, camera.rotation.x, 0);
       if (s.pretends === 'flame') { camera.updateMatrixWorld(); at3.copy(beforeEyes(.02, HAND, -.56)); hand.move(0, at3.x, at3.y, at3.z, .085); hand.burning[0] = .9; hand.changed(); hand.mesh.visible = true; const turn = camera.rotation.y + Math.PI / 2 + .3; splint.put(at3.x - .13 * Math.cos(turn), at3.y - .012, at3.z + .13 * Math.sin(turn), turn, 0, .08, 1, false); }
     },
-    get state() { return s; },
+    get state() { return s; }, help, night: flies,
     lying, things: { shelter, watch, wash, paste, bind, fill, dig, pick },
     idle(dt) { director.clock += dt; lying.update(dt, eye); },
   };

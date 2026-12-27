@@ -5,12 +5,15 @@ import * as W from './hill.world.js';
 import { clamp, smooth, lerp, rng } from '../world.js';
 import { voicesOf, hasDone } from '../story.js';
 import { createDirector } from '../director.js';
+import { createWind, LEAVES } from '../wind.js';
+import { createHelp } from '../help.js';
+import { createCallers } from '../callers.js';
 import { createProps } from '../props.js';
 import { createDeer, createParrot } from '../creatures.js';
 import { loadShape, unloadModel } from '../models.js';
 
 const LINES = ['s7a', 's7b', 's7c', 's7d'];
-export const DAWN_SOUNDS = ['bell', 'rustle', 'wings', 'squawk', 'sigh', 'inhale', 'koel', 'robin', 'bulbul', 'chant', 'flute_dawn', ...voicesOf(LINES)];
+export const DAWN_SOUNDS = ['bell', 'rustle', 'wings', 'squawk', 'sigh', 'inhale', 'koel', 'robin', 'bulbul', 'chant', 'flute_dawn', 'gust', ...voicesOf(LINES)];
 // How each model has to be turned to stand on its feet and look along +z, as in camp.evening.js.
 const MODELS = {
   deer: { foot: [-.05, 0, -.10], bright: 1.25, metal: 0 },
@@ -29,7 +32,7 @@ const SMOKE = [-52, -46];                      // the holy fire in the valley, f
 const DOWN = 8.5;                              // metres down the path until the scroll takes him
 const deg = Math.PI / 180;
 
-export async function createDawn(ctx, { root }) {
+export async function createDawn(ctx, { root, blocks }) {
   const { engine, player, sound, say, hud, input, phone, calm } = ctx, { camera, U } = engine;
   const eye = camera.position, director = createDirector({ say }), { later, speak } = director;
   const seatY = W.groundH(W.SEAT.x, W.SEAT.z) + W.SEAT.h, SIT = 1.62 - .80;
@@ -81,7 +84,7 @@ export async function createDawn(ctx, { root }) {
   }
 
   let s;
-  const fresh = () => ({ began: -1, time: 0, step: 'wakes', film: false, white: 1, stars: 1, smoke: 0, led: 0, ledTo: null, stuck: 0, taught: new Set(), gust: 0, start: 0, nextCall: 3, gone: false, meets: false, follows: 0, near: 0, was: 0, comes: 0, perch: undefined });
+  const fresh = () => ({ began: -1, time: 0, step: 'wakes', film: false, white: 1, stars: 1, smoke: 0, led: 0, ledTo: null, taught: new Set(), gust: 0, start: 0, nextCall: 3, gone: false, meets: false, follows: 0, near: 0, was: 0, comes: 0, perch: undefined });
   // wakes, sees, goes (the deer), smoke, bowed, down, over
   const lead = (x, y, z, seconds, pull = 1.1) => { s.led = seconds; s.ledTo = { x, y, z, pull }; };
 
@@ -90,6 +93,8 @@ export async function createDawn(ctx, { root }) {
     s = fresh();
     plainEyes();
     director.restart();
+    grows.reset();
+    callers.reset();
     deer.vanish();
     deer.appear(STANDS[0], W.floorAt(...STANDS), STANDS[1], Math.atan2(W.SEAT.x - STANDS[0], W.SEAT.z - STANDS[1]) + .5);
     parrot.sitAt(0, -60, 0, 0);
@@ -174,7 +179,6 @@ export async function createDawn(ctx, { root }) {
     later(.75, () => { sound.play('sigh', .6); s.gust = 1; });
     if (s.step !== 'smoke' || !s.word) return;
     s.step = 'bowed';
-    s.stuck = 0;
     later(1.6, () => sound.play('bell', .24));
     later(2.4, () => { // the parrot has found him again
       parrot.group.visible = true;
@@ -188,7 +192,7 @@ export async function createDawn(ctx, { root }) {
     speak('s7c', 5.0);
     speak('s7d', 5.4);
     later(9.0, () => { parrot.chatter(1.2); });
-    later(10.4, () => { s.meets = false; s.follows = 0; s.step = 'down'; s.start = W.onWay(player.x, player.z).along; s.stuck = 0; const [px, pz] = W.wayPoint(W.LONG - 4.5); onwards(); lead(px, W.floorAt(px, pz) + 1.2, pz, 2.6, 1.2); });
+    later(10.4, () => { s.meets = false; s.follows = 0; s.step = 'down'; s.start = W.onWay(player.x, player.z).along; const [px, pz] = W.wayPoint(W.LONG - 4.5); onwards(); lead(px, W.floorAt(px, pz) + 1.2, pz, 2.6, 1.2); });
   }
   // ahead of him down the path, from rock to rock
   const onwards = () => { s.perch = Math.min(PERCHES.length - 1, s.perch === undefined ? 0 : s.perch + 1); parrot.flyTo(...PERCHES[s.perch], Math.PI, () => { // he calls, and whoever looks that way anyhow finds him
@@ -203,13 +207,16 @@ export async function createDawn(ctx, { root }) {
     // the parrot goes ahead of him
     if (!parrot.flying && s.perch < PERCHES.length - 1 && Math.hypot(parrot.at.x - player.x, parrot.at.z - player.z) < (shy() ? 4.6 : 2.6)) onwards();
   }
-  const beacon = { mark: [0, 0, 0] };
-  const goal = () => {
-    if (s.step !== 'down' || s.stuck < 9 || s.film) return null;
-    const [x, z] = W.wayPoint(W.LONG - DOWN + 1);
-    beacon.mark[0] = x; beacon.mark[1] = W.floorAt(x, z) + 1.1; beacon.mark[2] = z;
-    return beacon;
-  };
+  // down the path: the parrot is ahead of him; whoever does not follow gets help that grows (src/help.js)
+  const goal = () => null, leads = { mark: [0, 0, 0], near: 1.2 };
+  const wind = createWind(ctx, root, LEAVES, { floorAt: W.floorAt, solid: blocks }), grows = createHelp(ctx, { wind, ahead: () => { if (!parrot.flying) { sound.play('squawk', .5); parrot.chatter(1.1); } } });
+  const callers = createCallers(ctx, root, { floorAt: W.floorAt, solid: blocks, quiet: () => director.quiet && !director.expecting && !parrot.flying && s.led <= 0 });
+  callers.add({ sound: 'squawk', at: () => parrot.at, up: .15, tall: .32, left: () => false, here: () => s.step === 'down' && !parrot.flying, shows: () => parrot.chatter(1.2) });
+  function helps(dt) {
+    const none = s.step !== 'down' || s.film;
+    if (!none) { const [x, z] = W.wayPoint(W.LONG - DOWN + 1); leads.mark[0] = x; leads.mark[1] = W.floorAt(x, z) + 1.1; leads.mark[2] = z; }
+    grows.update(dt, none ? null : leads, { busy: player.inAir, quiet: director.quiet && !director.expecting && !callers.talks });
+  }
 
   let hear = 0;
   function listen(dt) {
@@ -221,7 +228,6 @@ export async function createDawn(ctx, { root }) {
   }
   function help(dt) {
     if (s.film) return;
-    s.stuck += dt;
     if (s.step === 'smoke' && s.word) { hud.openVoice(true); if (s.time - s.smokeAt > 12 && !s.taught.has('bow')) { s.taught.add('bow'); hud.hint(phone ? 'Press Bow' : 'Q to bow', 6); } }
   }
 
@@ -231,7 +237,7 @@ export async function createDawn(ctx, { root }) {
     get sky() { look.white = s.white; look.stars = s.stars; look.star = .35 * s.stars; return look; },
     get gale() { return .8 + 1.4 * s.gust; },
     pixels() {},
-    begin, command, goal,
+    begin, command, goal, wind, callers, help: grows,
     get state() { return s; },
     guide() {
       if (s.led <= 0 || input.looking || Math.abs(input.turnYaw) > .002 || Math.abs(input.turnPitch) > .002) return null;
@@ -254,6 +260,8 @@ export async function createDawn(ctx, { root }) {
       meets(dt);
       down();
       drift();
+      callers.update(dt);
+      helps(dt);
       help(dt);
       listen(dt);
     },

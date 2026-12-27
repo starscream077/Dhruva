@@ -110,7 +110,7 @@ export default {
 
     here = { root, flocks, water, sky, skyLight, day, shown: 0, shared: tex, textures: [baked.stones, baked.ground, water.ripples] };
     this.blocks = [...W.BLOCKS.map(b => [...b]), ...world.trunks.map(([x, z, r]) => [x, z, r > 1 ? .95 : r > .4 ? .55 : .2])];
-    here.star = day ? await createDawn(ctx, { root }) : createStar(ctx, { root, sky });
+    here.star = day ? await createDawn(ctx, { root, blocks: this.blocks }) : createStar(ctx, { root, sky, blocks: this.blocks });
     progress(.92, 'Waiting for midnight');
     await rest();
     here.shadow = drawSunShadow(engine, SHADOWS);

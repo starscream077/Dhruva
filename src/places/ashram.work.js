@@ -279,7 +279,7 @@ export async function createWork(ctx, { root, tex, touch, blocks, done }) {
   }
   const [hx, hz] = W.HEARTH, hy = ground(hx, hz), iron = body(ironShape, .42), soup = liquid(.178, [.17, .085, .025], .35), [ladle] = copies(W.makeLadle(), dress(engine, 'bark', { a: tex.bark1, n: tex.bark1_n, tile: [1, 1], tint: [1.6, 1.15, .75], dry: 1 }), 1), fire = makeFire(engine, [hx, hy + .02, hz], .92);
   const around = Array.from({ length: 6 }, (_, i) => { const a = i / 6 * 6.283 + .3; return [[hx + Math.cos(a) * .20, hy + .02, hz + Math.sin(a) * .20], .13, .34]; }), licks = makeBlaze(engine, around, 2); // the flames come out from under the pot, all around it
-  let burns = 0;
+  let burns = 0, cold = false;
   root.add(fire.group, licks.mesh);
   const raw = new THREE.Color(.20, .105, .030), burnt = new THREE.Color(.010, .007, .005);
   const cook = things.add({
@@ -311,12 +311,12 @@ export async function createWork(ctx, { root, tex, touch, blocks, done }) {
     s.ladle += Math.atan2(Math.sin(mine - s.ladle), Math.cos(mine - s.ladle)) * (1 - Math.exp(-dt * 3));
     const a = s.ladle + .60 * Math.sin(s.round), sway = .05 * Math.sin(time * .7);
     ladle.put(hx, hy + .02, hz, a, 0, sway);
-    burns += ((on ? .85 : s.day ? .30 : .55) - burns) * (1 - Math.exp(-dt * 1.2));
+    burns += ((cold ? 0 : on ? .85 : s.day ? .30 : .55) - burns) * (1 - Math.exp(-dt * 1.2));
     licks.time.value = time;
     around.forEach(([at], i) => { licks.burning[i] = burns; licks.move(i, ...at); });
     licks.changed();
-    fire.coals.value = .8;
-    fire.smoke.value += ((on ? .22 + .78 * s.need : .28) - fire.smoke.value) * (1 - Math.exp(-dt * 2.4));
+    fire.coals.value = cold ? .10 : .8;
+    fire.smoke.value += ((cold ? .04 : on ? .22 + .78 * s.need : .28) - fire.smoke.value) * (1 - Math.exp(-dt * 2.4));
     if (s.tends) { // his hand is on the ladle
       const sin = Math.sin(player.yaw), cos = Math.cos(player.yaw);
       p.set(hx + Math.cos(a) * .20, hy + .02 + .60, hz - Math.sin(a) * .20);
@@ -349,6 +349,7 @@ export async function createWork(ctx, { root, tex, touch, blocks, done }) {
     get still() { return s.kneels || things.working === fill || things.working === pour; },
     get flame() { return burns; },
     day(bright) { s.day = bright; },
+    cold(yes) { cold = yes; }, // in the three nights only the fire on the altar burns
     arrange() {
       now = '';
       s = { asked: false, squirts: 0, last: -9, beat: 0, uneven: 0, side: 0, pull: [0, 0], kneels: false, full: false, carries: false, tries: 0, fails: { milk: 0, cook: 0, spill: 0 }, demo: 0, sets: 1, setFrom: null, lifted: 0, potAt: [teats.x, ground(...W.COW), teats.z], yoked: false, shoulder: 0, level: 0, jar: 0, yaw: player.yaw, spin: 0, wasSpin: 0, vf: 0, vs: 0, far: 0, drip: 0, gurgles: false, pours: false, rounds: 0, calm: 3, need: 0, burnt: 0, stirs: 0, tends: false, ladle: LADLE, round: 0, day: true };

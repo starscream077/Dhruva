@@ -8,6 +8,8 @@ import { voicesOf, hasDone } from '../story.js';
 import { LINES as SCRIPT } from '../lines.js';
 import { makeSwarm } from '../engine/effects.js';
 import { createDirector } from '../director.js';
+import { createWind, FIREFLIES } from '../wind.js';
+import { createHelp } from '../help.js';
 
 const LINES = ['s5a', 's5b', 's5c', 's5d', 's5e', 's5g'];
 // What drifts past while he breathes: old lines, who said them, and from which side they come. The last one has no words.
@@ -15,7 +17,6 @@ const MEMORIES = [['s1d', 'Dhruva', .85], ['s1h', 'Dhruva', -.85], ['s0f', 'Dhru
 export const STAR_SOUNDS = [
   'bell', 'glow', 'rustle', 'cry', 'owl', 'drips', 'sigh', 'inhale', 'exhale', 'flute_hill', ...voicesOf(LINES), ...MEMORIES.filter(([id]) => id).map(([id]) => `voice/${id}_far`),
 ];
-const MUTTER = 25;                      // seconds without progress before he says something
 const LEAD = 26;                        // seconds of looking for the star before his eyes are led to it
 const ROUND = 16;                       // seconds in which the stars go around once
 const NEAR = 7.5, HOLD = 2;             // how close to the middle of the view the star must be, in degrees, and for how long
@@ -26,7 +27,7 @@ const AWAY = 34;                        // degrees: looking further aside than t
 const SHOWS = [[.6, 1.4], [3.5, 4.3]];  // between these angles of the turned sky the Milky Way stands beside the star, and not below the horizon
 const deg = Math.PI / 180, POLE_PITCH = Math.asin(W.POLE[1]);
 
-export function createStar(ctx, { root, sky }) {
+export function createStar(ctx, { root, sky, blocks }) {
   const { engine, player, things, sound, say, hud, input, phone, calm } = ctx, { camera } = engine;
   const eye = camera.position, near = (x, z) => Math.hypot(x - player.x, z - player.z);
   const swarm = makeSwarm(engine, hasDone('askedPond') ? 13 : 9);
@@ -38,7 +39,7 @@ export function createStar(ctx, { root, sky }) {
   let s;
   const fresh = () => ({
     began: -1, step: 'climb',           // climb, top, found, bowed, breathe, silent, end
-    along: 0, best: 0, stuck: 0, taught: new Set(), film: false,
+    along: 0, best: 0, taught: new Set(), film: false,
     lookedUp: false, told: false, led: 0, ledTo: null,
     still: 0, flow: 0, gaze: 0, search: 0,
     turn: .6, circle: -1, from: 0, rest: 0, trail: 0, shine: .85, milky: .34, star: .42, moon: 1, exposure: 1,
@@ -46,11 +47,14 @@ export function createStar(ctx, { root, sky }) {
     lung: 0, phase: 'rest', inFor: 0, outFor: 0, rested: 0, breaths: 0, tries: 0, hurried: 0, ring: 0, ownWill: 0, away: false, voice: null,
     settled: 0, glow: 1, hush: 1, nextCall: 7, nextDrip: 1.5,
   });
-  const quiet = () => { s.stuck = 0; };
+  // Help only for the way up. At the top there is nothing to do but look, and nobody hurries him.
+  const flies = createWind(ctx, root, FIREFLIES, { floorAt: W.floorAt, solid: blocks }), help = createHelp(ctx, { wind: flies, mutter: () => { if (!s.taught.has('s5e')) { s.taught.add('s5e'); speak('s5e'); } } });
+  const quiet = () => help.done();
 
   function arrange() {
     s = fresh();
     director.restart();
+    help.reset();
     swarm.gone();
     player.shoes = 'bare';
     player.pace = player.ease = 1;
@@ -82,7 +86,7 @@ export function createStar(ctx, { root, sky }) {
     s.along = W.onWay(player.x, player.z).along;
     player.pace = s.step === 'climb' ? .80 : .85;
     if (s.step !== 'climb') return;
-    if (s.along > s.best + 3) { s.best = s.along; quiet(); }
+    s.best = Math.max(s.best, s.along);
     if (!s.lookedUp && s.along > 6 && (player.pitch > .34 || s.along > 21)) {
       s.lookedUp = true;
       if (player.pitch < .34) lead(player.yaw, .62, 2.6);
@@ -278,10 +282,17 @@ export function createStar(ctx, { root, sky }) {
   }
 
   // ---------- help ----------
-  function help(dt) {
+  const leads = { mark: [0, 0, 0], near: 1.6, leg: true };
+  function helps(dt) {
+    const none = s.film || s.step !== 'climb';
+    if (!none) { // the way bends, so it is shown in pieces
+      if (!(s.leg > s.along + 2.4 && s.leg < s.along + 12)) s.leg = Math.min(W.LONG, s.along + 8);
+      leads.along = s.along;
+      W.wayPoint(s.leg, to);
+      leads.mark[0] = to[0]; leads.mark[1] = W.floorAt(...to) + 1.2; leads.mark[2] = to[1];
+    }
+    help.update(dt, none ? null : leads, { busy: !!things.working || player.inAir, quiet: director.quiet && !director.expecting });
     if (s.film || !director.quiet) return;
-    s.stuck += dt;
-    if (s.step === 'climb' && s.stuck > MUTTER && !s.taught.has('s5e')) { s.taught.add('s5e'); speak('s5e'); quiet(); }
     if (s.step === 'found' && s.word) { hud.openVoice(director.clock - s.wordAt > 1.2); if (director.clock - s.wordAt > 14 && !s.taught.has('bow')) { s.taught.add('bow'); hud.hint(phone ? 'Press Bow' : 'Q to bow', 5); } }
   }
   const beacon = { mark: [W.SEAT.x, seatY + .75, W.SEAT.z] };
@@ -344,7 +355,7 @@ export function createStar(ctx, { root, sky }) {
       breathe(dt);
       if (s.step === 'breathe') breath.done = s.lung;
       fly(dt);
-      help(dt);
+      helps(dt);
       listen(dt);
     },
     // for test pictures: forest, climb, top, turning, found, ring, wide, silent
@@ -361,7 +372,7 @@ export function createStar(ctx, { root, sky }) {
       const { x, z } = eye, a = camera.rotation.y, far = s.step === 'climb' && s.pretends !== 'top' && s.pretends !== 'turning' && s.pretends !== 'found' ? 3 : 0;
       if (far) { const fx = x - Math.sin(a) * far, fz = z - Math.cos(a) * far; swarm.gather(fx, W.floorAt(fx, fz) + 1.2, fz); for (let i = 0; i < 90; i++) swarm.update(.05, fx, W.floorAt(fx, fz) + 1.2, fz); } else { swarm.settle(1); s.glow = .45; swarm.gather(W.SEAT.x, seatY, W.SEAT.z - 1.7); for (let i = 0; i < 120; i++) swarm.update(.05, W.SEAT.x, W.groundH(W.SEAT.x, W.SEAT.z - 1.5) + .34, W.SEAT.z - 1.7); }
     },
-    get state() { return s; },
+    get state() { return s; }, help, night: flies,
     idle(dt) { s.turn += dt * .004; },
   };
   arrange();

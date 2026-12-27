@@ -14,8 +14,9 @@ import { loadShape } from '../models.js';
 import { createParrot } from '../creatures.js';
 import { createFriends, FRIEND_MODELS, FRIEND_SOUNDS } from './ashram.friends.js';
 import { createWork, WORK_MODELS, WORK_SOUNDS } from './ashram.work.js';
-import { createWind, LEAVES } from '../wind.js';
+import { createWind, LEAVES, FIREFLIES } from '../wind.js';
 import { createHelp } from '../help.js';
+import { createCallers } from '../callers.js';
 import { createSounds } from './ashram.sounds.js';
 import { createCurse, CURSE_MODELS, CURSE_SOUNDS, CURSE_LINES } from './ashram.curse.js';
 import { createHearing, HEARING_SOUNDS, HEARING_LINES } from './ashram.hearing.js';
@@ -126,11 +127,20 @@ export async function createDay(ctx, { root, tex, sweeping, blocks }) {
   const work = await createWork(ctx, { root, tex, touch, blocks, done: name => finished(name) });
   const friends = await createFriends(ctx, { root, tex, touch, parrot, director, blocks, work, day: { get part() { return s.part; }, get second() { return !!tale(); }, get sweeps() { return s.sweeps; }, get swings() { return clamp(s.x / .56, -1, 1); }, get held() { return !!s.leaning || s.calling > 0 || (s.enough && s.called < 0 && s.part === 'sweep'); }, get broom() { return things.working === sweep && s.down > .5; }, ends() { if (s.part === 'left' && !s.over) { s.over = true; ctx.wipe(() => dayTwo()); } } } });
   for (const b of BRANCHES) { const mesh = part(W.makePerch(...b), dress(engine, 'bark', { a: tex.bark0, n: tex.bark0_n, tile: [1, 1], tint: [1.4, 1.3, 1.1], dry: 1 }), 2); mesh.setMatrixAt(0, basis.identity()); }
-  const wind = createWind(ctx, root, LEAVES, {
+  const winds = {
     floorAt: W.floorAt, solid: [...W.HUTS.map(([x, z, s]) => [x, z, W.WALL * s]), [...W.BANYAN, 1.7]],
     over(x, z) { for (const h of W.HUTS) { const r = Math.hypot(x - h[0], z - h[1]); if (r < W.EAVES * h[2] + .3) return W.roofY(h, r) + .7; } return -99; },
-  });
-  const help = createHelp(ctx, { wind, mutter: () => mutters(), ahead: () => parrotHelps() });
+  }, wind = createWind(ctx, root, LEAVES, winds), flies = createWind(ctx, root, FIREFLIES, winds);
+  const dark = () => sky.dusk > .5 || sky.night > .5;
+  const help = createHelp(ctx, { wind, night: flies, dark, mutter: () => mutters(), ahead: () => { if (!dark()) parrotHelps(); } }); // at night he sleeps
+  // Whoever has not been seen yet calls, but only on the first day, when they are new here (src/callers.js).
+  const newHere = () => !tale() && ['sweep', 'cow', 'carry', 'yoke', 'free', 'left'].includes(s.part);
+  const callers = createCallers(ctx, root, { floorAt: W.floorAt, solid: winds.solid, quiet: () => director.quiet && !director.expecting && !friends.shows && s.calling <= 0 && !busy() && !parrot.flying && !friends.monkey.busy && !friends.elephant.spraying });
+  callers.add({ sound: 'squawk', at: () => parrot.at, up: .15, tall: .32, leaves: false, left: () => false, here: () => newHere() && !parrot.flying, keeps: () => newHere() && s.part === 'left' && !friends.tame, shows: () => parrot.chatter(1.2) });
+  callers.add({ sound: 'monkey', at: () => friends.monkey.at, up: .25, tall: .55, here: () => newHere() && ['away', 'watches', 'rests'].includes(friends.state.monkey), keeps: () => newHere() && friends.state.monkey === 'watches', shows: () => friends.monkey.jigs(1.4) });
+  callers.add({ sound: 'trumpet', loud: 1.35, at: () => friends.elephant.at, up: .7, tall: 1.2, leaves: false, here: () => newHere() && ['edge', 'plays', 'watches'].includes(friends.state.elephant), keeps: () => newHere() && friends.state.elephant === 'watches', shows: () => friends.plays() });
+  callers.add({ sound: 'moo', loud: .9, at: () => work.cow.at, up: 1.0, tall: 1.5, leaves: false, here: () => newHere() && s.part === 'cow' && !s.asking, shows: () => work.cow.does('toss') });
+  const busy = () => !!things.working || !!tale()?.busy || player.still || !!s.leaning || (s.part === 'cow' && s.shown >= 0) || s.shows >= 0; // the last two: Nandan or the sage shows him something
   const wood = createWood(sage, { engine, material: { shape: toGeometry(W.makeLogs()), bark: dress(engine, 'bark', { a: tex.bark1, n: tex.bark1_n, tile: [1, .9], tint: [1.05, .90, .72], dry: 1 }) }, root, blocks, sound });
   const oldRoot = part(W.makeRoot(), dress(engine, 'bark', { a: tex.bark1, n: tex.bark1_n, tile: [1, 1], tint: [.95, .92, .80], dry: .25 }), 2);
   oldRoot.setMatrixAt(0, basis.identity().setPosition(W.ROOT[0], 0, W.ROOT[1])); // only a root, on the first day
@@ -451,6 +461,7 @@ export async function createDay(ctx, { root, tex, sweeping, blocks }) {
     work.arrange();
     sweeping.reset();
     help.reset();
+    callers.reset();
     ears.stop();
     curse.arrange();
     hearing.arrange();
@@ -683,7 +694,7 @@ export async function createDay(ctx, { root, tex, sweeping, blocks }) {
       return null;
     },
     reset: arrange,
-    wind, help, wood, ears, curse, hearing, nights, dawn,
+    wind, flies, help, callers, wood, ears, curse, hearing, nights, dawn,
     // the pause screen asks: one sentence that says what he was doing
     where() {
       const t = tale();
@@ -702,11 +713,13 @@ export async function createDay(ctx, { root, tex, sweeping, blocks }) {
       if (s.leaning) leansIt(dt);
       s.calling = Math.max(0, s.calling - dt);
       work.state.spare = s.part === 'free' && friends.muddy && !s.has;
+      work.cold(nights.runs);
       work.update(dt);
       friends.update(dt);
       wood.update(dt);
       listens(dt);
-      help.update(dt, sky.dusk > .5 || sky.night > .5 || s.part === 'broom' ? null : api.goal(), { busy: !!things.working || !!tale()?.busy || player.still || !!s.leaning || s.shown >= 0 || s.shows >= 0, quiet: director.quiet && !director.expecting && !friends.shows && s.calling <= 0 });
+      callers.update(dt);
+      help.update(dt, s.part === 'broom' || (nights.runs && nights.state.step === 'teeth') ? null : api.goal(), { busy: busy() || callers.beside, quiet: director.quiet && !director.expecting && !friends.shows && s.calling <= 0 && !callers.talks }); // whoever hides behind the wood is found by listening
       player.low = nights.low ? nights.low : s.part === 'meal' ? .62 : s.has && s.lies && s.takes < .5 ? DEEP : work.kneels;
       player.still = work.still || s.part === 'meal' || (ears.on && !hearing.blind) || curse.asking || dawn.still;
       ears.fades = nights.runs ? 1.7 : .5; // what he has heard stays before his eyes for a moment

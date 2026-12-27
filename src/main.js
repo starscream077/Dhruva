@@ -276,7 +276,7 @@ async function start() {
     hud.clear();
     page.remove('playing');
     page.add('painted');
-    scroll = books[current.last];
+    scroll = books[current.last ?? 'last'];
     scroll.load().catch(e => { console.error(e); chapterEnds(); });
     scroll.begin();
     newPaper();

@@ -1,15 +1,23 @@
 // All sound is played from finished clips (public/snd/ and public/voice/), so the phone does no sound-making while it draws.
 //
-//   forest, stream, steps, clips ─┐
-//   tanpura, flute ─ calm ─ music ┴─ world ─┐      `world` goes down while somebody speaks,
-//   war drums ────────────┘                 │      `calm` while a loud sound is heard
-//   voices ─────────────────────────────────┴─ out
+//   steps, clips ─────────────────────────┐
+//   birds and insects ──────────── birds ─┤
+//   stream, wind, rain ─────────── water ─┤
+//   tanpura, flute ─ calm ─ music ─ tunes ┴─ world ─┐    `world` goes down while somebody speaks, `calm` while a loud sound is heard,
+//   war drums ────────────┘                         │    `birds`, `water` and `tunes` while an animal calls (call)
+//   an animal that calls ─────────────────── calls ─┤
+//   voices ─────────────────────────────────────────┴─ out
 // seconds in each loop; the files are .4 s longer so the join cannot be heard
 const LOOPS = { forest: 32, tanpura: 19.2, stream: 20, night: 22, fire: 15, river: 20, fall_far: 20, fall: 20, scrub: 3.5, rain: 20, rain_roof: 20, breath: 8, wind: 20, brook: 20, war_march: 24, hooves: 4, teeth: 5, sages_hum: 7.7, night_drone: 44, battle: 20, chant: 15, broom: 8, slosh: 5, stew: 7 };
 const MUSIC = ['tanpura', 'flute', 'flute_river', 'flute_hill', 'flute_dawn', 'flute_ashram', 'war_drums', 'war_march', 'night_drone', 'rhyme'];
 const DRUMS = ['war_drums', 'war_march'];    // these do not step back for anything
 const LOUD = .6, BEHIND_A_SOUND = .5;        // from this loudness on a sound makes the quiet instruments step back, so far
 const LOUDEST = .85, BEHIND_A_VOICE = .42;   // 7.5 decibels down
+// While an animal calls, the rest steps back, so softly that one notices the animal and not the silence. A recording with birds in it goes down as a whole.
+const BIRDS = ['forest', 'night', 'koel', 'peacock', 'robin', 'bulbul', 'frog', 'owl'], WATER = ['stream', 'river', 'fall', 'fall_far', 'rain', 'rain_roof', 'wind', 'brook'];
+const BEHIND_A_CALL = { tunes: .5, birds: .33, water: .8 }, GOES = .10, COMES = .5; // it has gone down after three times GOES seconds, and is back after three times COMES
+const BEFORE = .18;                          // seconds that the rest begins to step back before the call
+const ANIMALS = ['monkey', 'squawk', 'trumpet', 'purr', 'moo', 'snort', 'croak', 'bell', 'boar_grunt']; // wait until a call is over. Birds and frogs that only belong to the forest are left out
 
 export class Sound {
   constructor() {
@@ -53,8 +61,12 @@ export class Sound {
     const bus = (gain, to) => { const g = c.createGain(); g.gain.value = gain; g.connect(to); return g; };
     this.out = bus(LOUDEST * this.levels.soundAll, c.destination);
     this.voices = bus(this.levels.soundVoices, this.out);
+    this.calls = bus(1, this.out);
     this.world = bus(1, this.out);
-    this.music = bus(this.levels.soundMusic, this.world);
+    this.birds = bus(1, this.world);
+    this.water = bus(1, this.world);
+    this.tunes = bus(1, this.world);
+    this.music = bus(this.levels.soundMusic, this.tunes);
     this.calm = bus(1, this.music);
     this.mood(this.wanted, 1.5);
     c.resume();
@@ -74,7 +86,29 @@ export class Sound {
     return (this.loops[name] = { volume, side, source });
   }
 
-  busFor(name) { return !MUSIC.includes(name) ? this.world : DRUMS.includes(name) ? this.music : this.calm; }
+  busFor(name) { return BIRDS.includes(name) ? this.birds : WATER.includes(name) ? this.water : !MUSIC.includes(name) ? this.world : DRUMS.includes(name) ? this.music : this.calm; }
+  // An animal calls, when nobody speaks (src/callers.js). Returns the seconds until it is over.
+  call(name, gain, side = 0) {
+    const now = this.context?.currentTime ?? 0, long = Math.min(this.clips[name]?.duration ?? 1, 3) + BEFORE;
+    if (!this.context || !this.clips[name]) return long; // without sound it can still be seen
+    this.calling = this.play(name, gain, 0, undefined, this.calls, side, now + BEFORE);
+    this.callOver = now + long;
+    for (const [bus, far] of Object.entries(BEHIND_A_CALL)) {
+      const g = this[bus].gain;
+      g.cancelScheduledValues(now);
+      g.setTargetAtTime(far, now, GOES);
+      g.setTargetAtTime(1, now + long, COMES);
+    }
+    return long;
+  }
+  // speech comes first, and so does everything that happens in the story
+  endCall() {
+    const now = this.context?.currentTime;
+    if (!this.calling || now === undefined || now >= this.callOver) return;
+    this.fade(this.calling.volume, 0, .12);
+    this.callOver = now;
+    for (const bus of Object.keys(BEHIND_A_CALL)) { const g = this[bus].gain; g.cancelScheduledValues(now); g.setTargetAtTime(1, now, COMES); }
+  }
   // the tanpura and the flutes are quieter for so many seconds, and come back softly
   stepBack(seconds) {
     const now = this.context.currentTime, g = this.calm.gain, until = now + seconds;
@@ -112,17 +146,21 @@ export class Sound {
     loop.side.pan?.setTargetAtTime(side, this.context.currentTime, .15);
   }
 
-  // side: -1 comes from the left, 1 from the right
-  play(name, gain, from = 0, length, to = this.busFor(name), side = 0) {
+  // side: -1 comes from the left, 1 from the right; at: when it begins, on the clock of the sound
+  play(name, gain, from = 0, length, to = this.busFor(name), side = 0, at = 0) {
     this.heard?.(name, gain); // a place may want to show where a sound comes from (src/ears.js)
     if (!this.context || !this.clips[name]) return null;
+    if (to !== this.calls && this.context.currentTime < (this.callOver ?? 0)) { // one animal at a time
+      if (BIRDS.includes(name)) return null;
+      if (ANIMALS.includes(name)) at = this.callOver + .1;
+    }
     if (gain >= LOUD && to === this.world) this.stepBack(Math.min(length ?? 9, this.clips[name].duration - from, 3));
     const source = this.context.createBufferSource(), volume = this.context.createGain();
     source.buffer = this.clips[name];
     volume.gain.value = gain;
     if (side && this.context.createStereoPanner) { const pan = this.context.createStereoPanner(); pan.pan.value = side; pan.connect(to); to = pan; }
     source.connect(volume).connect(to);
-    source.start(0, from, length ?? source.buffer.duration);
+    source.start(at, from, length ?? source.buffer.duration);
     source.onended = () => volume.disconnect();
     return (this.playing[name] = { source, volume });
   }
@@ -153,6 +191,7 @@ export class Sound {
   // Plays a recorded line. Only one person speaks at a time.
   speak(id) {
     this.hush();
+    this.endCall();
     const voice = this.play('voice/' + id, 1, 0, undefined, this.voices);
     if (!voice) return;
     this.speaking = voice;

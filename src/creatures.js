@@ -166,7 +166,7 @@ export function createMonkey(engine, { sit, run, hat, sound, floorAt }) {
   group.visible = false;
   sit.rotation.order = 'YXZ';
   const at = new THREE.Vector3(), from = new THREE.Vector3(), to = new THREE.Vector3(), path = [];
-  let time = 0, air = -1, lasts = 1, squash = 0, turn = 0, facing = null, lean = 0, wantedLean = 0, glance = 0, nextGlance = 2, done = null, wait = 0, quick = 1, tall = 0, wantedTall = 0, walks = false, speed = 0, strides = 0;
+  let time = 0, air = -1, lasts = 1, squash = 0, turn = 0, facing = null, lean = 0, wantedLean = 0, glance = 0, nextGlance = 2, done = null, wait = 0, quick = 1, tall = 0, wantedTall = 0, walks = false, speed = 0, strides = 0, jig = 0;
 
   function next() {
     const p = path.shift();
@@ -210,6 +210,7 @@ export function createMonkey(engine, { sit, run, hat, sound, floorAt }) {
     bow(to) { wantedLean = to; }, // leans forward by this many radians, for example to sniff at something
     stretch(to) { wantedTall = to; }, // sits up very straight, 0 to 1
     chatter() { sound.play('monkey', .6); squash = .5; },
+    jigs(seconds) { jig = seconds; }, // bounces on the spot, so that his branch shakes
     // for test pictures: standing there at one moment of its walk
     pose(x, z, way, k) { at.set(x, floorAt(x, z), z); group.visible = run.visible = true; sit.visible = false; legs.uWalk.value = 1; legs.uStep.value = k; run.rotation.x = PITCH; runSeat.place(x, at.y + STANDS, z, way); },
     hat(on) { if (hat) hat.visible = on; },
@@ -241,10 +242,11 @@ export function createMonkey(engine, { sit, run, hat, sound, floorAt }) {
       const out = leap || walks; // the stretched model shows
       if (run && out !== run.visible) { run.visible = out; sit.visible = !out; wear(out ? 'run' : 'sit'); }
       squash *= Math.exp(-dt * 9);
+      jig = Math.max(0, jig - dt);
       lean += (wantedLean - lean) * (1 - Math.exp(-dt * 6));
       tall += (wantedTall - tall) * (1 - Math.exp(-dt * 5));
       const flat = air >= 0 ? -.10 * Math.sin(air * Math.PI) : .20 * squash * Math.cos((1 - squash) * 9) + .012 * Math.sin(time * 2.1) - .13 * tall; // breathes
-      seat.place(at.x, at.y, at.z, turn);
+      seat.place(at.x, at.y + .11 * Math.min(1, jig * 3) * Math.abs(Math.sin(jig * 12)), at.z, turn);
       seat.shade.visible = air < 0 && !walks;
       if (run) runSeat.shade.visible = walks;
       sit.rotation.x = lean + (air >= 0 ? .35 * Math.cos(air * Math.PI) : 0);
