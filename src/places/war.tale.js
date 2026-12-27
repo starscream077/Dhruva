@@ -37,9 +37,9 @@ export function createTale({ state, eye, looking, bow, demons, giant, due, breat
   };
   function chest() { return [giant.at.x, 2.2, giant.at.z]; }
 
-  // the nearest of them, but rather the one he is aiming at already
+  // the nearest of them, however far away: his eyes follow whoever comes out of the smoke. But rather the one he is aiming at already
   function nearest() {
-    let best = null, least = FAR;
+    let best = null, least = 99;
     for (const d of demons) {
       if (!['looks', 'comes', 'strikes', 'backs', 'hurt', 'held'].includes(d.state)) continue;
       const far = Math.hypot(d.at.x - eye.x, d.at.z - eye.z) - (d === t.foe && bow.state.drawing ? 2 : 0);
