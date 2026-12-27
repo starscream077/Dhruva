@@ -107,6 +107,7 @@ export async function createCurse(ctx, o) {
   function answered(kind, i) {
     const { ids, order } = ASKS[kind], id = ids[order[i]], good = order[i] === 0, l = o.say(id);
     c.asking = false;
+    c.answered = kind; // each question comes only once, also while he is still speaking
     if (good) c.sensible++;
     later(l + .2, () => AFTER[kind](good));
   }
@@ -185,7 +186,7 @@ export async function createCurse(ctx, o) {
   // ---------- the button ----------
   const looksAt = (x, z, most) => o.looksAt(x, z, most);
   function word() {
-    if (c.asking) return null;
+    if (c.asking || c.answered === c.step) return null;
     if (c.step === 'flour' && looksAt(nandan.at.x, nandan.at.z, 4.6)) return 'Ask';
     if (c.step === 'loose' && looksAt(work.cow.at.x, work.cow.at.z, 5)) return 'Ask';
     if (c.step === 'sorry' && looksAt(rx, rz, 4)) return 'Bow';

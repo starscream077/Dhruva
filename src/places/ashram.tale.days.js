@@ -28,7 +28,7 @@ export function createDays({ player, eye, looking, sage, nandan, work, curse, he
   function second() {
     const c = curse.state, { cow } = work;
     t = c.tale;
-    if (c.asking) return null; // the player finds the words
+    if (c.asking || c.answered === c.step) return null; // the player finds the words
     if (c.step === 'leaves') {
       if (!t.leaves) return look('leaves');
       return { id: 'sweeps under the tree', at: [rx + 2.2, rz + 1.5], near: .4, face: [rx + .3, .5, rz + .2], does(dt, hands) { hands.hold(true); hands.look(rx, .2, rz); } };

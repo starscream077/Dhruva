@@ -61,16 +61,16 @@ export function createStoryMode({ player, things, hud, input, camera, settings, 
     if (next) log.push(next.id);
   }
   // is x, z a good place for this step?
-  const fits = (x, z) => {
+  const fits = (x, z, there = 0) => { // there: he stands a little too close already. That is no reason to step back
     if (step.at) return Math.hypot(x - step.at[0], z - step.at[1]) < (step.near ?? .3);
     const [tx, , tz] = step.thing.at, d = Math.hypot(x - tx, z - tz) - (step.thing.size ?? 0);
-    return d > REACH[0] && d < REACH[1];
+    return d > REACH[0] - there && d < REACH[1];
   };
   const target = () => step.at ?? [step.thing.at[0], step.thing.at[2]];
 
   // one step further on the way; returns true when he is there
   function walks(dt) {
-    if (step.here || (!step.at && !step.thing) || fits(player.x, player.z)) { way = search = null; return true; }
+    if (step.here || (!step.at && !step.thing) || fits(player.x, player.z, way ? 0 : .15)) { way = search = null; return true; }
     if (!way) {
       search ??= ways.search(player.x, player.z, fits, ...target());
       const { value, done } = search.next();
