@@ -8,7 +8,7 @@ import { journeys, keepJourney, emptyJourney } from './save.js';
 // `busy`: no lessons in walking, there is no time for them.
 // `points`: the safe points inside a scene, not more than about three minutes apart, with what stands after the name of the scene in the list of journeys.
 // The scene calls ctx.safe('fire') when one is reached, and begins there when ctx.at says so.
-// `waits`: not finished yet. It opens with "?scene=..." and nowhere else.
+// `waits` instead of `built`: not finished yet. It opens with "?scene=..." and nowhere else.
 // Every new scene, point and deed also needs its number at the END of the lists in journey.code.js. Names are never changed: old saves know them.
 export const SCENES = [
   { id: 'scroll', chapter: 1, name: 'The painted scroll', way: 'An old scroll is being unrolled', scroll: 'first', built: true },
@@ -19,7 +19,7 @@ export const SCENES = [
   { id: 'star', chapter: 1, name: 'The star', way: 'Up, to where the trees end', place: 'hill', voice: 'Ask', built: true, points: { seat: '' } },
   { id: 'war', chapter: 1, name: 'The war', way: 'Drums, very far away', place: 'gate', voice: 'Ask', scroll: 'war', silent: true, busy: true, built: true, points: { great: '' } },
   { id: 'dawn', chapter: 1, name: 'Dawn', way: 'Somewhere, a bird wakes up', place: 'hill', voice: 'Bow', last: 'last', silent: true, busy: true, built: true },
-  { id: 'ashram', chapter: 2, name: 'The yard', way: 'Two days of walking, in the rain', place: 'ashram', voice: 'Bow', scroll: 'road', busy: true, waits: true, points: { sweep: '', cow: 'the first day', yoke: 'the first day', cook: 'the first evening', second: 'the second day', flour: 'the second day', third: 'the third day', blind: 'the third day', night1: 'the first night', night2: 'the second night', night3: 'the third night', dawn: 'the last morning', water: 'the last morning', leaves: 'the last morning' }, last: 'flame' },
+  { id: 'ashram', chapter: 2, name: 'The yard', way: 'Two days of walking, in the rain', place: 'ashram', voice: 'Bow', scroll: 'road', busy: true, built: true, points: { sweep: '', cow: 'the first day', yoke: 'the first day', cook: 'the first evening', second: 'the second day', flour: 'the second day', third: 'the third day', blind: 'the third day', night1: 'the first night', night2: 'the second night', night3: 'the third night', dawn: 'the last morning', water: 'the last morning', leaves: 'the last morning' }, last: 'flame' },
 ];
 if (import.meta.env?.DEV && globalThis.__open) for (const s of SCENES) if (s.waits) { s.waits = false; s.built = true; } // for tests: as if everything were finished
 // Only for trying: they belong to no story.

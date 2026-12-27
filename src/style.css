@@ -308,4 +308,4 @@ body:not(.touch) #jump { right: 24px; bottom: 72px; background: rgb(10 14 10 / .
 #safe h3 { font-weight: 400; font-size: 18px; margin: 0 0 10px; color: #d9b98a }
 #safe button { margin: 0 6px }
 #end #safe p { margin: 8px 0 0; min-height: 1.5em; font-size: 15px }
-@media (max-height: 480px) { #sheet { gap: 10px } #sheet h2 { font-size: 24px } .journey { min-height: 58px } #end h2 { font-size: 40px } #end p { margin: 4px 0 16px } #end #safe { margin: -6px 0 12px } #end #safe p { margin: 4px 0 0 } }
+@media (max-height: 480px) { #sheet { gap: 10px } #sheet h2 { font-size: 24px } .journey { min-height: 58px } #end h2 { font-size: 40px } #end p { margin: 4px 0 16px } #end #soon { margin-top: -12px } #end #safe { margin: -6px 0 12px } #end #safe p { margin: 4px 0 0 } }

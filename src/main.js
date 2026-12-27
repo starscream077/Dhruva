@@ -293,11 +293,17 @@ async function start() {
     letSleep();
     page.add('ended');
     $('end').querySelector('p').textContent = `End of the ${['first', 'second'][chapter - 1] ?? 'last'} scroll.`;
-    const on = !trial && target(playing.journey); // the next chapter, if it is open already
+    const on = !trial && wayOn(); // the next chapter, if it is open already
     $('next-chapter').hidden = !on;
     if (on) $('next-chapter').textContent = `Go on to Chapter ${on.scene.chapter}`;
     $('soon').hidden = !!on || trial;
     $('end').hidden = false;
+  }
+
+  // Where it goes on after a chapter: where his journey stands. If that has seen everything and he only plays it again, the next chapter, once more too.
+  function wayOn() {
+    const next = playing.pretends && sceneAfter(current.id);
+    return target(playing.journey) ?? (next ? { scene: next, again: true } : null);
   }
 
   let taught = false; // walking and looking are explained once
@@ -457,7 +463,7 @@ async function start() {
   // the card at the end of the chapter, and the credits behind it
   function closeCard() { page.remove('ended'); $('end').hidden = true; $('credits').hidden = true; }
   $('again').onclick = () => startNew();
-  $('next-chapter').onclick = () => { const to = goOnWith(playing.place); if (!to) return; closeCard(); begin(to); }; // straight from the tap: full screen and sound need that
+  $('next-chapter').onclick = () => { const on = wayOn(), to = on?.again ? on : goOnWith(playing.place); if (!to) return; closeCard(); begin(to); }; // straight from the tap: full screen and sound need that
   $('show-credits').onclick = $('pause-credits').onclick = () => { $('credits').hidden = false; $('credits').scrollTop = 0; $('close-credits').focus({ preventScroll: true }); };
   $('close-credits').onclick = () => { $('credits').hidden = true; $($('end').hidden ? 'resume' : 'again').focus({ preventScroll: true }); };
   $('to-title').onclick = closeCard;
