@@ -49,6 +49,7 @@ const BIRD = ['s6c', '2b01', '2c12', '3c10', '3e06', '4b03', '6a09'], AS_LOUD_AS
 const WORDLESS = ['0c01', '0c02', '0c03', '0c04', '0c05', '0c06', '0c07'];
 // The one who stands higher than the wall: lower than any man, with a little of a great empty place around him.
 const VAST = 'rubberband=pitch=0.76:formant=shifted,equalizer=f=170:t=q:w=1:g=5,aecho=0.9:0.8:71|163|311|523:0.34|0.26|0.18|0.11';
+const PLAIN = ['8g12']; // here without it, as the author chose
 // The smallest demon: a small voice, made smaller still. It is cold.
 const SMALL = 'highpass=f=90,rubberband=pitch=1.26:formant=shifted';
 // The sage is not there; only his voice is. Later only in these lines.
@@ -74,7 +75,7 @@ for (const file of readdirSync(RAW).sort()) {
   else if (script[id].who === 'Y') save(id, tidy(filter(tidy(x, { after: .7 }), HOLLOW), { after: .45 }));
   else if (BIRD.includes(id)) save(id, tidy(filter(x, SQUAWK), { level: AS_LOUD_AS_HE_CAN.includes(id) ? -14.5 : -18, after: .05 }));
   else if (script[id].who === 'CH') save(id, tidy(filter(tidy(x, { after: .3 }), SMALL), { level: -21, after: .2 }));
-  else if (script[id].who === 'DK') save(id, tidy(filter(tidy(x, { after: .9 }), VAST), { level: -17, after: .6 }));
+  else if (script[id].who === 'DK' && !PLAIN.includes(id)) save(id, tidy(filter(tidy(x, { after: .9 }), VAST), { level: -17, after: .6 }));
   else if (script[id].who === 'G' || AWAY.includes(id)) save(id, tidy(filter(tidy(x, { after: .6 }), INWARD), { after: .4 }));
   else save(id, ALWAYS_FROG.includes(id) ? asFrog(x) : tidy(x, MUTTERED.includes(id) ? { level: MUTTERS } : {}));
   if (FROG.includes(id)) write(`${OUT}${id}_frog.mp3`, asFrog(x));
