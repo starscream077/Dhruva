@@ -22,7 +22,7 @@
 import { clamp } from './world.js';
 import { createWays, HOP } from './ways.js';
 
-export const READY = false;         // true once story mode can play all of Chapter 1. Until then only test links know it
+export const READY = true;          // story mode can play all of Chapter 1. While this was false, only test links knew it
 const PACE = 1.25, GAINS = 1.2;     // metres a second, and how much faster he gets in each second
 const TURN = .70, SOON = 1.5, SOFT = 2.8; // the most he turns in a second, in radians; how early he slows down; how softly he starts
 const COMES_BACK = 3, SOFTLY = 2;   // seconds after the player has looked around until the view comes back, and in which it does
@@ -81,7 +81,7 @@ export function createStoryMode({ player, things, hud, input, camera, settings, 
       corner = 1;
       if (way.length < 2) return true;
     }
-    while (corner < way.length - 1 && from(...way[corner]) < .32) corner++;
+    while (corner < way.length - 1 && (from(...way[corner]) < .12 || from(...way[corner]) < .32 && ways.free(player.x, player.z, ...way[corner + 1]))) corner++; // he never cuts a corner that something stands in
     const [x, z] = way[corner], d = from(x, z);
     let left = d;
     for (let i = corner; i < way.length - 1; i++) left += Math.hypot(way[i + 1][0] - way[i][0], way[i + 1][1] - way[i][1]);
@@ -103,7 +103,7 @@ export function createStoryMode({ player, things, hud, input, camera, settings, 
     if (left > 2.4 || (!step.face && !step.thing)) { let i = corner, more = d; while (i < way.length - 1 && more < 2.4) { i++; more += Math.hypot(way[i][0] - way[i - 1][0], way[i][1] - way[i - 1][1]); } looks(way[i][0], player.y - .22 * Math.min(3, more), way[i][1]); } else looksThere();
     // does he get anywhere?
     far = left;
-    if (Math.abs(far - lastFar) > .25) { lastFar = far; still = 0; } else if ((still += dt) > STUCK && off < .6) fails();
+    if (Math.abs(far - lastFar) > .25) { lastFar = far; still = 0; } else if ((still += dt) > STUCK) fails();
     return false;
   }
   function fails(why = 'gets nowhere') {

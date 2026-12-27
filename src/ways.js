@@ -5,6 +5,7 @@
 //   const search = ways.search(x, z, there, tx, tz);     there(x, z): is this a good place to end?  tx, tz: roughly where that is
 //   search.next()                                         one small piece of work, so that no picture has to wait. When it is done, its value is
 //                                                         the way as corners [[x, z], ...], or null if there is none
+//   ways.free(ax, az, bx, bz)                             can he go straight from a to b?      ways.avoid(x, z), ways.forget(): where he was stuck
 const CELL = .25;                   // metres
 const UP = .26, DOWN = .5;          // the highest step from one square to the next; a little less than his feet can do
 export const HOP = .62;             // with a hop he gets up so high; that is only done where there is no other way
@@ -80,5 +81,5 @@ export function createWays(place) {
     }
     return way;
   }
-  return { search, avoid(x, z) { bad.push([x, z]); }, forget() { bad.length = 0; } };
+  return { search, free: (ax, az, bx, bz) => straight(ax, az, bx, bz, room(ax, az)), avoid(x, z) { bad.push([x, z]); }, forget() { bad.length = 0; } };
 }

@@ -17,6 +17,7 @@ import { createMenu } from './menu.js';
 import { createScroll } from './scroll.js';
 import { createStoryMode, READY as STORY_READY } from './storymode.js';
 import { createJourneys } from './journeys.js';
+import { createBefore } from './before.js';
 import { save, onSetting, askToKeep, canSave, journeys as kept } from './save.js';
 import * as FIRST from './scroll.score.js';
 import * as WAR from './scroll.war.js';
@@ -455,10 +456,17 @@ async function start() {
   // All of these run straight from a tap.
   const journeys = createJourneys({
     onGo(i) { closeCard(); const to = goOnWith(i); if (to) begin(to); },
-    onNew(i) { closeCard(); newJourney(i); begin({ scene: SCENES[0] }); },
+    onNew(i) { // first one calm screen. Nothing is written over before he really begins
+      closeCard();
+      newOne = i;
+      fillScreen();
+      before.open();
+    },
     onAgain(i) { closeCard(); goOnWith(i); playAgain(); begin({ scene: SCENES[0] }); }, // a finished one: only looked at once more
     onChange() { openWith = null; if (mode === 'title') offerStart(); }, // another journey lies in one of the places now
   });
+  let newOne = 0; // where the new journey will lie
+  const before = createBefore({ phone, calm, onBegin() { newJourney(newOne); begin({ scene: SCENES[0] }); }, onBack: offerStart });
   const goOn = () => { if (asked.scene) begin({ scene: asked.scene, at: asked.at }); else journeys.go(latest()); };
   const startNew = () => { if (trial) { closeCard(); begin({ scene: SCENES[0] }); } else journeys.begin(); }; // asks first if there is a journey already
 
@@ -537,6 +545,11 @@ async function start() {
     if (e.code === 'KeyF') toggleFullScreen();
     if (e.code === 'Escape' && (mode === 'arrive' || mode === 'scroll')) pause();
     if (mode === 'scroll' && !paused && (e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); scroll.skip(); }
+    if (before.shown) {
+      if (e.code === 'Escape') $('before-back').click();
+      if (document.activeElement === document.body && ['Enter', 'Space', 'KeyE'].includes(e.code)) { e.preventDefault(); before.begin(); }
+      return;
+    }
     if (mode === 'title' && page.contains('ready') && !page.contains('ended') && document.activeElement === document.body && ['Enter', 'Space', 'KeyE'].includes(e.code)) {
       e.preventDefault();
       if ($('continue').hidden) startNew(); else goOn();
@@ -603,6 +616,7 @@ async function start() {
     driftMist(dt);
     if (mode === 'title') {
       place.title(ctx, modeTime);
+      before.turns(engine.camera, modeTime, dt);
       pipeline.look.fade.value = Math.min(1, modeTime / 1.6);
     }
     if (mode === 'arrive' && place.arrive(ctx, modeTime)) play();

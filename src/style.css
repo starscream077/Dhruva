@@ -53,6 +53,45 @@ h1 + p { margin: 10px 0 26px; max-width: 30ch; opacity: .86 }
 .ready #starts { display: flex }
 .ready #bar, .ready #stage, body:not(.ready) :is(#which, #journeys, #note) { display: none }
 
+/* ---------- the calm screen before a new journey. The small window is a hole: behind it the real forest turns ---------- */
+.asked #title { visibility: hidden }
+#before {
+  --gap: 18px; --back: rgb(9 13 9 / .93);
+  position: fixed; inset: 0; z-index: 4; overflow: hidden auto; touch-action: pan-y; font-size: 19px; line-height: 1.35;
+  display: grid; grid-template: "ears ears" auto "cards look" auto "foot foot" auto / minmax(0, 1.12fr) minmax(0, 1fr); gap: var(--gap) calc(var(--gap) * 1.6); align-content: safe center; justify-content: center;
+  padding: calc(14px + var(--top)) max(24px + var(--right), 50vw - 500px) calc(14px + var(--bottom)) max(24px + var(--left), 50vw - 500px); animation: comes .7s;
+}
+#before p { margin: 0 }
+#before :is(#before-ears, #before-cards, #before-turn, footer) { position: relative; z-index: 1 } /* above the shadow that darkens everything around the window */
+#before-ears { grid-area: ears; display: flex; justify-content: center; align-items: center; gap: 12px; font-size: 21px }
+#before-ears svg { width: 32px; height: 32px; color: var(--flame) }
+#before-cards { grid-area: cards; display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap) }
+.card { display: flex; flex-direction: column; justify-content: flex-start; gap: 8px; min-height: 150px; padding: 16px 18px; border-radius: 18px; text-align: left; background: rgb(244 234 214 / .07); border: 2px solid var(--rim) }
+.card b { font-weight: 400; font-size: 27px; line-height: 1.1 }
+.card span { opacity: .92 }
+.card[aria-pressed=true] { border-color: var(--flame); background: rgb(255 182 92 / .16) }
+.card[aria-pressed=true] b { color: var(--flame) }
+#before-look { grid-area: look; display: flex; flex-direction: column; gap: 10px; min-width: 0 }
+#before-view { position: relative; flex: 1 1 190px; min-height: 84px; border-radius: 18px; border: 2px solid var(--rim); touch-action: none; cursor: grab; box-shadow: 0 0 0 200vmax var(--back) }
+#before-view span { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 20px); padding: 4px 14px; border-radius: 16px; background: rgb(8 12 8 / .66); text-align: center; transition: opacity .6s; pointer-events: none }
+#before-view.tried span { opacity: 0 }
+#before-turn .row { border: 0; min-height: 0; flex-direction: column; align-items: stretch; gap: 8px; padding: 0 }
+#before-turn .row > span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px }
+#before-turn .row small { font-size: 17px; opacity: .85 }
+#before-turn .choice button { flex: 1 1 0; min-width: 0; min-height: 46px; font-size: 17px; line-height: 1.1; padding: 2px 10px; border-radius: 23px }
+#before footer { grid-area: foot; display: flex; align-items: center; justify-content: space-between; gap: 18px }
+#before footer p { flex: 1; text-align: center; opacity: .85 }
+#before-begin { min-height: 54px; padding: 0 38px; border-radius: 27px; background: var(--flame); color: var(--dark); font-size: 21px }
+#before-back { min-height: 54px; min-width: 70px; padding: 0 12px; text-decoration: underline; text-decoration-color: var(--rim); text-underline-offset: 5px }
+@media (max-width: 620px) { /* a phone held upright */
+  #before { grid-template: "ears" auto "cards" auto "look" auto "foot" auto / minmax(0, 1fr); padding-left: calc(18px + var(--left)); padding-right: calc(18px + var(--right)) }
+  #before { --gap: 14px } #before-cards { gap: 12px } .card { padding: 12px 13px; min-height: 0; gap: 4px } #before-view { flex-basis: clamp(84px, 100dvh - 520px, 230px) }
+  #before footer { flex-wrap: wrap; gap: 8px 18px } #before footer p { flex-basis: 100%; order: -1; text-wrap: balance }
+}
+@media (max-width: 620px) and (max-height: 760px) { #before { --gap: 9px; font-size: 17px; line-height: 1.25 } .card b { font-size: 23px } #before-begin, #before-back { min-height: 48px } }
+@media (max-height: 480px) and (min-width: 621px) { #before { --gap: 11px; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 100%; font-size: 18px; line-height: 1.28 } #before-ears { font-size: 19px } #before-ears svg { width: 26px; height: 26px } .card { padding: 11px 15px; min-height: 0; gap: 5px } .card b { font-size: 24px } #before-begin, #before-back { min-height: 48px } #before-view { flex-basis: 84px } }
+@media (max-height: 345px) and (min-width: 621px) { #before { --gap: 7px; font-size: 17px; line-height: 1.22; padding-top: calc(8px + var(--top)); padding-bottom: calc(8px + var(--bottom)) } .card { padding: 8px 13px } #before-view { min-height: 60px } #before footer p { font-size: 17px } }
+
 /* ---------- between two places: a sentence, and how far the next place is loaded ---------- */
 #between {
   position: fixed; top: 46%; left: 50%; transform: translate(-50%, -50%); width: max-content; max-width: min(30em, 100vw - 48px); box-sizing: border-box; padding: 16px 28px 20px; border-radius: 14px;

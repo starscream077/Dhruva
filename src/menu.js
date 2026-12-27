@@ -65,6 +65,9 @@ function makeRow(row, phone) {
   return { label, row: make('div', { className: 'row' }, label, CONTROLS[row.kind](shown)) };
 }
 
+// one row by its name, for another screen
+export const settingRow = (name, phone) => makeRow(ROWS.find(row => row.name === name), phone).row;
+
 export function createMenu({ phone, onResume, onRestart, onReplay }) {
   const menu = document.getElementById('menu'), resume = document.getElementById('resume');
   const list = document.getElementById('settings'), whereWas = document.getElementById('where');

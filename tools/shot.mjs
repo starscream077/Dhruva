@@ -60,6 +60,9 @@ let problems = 0;
 
 async function pictureOfButtons(page, size) {
   await page.locator('#enter').click();
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: `${out}/before-${size}.png` });
+  await page.locator('#before-begin').click();
   await page.waitForFunction(() => document.body.classList.contains('playing'), null, { timeout: 60000 })
     .catch(() => console.log('  (slow machine: picture taken before the walk-in finished)'));
   await page.waitForTimeout(1200);
