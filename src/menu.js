@@ -7,7 +7,7 @@ const ROWS = [
   { name: 'subtitles', label: 'Subtitles', kind: 'switch' },
   { name: 'textSize', label: 'Text size', kind: 'choice', options: [[1, 'Small'], [2, 'Medium'], [3, 'Large']] },
   { name: 'lookSpeed', label: 'Look speed', kind: 'slider', min: .4, max: 2 },
-  { name: 'invertLook', label: 'Invert look', kind: 'switch' },
+  { name: 'view', label: 'View', kind: 'choice', options: phone => [['follows', phone ? 'Follows my thumb' : 'Follows my mouse'], ['other', 'Moves the other way']], says: (v, phone) => `${phone ? 'Swipe' : 'Move the mouse'} up to look ${v === 'other' ? 'down' : 'up'}` },
   { name: 'leftHanded', label: 'Left-handed buttons', kind: 'switch', only: 'phone' },
   { name: 'aimHelp', label: 'Aim help', kind: 'switch' },
   { name: 'picture', label: 'Picture quality', kind: 'choice', options: [['auto', 'Auto'], ['light', 'Light'], ['full', 'Full']], note: 'Complete when you open the game again' },
@@ -52,13 +52,24 @@ const CONTROLS = {
   },
 };
 
+// A row of the settings, ready to be put somewhere.  says(value): what the chosen setting means, always to be read under its name
+function makeRow(row, phone) {
+  const shown = { ...row, options: typeof row.options === 'function' ? row.options(phone) : row.options }, label = make('span', { textContent: row.label });
+  if (row.says) {
+    const says = make('small', { textContent: row.says(save.settings[row.name], phone) });
+    label.append(says);
+    onSetting((name, value) => { if (name === row.name) says.textContent = row.says(value, phone); });
+  }
+  return { label, row: make('div', { className: 'row' }, label, CONTROLS[row.kind](shown)) };
+}
+
 export function createMenu({ phone, onResume, onRestart, onReplay }) {
   const menu = document.getElementById('menu'), resume = document.getElementById('resume');
   const list = document.getElementById('settings'), whereWas = document.getElementById('where');
   for (const row of ROWS) {
     if (row.only === 'phone' && !phone) continue;
-    const label = make('span', { textContent: row.label });
-    list.append(make('div', { className: 'row' }, label, CONTROLS[row.kind](row)));
+    const { label, row: line } = makeRow(row, phone);
+    list.append(line);
     if (!row.note) continue;
     const note = make('small', { textContent: row.note, hidden: true }), before = save.settings[row.name];
     label.append(note);

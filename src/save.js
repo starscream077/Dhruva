@@ -14,7 +14,7 @@ export const DEFAULTS = {
   subtitles: true,
   textSize: 1,          // 1, 2 or 3
   lookSpeed: 1,         // 0.4 to 2
-  invertLook: false,
+  view: 'follows',      // 'follows': swipe right, look right. 'other': the world moves with the thumb, like a map. (`invertLook` in old saves is no longer read)
   leftHanded: false,
   aimHelp: true,        // the bow: arrows bend a little towards a target
   picture: 'auto',      // 'auto', 'light' or 'full'

@@ -53,9 +53,8 @@ export function createInput({ canvas, stick, buttons, phone, settings }) {
     input.looking = looks.size > 0;
 
     for (const l of looks.values()) if (l.edge && !l.slip) {
-      const way = settings.invertLook ? -1 : 1;
-      if (l.x > innerWidth - EDGE) addYaw += EDGE_TURN * dt * way; else if (l.x < EDGE) addYaw -= EDGE_TURN * dt * way;
-      if (l.y > innerHeight - EDGE) addPitch += EDGE_TILT * dt * way; else if (l.y < EDGE) addPitch -= EDGE_TILT * dt * way;
+      if (l.x > innerWidth - EDGE) addYaw -= EDGE_TURN * dt * way(); else if (l.x < EDGE) addYaw += EDGE_TURN * dt * way();
+      if (l.y > innerHeight - EDGE) addPitch -= EDGE_TILT * dt * way(); else if (l.y < EDGE) addPitch += EDGE_TILT * dt * way();
     }
     if (!input.looking) { addYaw += spinYaw * dt; addPitch += spinPitch * dt; }
     const slow = Math.exp(-dt * (input.looking ? 14 : 5.5));
@@ -73,6 +72,7 @@ export function createInput({ canvas, stick, buttons, phone, settings }) {
     lost = false;
   }
 
+  const way = () => settings.view === 'other' ? -1 : 1;
   function hold(who) { holders.add(who); pressed = true; }
   function release() { // let go of everything, for example when the game pauses
     keys.clear();
@@ -105,7 +105,8 @@ export function createInput({ canvas, stick, buttons, phone, settings }) {
   }
 
   // ---------- turning the view with a thumb, or by dragging the mouse ----------
-  // Dragging moves the world with the thumb, like a map. "Invert look" makes it move the head instead.
+  // The view follows the thumb: swipe right, look right; swipe up, look up. The setting "View" turns that around: then the world moves with
+  // the thumb, like a map. (turnYaw is positive to the left, turnPitch upwards)
   function drag(e) {
     const l = looks.get(e.pointerId);
     if (l.slip) {
@@ -114,8 +115,8 @@ export function createInput({ canvas, stick, buttons, phone, settings }) {
       l.x = e.clientX; l.y = e.clientY; l.t = e.timeStamp;
       return;
     }
-    const k = (e.pointerType === 'mouse' ? MOUSE_DRAG : DRAG) * settings.lookSpeed * (settings.invertLook ? -1 : 1);
-    const yaw = (e.clientX - l.x) * k, pitch = (e.clientY - l.y) * k, seconds = Math.max(4, e.timeStamp - l.t) / 1000;
+    const k = (e.pointerType === 'mouse' ? MOUSE_DRAG : DRAG) * settings.lookSpeed * way();
+    const yaw = (l.x - e.clientX) * k, pitch = (l.y - e.clientY) * k, seconds = Math.max(4, e.timeStamp - l.t) / 1000;
     addYaw += yaw;
     addPitch += pitch;
     if (l.glide) {
@@ -212,7 +213,7 @@ export function createInput({ canvas, stick, buttons, phone, settings }) {
     if (!input.locked || !input.on) return;
     const k = MOUSE * settings.lookSpeed; // clamped, because some browsers now and then report one huge jump
     addYaw -= clamp(e.movementX, -250, 250) * k;
-    addPitch -= clamp(e.movementY, -250, 250) * k * (settings.invertLook ? -1 : 1);
+    addPitch -= clamp(e.movementY, -250, 250) * k * way(); // the setting changes only up and down here: nobody wants a hidden mouse to turn left when it goes right
   });
   document.addEventListener('mousedown', e => { if (input.locked && input.on && e.button === 0) hold('mouse'); });
   document.addEventListener('mouseup', e => { if (e.button === 0) holders.delete('mouse'); });
