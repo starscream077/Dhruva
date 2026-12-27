@@ -59,7 +59,7 @@ export function createTale({ state, player, elephant, monkey, turban, mudLeft, t
     });
     if (best < 0 || !mudLeft()) return null;
     t.patch = best;
-    return { id: 'rubs ' + best, at: spot, near: .3, thing: use.patches[best], face: use.patches[best].at };
+    return { id: 'rubs ' + best, at: spot, near: .3, thing: use.patches[best], alike: use.patches, face: use.patches[best].at };
   }
 
   // The monkey has his turban. A mango, or a race? Both end well

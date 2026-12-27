@@ -9,6 +9,7 @@
 //   at          [x, z], where he stands for it; without it: close to `thing`, or where he is
 //   face        [x, y, z], what he looks at; without it: `thing`
 //   thing       what he uses there (things.js), tapped or held as it has to be          here: true, without taking a step
+//   alike       other things that would do just as well, if his hand is on one of them
 //   beat(n)     seconds before his tap number n, if it has to be tapped in a rhythm
 //   voice       true: he presses the Voice button
 //   yours       'ask' or 'bow': this moment belongs to the player, who presses that button (YOURS). He stands there and waits, however long it takes
@@ -36,8 +37,9 @@ const YOURS = { ask: ['Press Ask', 'Press Q to ask'], bow: ['Press Bow', 'Press 
 
 export function createStoryMode({ player, things, hud, input, camera, settings, phone, isOn }) {
   const act = { down: false, pressed: false, lost: false }, guide = { vx: 0, vz: 0, yaw: 0, pitch: 0, pull: 5 }, page = document.body.classList;
-  let place = null, ways = null, step = null, phase = 'go', time = 0, way = null, search = null, corner = 0, taps = 0, tries = 0;
+  let place = null, ways = null, step = null, phase = 'go', time = 0, way = null, search = null, corner = 0, taps = 0, tries = 0, closer = 0;
   let own = 0, free = 0, back = 1, drives = false, speed = 0, yaw = 0, pitch = 0, turns = 0, tilts = 0, far = 0, lastFar = 0, still = 0, asked = false, told = false;
+  let goalX = 0, goalZ = 0;         // where the way leads that he is on
   let listens = false;              // he holds the Listen button
   let dirX = 0, dirZ = 0, wasWalking = 0; // which way he went last, so that he does not stop short between two pieces of a way
   const log = [];                   // what he has done, and where he was stuck: for tests
@@ -55,7 +57,7 @@ export function createStoryMode({ player, things, hud, input, camera, settings, 
     hands.stir = 0; hands.quick = 1;
     listens = false;
     phase = 'go';
-    time = taps = tries = 0;
+    time = taps = tries = closer = 0;
     way = search = null;
     still = 0;
     if (next) log.push(next.id);
@@ -71,7 +73,9 @@ export function createStoryMode({ player, things, hud, input, camera, settings, 
   // one step further on the way; returns true when he is there
   function walks(dt) {
     if (step.here || (!step.at && !step.thing) || fits(player.x, player.z, way ? 0 : .15)) { way = search = null; return true; }
+    if (way && Math.hypot(target()[0] - goalX, target()[1] - goalZ) > .5) way = search = null; // what he goes to has moved
     if (!way) {
+      if (!search) [goalX, goalZ] = target();
       search ??= ways.search(player.x, player.z, fits, ...target());
       const { value, done } = search.next();
       if (!done) { if (wasWalking > 0) { guide.vx = dirX * speed; guide.vz = dirZ * speed; } return false; }
@@ -155,7 +159,7 @@ export function createStoryMode({ player, things, hud, input, camera, settings, 
     if (step.voice) { if (time > .1) { input.onVoice(); step.done?.(); } return; }
     if (step.stay || !step.thing) { if (time > (step.stay ?? 0)) step.done?.(); return; }
     if (step.beat) { if (time > step.beat(taps)) { time = 0; taps++; press(); } return; }
-    if (things.current !== step.thing && !things.working) { letGo(); if (time > 1.2) { phase = 'closer'; time = 0; } return; }
+    if (things.current !== step.thing && !step.alike?.includes(things.current) && !things.working) { letGo(); if (time > 1.2) { phase = 'closer'; time = 0; } return; }
     if (step.thing.hold) { if (!act.down) { press(); time = 0; } else if (!things.working && time > .6) letGo(); return; }
     if (taps === 0) { press(); taps = 1; } else if (time > 3) { taps = 0; phase = 'go'; time = 0; } // nothing has happened: once more
   }
@@ -203,7 +207,7 @@ export function createStoryMode({ player, things, hud, input, camera, settings, 
           const [x, z] = [step.thing.at[0], step.thing.at[2]], d = from(x, z) || 1;
           looksThere();
           if (d > (step.thing.size ?? 0) + .62 && time < 1.4) { guide.vx = (x - player.x) / d * .45; guide.vz = (z - player.z) / d * .45; }
-          if ((time += dt) > 1.8) { phase = 'look'; time = 0; if (++tries > 4) fails(); }
+          if ((time += dt) > 1.8) { phase = 'look'; time = 0; if (++closer > 4) { closer = 0; fails(); } }
         }
         if (phase === 'look') {
           looksThere();

@@ -55,7 +55,7 @@ export function createTale(o) {
         if (friends.state.mango >= 0) return { id: 'puts the mango down', at: LAYS, near: .5, thing: friends.use.lay, face: [4.0, .5, 9.4] };
         let take = null, least = 99; // the nearest one, or he would reach for the wrong one
         for (const thing of friends.use.takes) { const d = Math.hypot(thing.at[0] - player.x, thing.at[2] - player.z); if (thing.ready() && d < least) { least = d; take = thing; } }
-        return take ? { id: 'takes a mango', thing: take } : null;
+        return take ? { id: 'takes a mango', thing: take, alike: friends.use.takes } : null;
       }
     }
     if (monkey === 'comes' && !t.sees) return { id: 'sees who has come', face: up(friends.monkey, .3), stay: 6, done() { t.sees = true; } };
