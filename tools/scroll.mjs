@@ -41,6 +41,8 @@ const PANELS = {
 };
 const walls = (n, i) => n === 's0c' && i % W > 1150; // the spider hangs on a red wall, not on cloth
 const FLOW = ['s0g'];                          // panels where the picture itself, not cloth, lies behind the figure
+// Painted by mistake, or not wanted any more: covered with the cloth so many pixels beside it. The raw painting stays as it is.
+const COVER = { s0g: [{ box: [512, 531, 594, 596], beside: -142 }] }; // a mango on the floor
 const LAST = 's0i';                            // the torn end of the scroll, kept in one piece
 
 const names = Object.keys(PANELS);
@@ -118,10 +120,23 @@ function turnLegs(cut, w, h, line) {
   return { cut: out, w: wide };
 }
 
+// Cloth from beside the spot, and its colour changed evenly from left to right and from top to bottom so that it meets what is around it
+function cover(px, { box: [l, t, r, b], beside }) {
+  const from = Buffer.from(px), edge = (x, y, c) => { let s = 0, k = 0; for (let dy = -6; dy <= 6; dy++) for (let dx = -3; dx <= 3; dx++) { const Y = Math.max(t, Math.min(b, y + dy)); s += from[(Y * W + x + dx) * 3 + c] - from[(Y * W + x + dx + beside) * 3 + c]; k++; } return s / k; };
+  for (let y = t; y < b; y++) for (let c = 0; c < 3; c++) {
+    const left = edge(l - 4, y, c), right = edge(r + 4, y, c);
+    for (let x = l; x < r; x++) {
+      const k = (x - l) / (r - l), soft = Math.min(1, Math.min(x - l, r - 1 - x, y - t, b - 1 - y) / 6), i = (y * W + x) * 3 + c;
+      px[i] = Math.max(0, Math.min(255, from[i] * (1 - soft) + (from[i + beside * 3] + left * (1 - k) + right * k) * soft));
+    }
+  }
+}
+
 mkdirSync(OUT, { recursive: true });
 const areas = {};
 for (const n of names) {
   images[n] = await load(`${RAW}${n}.png`);
+  for (const spot of COVER[n] ?? []) cover(images[n], spot);
   const c = findCloth(images[n]);
   cloth[n] = c.found;
   areas[n] = c.areas;
