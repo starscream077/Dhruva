@@ -17,6 +17,7 @@ import { createTouch, WORKING_HAND } from '../hands.js';
 import { createWind, LEAVES } from '../wind.js';
 import { createHelp } from '../help.js';
 import { createCallers } from '../callers.js';
+import { createTale } from './river.tale.js';
 
 const LINES = ['s1c', 's1d', 's1e', 's1f', 's1g', ...Object.keys(SCRIPT).filter(id => id.startsWith('s2'))];
 const FROG = ['s1c', 's1d', 's1e', 's1f', 's2r', 's2s', 's2t', 's2u', 's2y']; // what he can also say as a frog, see tools/voices.mjs
@@ -132,7 +133,7 @@ export async function createMorning(ctx, { root, tex, blocks }) {
     perch: -1, waits: 0, mango: -1, fed: false, copying: false, bowed: false, lastBow: -9,
     pond: 'far',                    // far, waiting, talking, answered, free
     waited: 0, drinks: 0, question: -1, right: 0, frog: 0, lights: false, farewell: false,
-    flutes: 0, nextCall: 6, dripped: 0, roost: 0, saved: '',
+    flutes: 0, nextCall: 6, dripped: 0, roost: 0, saved: '', tale: {}, // tale: what story mode has done and asked so far
   });
   const quiet = () => help.done(); // the player got somewhere
   const above = (mark, at, up) => { mark[0] = at[0]; mark[1] = at[1] + up; mark[2] = at[2]; };
@@ -367,7 +368,7 @@ export async function createMorning(ctx, { root, tex, blocks }) {
     for (let i = 0; i < patches.length; i++) elephant.mud[i] = s.washed ? Math.max(0, elephant.mud[i] - dt * .5) : elephant.mud[i] > 0 ? Math.max(.03, 1 - patches[i].done) : 0;
     elephant.wet.value += ((s.washed ? .55 : s.soft || pour.done > .3 ? .8 : .25 * Math.min(1, s.fills)) - elephant.wet.value) * (1 - Math.exp(-dt * .9));
     const rubbing = things.working?.scrubs ? things.working : null;
-    s.stirred += ((Math.abs(input.turnYaw) + Math.abs(input.turnPitch)) / Math.max(dt, .004) - s.stirred) * (1 - Math.exp(-dt * 7));
+    s.stirred += ((ctx.tour.drives ? .85 : (Math.abs(input.turnYaw) + Math.abs(input.turnPitch)) / Math.max(dt, .004)) - s.stirred) * (1 - Math.exp(-dt * 7));
     player.ease = rubbing ? .28 : 1; // his hands follow the thumb, his eyes only a little
     if (rubbing) {
       const [px, py, pz] = rubbing.at, l = Math.hypot(eye.x - px, eye.z - pz) || 1, sway = director.clock * (3 + 5 * Math.min(1, s.stirred));
@@ -478,12 +479,13 @@ export async function createMorning(ctx, { root, tex, blocks }) {
       glide(turban, [p.x, p.y, p.z, player.yaw, 0, 0, 1], .45, () => { const q = beforeEyes(0, .62, -.05); glide(turban, [q.x, q.y, q.z, player.yaw, 0, 0, 1], .40, () => turban.hide(), 0); }, .02);
     },
   });
-  mangoes.forEach((item, i) => {
+  const mangoThings = mangoes.map((item, i) => {
     const mango = things.add({
       at: item.at, mark: [0, 0, 0], low: true, word: 'Take the mango', icon: 'fruit',
       ready() { above(mango.mark, item.at, .3); return item.shown && s.mango < 0 && !s.water && !s.fed && s.turban !== 'head'; },
       use() { s.mango = i; sound.play('stick', .4); hud.buzz(); quiet(); pickUp(item); },
     });
+    return mango;
   });
   const offer = things.add({
     at: [0, 0, 0], size: .3, mark: [0, 0, 0], word: 'Offer the mango', icon: 'fruit',
@@ -600,7 +602,7 @@ export async function createMorning(ctx, { root, tex, blocks }) {
     if (s.pond === 'far' && here) { s.pond = 'waiting'; s.waited = 0; quiet(); }
     if (s.pond === 'waiting') {
       const busy = s.turban === 'monkey' && s.perch >= 0 && s.waited < 25 || s.turban === 'laid' || !director.quiet;
-      if (here && !busy && things.working !== drink) s.waited += dt;
+      if (here && !busy && things.working !== drink && !ctx.tour.drives) s.waited += dt; // in story mode the player says whether he waits
       if (s.waited > PATIENCE && drink.done < .05) politely();
       if (things.working === drink) {
         if (!s.sipping) { s.sipping = true; sound.play('drink', .8); }
@@ -674,7 +676,7 @@ export async function createMorning(ctx, { root, tex, blocks }) {
     place.mark[2] = z;
     place.leg = !!leg;
     place.along = s.along;
-    help.update(dt, none ? null : place, { busy: !!things.working || callers.beside || player.inAir, quiet: director.quiet && !director.expecting && !callers.talks });
+    help.update(dt, none || ctx.tour.drives ? null : place, { busy: !!things.working || callers.beside || player.inAir, quiet: director.quiet && !director.expecting && !callers.talks });
   }
   function mutter() {
     const [id] = soon();
@@ -708,6 +710,12 @@ export async function createMorning(ctx, { root, tex, blocks }) {
     beacon.mark[2] = z;
     return beacon;
   }
+  // ---------- story mode: what he does next by himself ----------
+  const tale = createTale({
+    state: () => s, player, elephant, monkey, turban, mudLeft, talking,
+    quiet: () => director.quiet && !director.expecting,
+    use: { fill, pour, patches, pickTurban, mangoes: mangoThings, offer, greet, drink },
+  });
   function teach() { // each control is explained once, where it is first needed
     const thing = things.current;
     if (thing?.hold && !thing.scrubs && !s.taught.has('hold')) { s.taught.add('hold'); if (!s.fills) hud.hint(phone ? 'Hold the button' : 'Hold E', 5); }
@@ -744,7 +752,7 @@ export async function createMorning(ctx, { root, tex, blocks }) {
   const lookAt = (x, y, z, pull = 1.1) => { const a = aimAt(eye, x, y, z); eyes.yaw = a.yaw; eyes.pitch = a.pitch; eyes.pull = pull; return eyes; };
   const animals = [parrot, monkey, deer, elephant];
   const api = {
-    begin, command, goal,
+    begin, command, goal, tale,
     reset() { s.flute?.source.stop(); arrange(); },
     leave() { s.flute?.source.stop(); drops.value = 0; player.ease = 1; input.showMouse = false; MORNING_MODELS.forEach(unloadModel); },
     pixels(height) { jet.pixels.value = swarm.pixels.value = height; },

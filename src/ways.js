@@ -7,6 +7,7 @@
 //                                                         the way as corners [[x, z], ...], or null if there is none
 const CELL = .25;                   // metres
 const UP = .26, DOWN = .5;          // the highest step from one square to the next; a little less than his feet can do
+export const HOP = .62;             // with a hop he gets up so high; that is only done where there is no other way
 const AWAY = .10, CLOSE = .45;      // metres that he keeps from trunks and stones; and from where on it is better to keep a bit more
 const PIECE = 80, MOST = 14000;    // squares in one piece of work, and altogether
 
@@ -49,11 +50,11 @@ export function createWays(place) {
       for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
         if (!di && !dj) continue;
         const a = i + di, b = j + dj, kk = key(a, b), hh = floor(a, b);
-        if (done.has(kk) || !(hh - h <= UP && h - hh <= DOWN)) continue;
+        if (done.has(kk) || !(hh - h <= HOP && h - hh <= DOWN)) continue;
         if (di && dj && (Number.isNaN(floor(a, j)) || Number.isNaN(floor(i, b)))) continue; // not across a corner
         const near = room(a * CELL, b * CELL);
         if (near < AWAY && near < fromRoom) continue; // he may always walk away from something he stands too close to
-        const cost = g + CELL * Math.hypot(di, dj) * (near < CLOSE ? 1.7 : 1);
+        const cost = g + CELL * Math.hypot(di, dj) * (near < CLOSE ? 1.7 : 1) + (hh - h > UP ? 3 : 0);
         if (cost >= (best.get(kk) ?? 1e9)) continue;
         best.set(kk, cost);
         from.set(kk, [k, i, j, a, b]);

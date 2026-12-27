@@ -142,6 +142,7 @@ export default {
   update(ctx, dt) { here.morning.update(dt); },
   voice: () => here.morning.command(),
   goal: () => here.morning.goal(),
+  get tale() { return here.morning.tale; }, // story mode (storymode.js)
 
   // The light does not change. Only the time moves on, for leaves, water and mist.
   light(ctx, time) {

@@ -11,6 +11,8 @@
 //   thing       what he uses there (things.js), tapped or held as it has to be          here: true, without taking a step
 //   beat(n)     seconds before his tap number n, if it has to be tapped in a rhythm
 //   voice       true: he presses the Voice button
+//   yours       a hint such as 'Press Ask': this moment belongs to the player. He stands there and waits, however long it takes
+//   does(dt, hands, time)   for skills: called in every frame while he is at it. hands: hold(yes), tap(), look(x, y, z), walk(vx, vz), stir and quick (1 is usual)
 //   stay        seconds that he stands and looks
 //   choice      two answers, for the player: [text, text]; `chosen(i)` gets the number
 //   waits       true: he does not begin yet, for example because somebody speaks
@@ -18,7 +20,7 @@
 //
 // The player may look around at any time, and the view comes back by itself. Whoever touches the stick (or W A S D) walks himself.
 import { clamp } from './world.js';
-import { createWays } from './ways.js';
+import { createWays, HOP } from './ways.js';
 
 export const READY = false;         // true once story mode can play all of Chapter 1. Until then only test links know it
 const PACE = 1.25, GAINS = 1.2;     // metres a second, and how much faster he gets in each second
@@ -34,6 +36,7 @@ export function createStoryMode({ player, things, hud, input, camera, settings, 
   const act = { down: false, pressed: false, lost: false }, guide = { vx: 0, vz: 0, yaw: 0, pitch: 0, pull: 5 }, page = document.body.classList;
   let place = null, ways = null, step = null, phase = 'go', time = 0, way = null, search = null, corner = 0, taps = 0, tries = 0;
   let own = 0, free = 0, back = 1, drives = false, speed = 0, yaw = 0, pitch = 0, turns = 0, tilts = 0, far = 0, lastFar = 0, still = 0, asked = false, told = false;
+  let dirX = 0, dirZ = 0, wasWalking = 0; // which way he went last, so that he does not stop short between two pieces of a way
   const log = [];                   // what he has done, and where he was stuck: for tests
 
   const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -45,6 +48,7 @@ export function createStoryMode({ player, things, hud, input, camera, settings, 
     if (asked) { hud.endAsking(); asked = false; input.showMouse = false; }
     step = next;
     letGo();
+    hands.stir = 0; hands.quick = 1;
     phase = 'go';
     time = taps = tries = 0;
     way = search = null;
@@ -65,7 +69,7 @@ export function createStoryMode({ player, things, hud, input, camera, settings, 
     if (!way) {
       search ??= ways.search(player.x, player.z, fits, ...target());
       const { value, done } = search.next();
-      if (!done) return false;
+      if (!done) { if (wasWalking > 0) { guide.vx = dirX * speed; guide.vz = dirZ * speed; } return false; }
       search = null;
       if (!value) { fails('no way'); return false; }
       way = value;
@@ -80,8 +84,13 @@ export function createStoryMode({ player, things, hud, input, camera, settings, 
     const heading = Math.atan2(player.x - x, player.z - z), off = Math.abs(wrap(heading - player.yaw));
     const wants = Math.min(PACE, .35 + left * 1.3) * (free > 0 ? .8 : clamp(1.45 - off * .9, .12, 1)); // he turns first, and walks then
     speed += clamp(wants - speed, -GAINS * 2 * dt, GAINS * dt);
-    guide.vx = (x - player.x) / (d || 1) * speed;
-    guide.vz = (z - player.z) / (d || 1) * speed;
+    dirX = (x - player.x) / (d || 1); dirZ = (z - player.z) / (d || 1);
+    guide.vx = dirX * speed;
+    guide.vz = dirZ * speed;
+    wasWalking = .4;
+    // a ledge: he hops up
+    const rise = place.floorAt(player.x + dirX * .34, player.z + dirZ * .34) - place.floorAt(player.x, player.z);
+    if (rise > .25 && rise < HOP + .1 && off < .7 && !player.inAir) player.jump();
     // his eyes are on the way a little ahead, and in good time on what he goes to
     if (left > 2.4 || (!step.face && !step.thing)) { let i = corner, more = d; while (i < way.length - 1 && more < 2.4) { i++; more += Math.hypot(way[i][0] - way[i - 1][0], way[i][1] - way[i - 1][1]); } looks(way[i][0], player.y - .22 * Math.min(3, more), way[i][1]); } else looksThere();
     // does he get anywhere?
@@ -105,6 +114,13 @@ export function createStoryMode({ player, things, hud, input, camera, settings, 
   function looksThere() { if (step.face) looks(...step.face); else if (step.thing && !step.here) { const [x, y, z] = step.thing.at; looks(x, step.thing.low ? y + .35 : y, z); if (step.thing.low) wantPitch = Math.max(wantPitch, LOW); } }
 
   const press = () => { act.down = act.pressed = true; };
+  const hands = {
+    stir: 0, quick: 1,
+    hold(yes) { if (yes && !act.down) press(); else if (!yes) act.down = false; },
+    tap: press,
+    look: looks,
+    walk(vx, vz) { guide.vx = vx; guide.vz = vz; },
+  };
   function acts(dt) {
     time += dt;
     if (step.choice) {
@@ -124,6 +140,8 @@ export function createStoryMode({ player, things, hud, input, camera, settings, 
       }, true);
       return;
     }
+    if (step.yours) { if (time > 3) { time = -14; hud.hint(step.yours, 8, true); } return; }
+    if (step.does) { step.does(dt, hands, time); return; }
     if (step.voice) { if (time > .1) { input.onVoice(); step.done?.(); } return; }
     if (step.stay || !step.thing) { if (time > (step.stay ?? 0)) step.done?.(); return; }
     if (step.beat) { if (time > step.beat(taps)) { time = 0; taps++; press(); } return; }
@@ -139,6 +157,7 @@ export function createStoryMode({ player, things, hud, input, camera, settings, 
     get step() { return step?.id ?? null; },
     get phase() { return phase; },
     get own() { return own; },
+    get stir() { return hands.stir; },  // how quickly his hands move while he rubs or sweeps, 0 to 1
     get looked() { return free > 0; }, // the player is looking around
     action: act,
     // the player wants to walk himself, or has pressed something
@@ -149,6 +168,7 @@ export function createStoryMode({ player, things, hud, input, camera, settings, 
     // Called in every frame of play. Returns the way he goes, for player.js, or null when the player walks himself.
     update(dt, now, ctx) {
       lifts();
+      wasWalking -= dt;
       const can = isOn() && !!now.tale;
       if (now !== place) { place = now; ways = createWays(now); begin(null); own = 0; }
       if (can && input.walks) story.takes(); else own = Math.max(0, own - dt);
@@ -188,7 +208,7 @@ export function createStoryMode({ player, things, hud, input, camera, settings, 
       else if (free > 0) free -= dt;
       else back = Math.min(1, back + dt / SOFTLY);
       if (free > 0) { yaw = player.yaw; pitch = player.pitch; turns = tilts = 0; guide.pull = 0; guide.yaw = player.yaw; guide.pitch = player.pitch; return guide; }
-      const most = TURN * back, gently = 1 - Math.exp(-dt * SOFT);
+      const most = TURN * back * hands.quick, gently = 1 - Math.exp(-dt * SOFT);
       turns += (clamp(wrap(wantYaw - yaw) * SOON, -most, most) - turns) * gently;
       tilts += (clamp((wantPitch - pitch) * SOON, -most * .7, most * .7) - tilts) * gently;
       yaw += turns * dt;
@@ -201,6 +221,6 @@ export function createStoryMode({ player, things, hud, input, camera, settings, 
     stop() { begin(null); drives = false; own = free = 0; place = null; told = false; page.remove('led'); hud.hushed = false; log.length = 0; },
   };
   // a tap lasts one picture; only work that takes time is held
-  function lifts() { act.pressed = false; if (!step?.thing?.hold) act.down = false; }
+  function lifts() { act.pressed = false; if (!step?.thing?.hold && !step?.does) act.down = false; }
   return story;
 }
