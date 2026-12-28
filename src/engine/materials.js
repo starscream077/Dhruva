@@ -99,8 +99,8 @@ void main() {
 //   wind        how far leaves sway in metres   tall    how far a plant leans its light lookup towards the lamp
 //   dry         less moss; 1 is none at all
 //   paved       a floor of slabs with open joints
-//   straw       old thatch, for bark and leaves
-//   yard        { map, at: [x, z, size] } ground that can be swept, see src/sweeping.js
+//   straw       old thatch, for bark and leaves           mud   a wall of clay, for stone
+//   yard        { map, at: [x, z, size] } ground that can be swept, see src/sweeping.js; with `shaded` the red of the map says how dark it is under a field
 // For leaves only (they are drawn by leaves.js):
 //   map         the picture, leaves.webp or grass.webp       light   the second one, leaves_n.webp       near   the full version, for what is close
 //   tree        a crown: every piece knows how much sky it sees      soft   small undergrowth, darker at its foot
@@ -112,7 +112,7 @@ export function dress(engine, kind, o = {}) {
     name: kind, toneMapped: false, shadowSide: THREE.DoubleSide, vertexShader: VERTEX, fragmentShader: fragment(kind),
     defines: {
       CUBEUV_TEXEL_WIDTH: (1 / (3 * Math.max(2 ** most, 112))).toFixed(9), CUBEUV_TEXEL_HEIGHT: (1 / height).toFixed(9), CUBEUV_MAX_MIP: most.toFixed(1),
-      ...(kind !== 'bark' && !engine.slow && { GLOSS: 1 }), ...(o.baked && { STATIC: 1 }), ...(o.paved && { PAVED: 1 }), ...(o.yard && { YARD: 1 }), ...(o.straw && { STRAW: 1 }), ...(engine.slow && { SLOW: 1 }),
+      ...(kind !== 'bark' && !engine.slow && { GLOSS: 1 }), ...(o.baked && { STATIC: 1 }), ...(o.paved && { PAVED: 1 }), ...(o.yard && { YARD: 1 }), ...(o.yard?.shaded && { SHADED: 1 }), ...(o.straw && { STRAW: 1 }), ...(o.mud && { MUD: 1 }), ...(engine.slow && { SLOW: 1 }),
     },
     uniforms: {
       ...engine.U,

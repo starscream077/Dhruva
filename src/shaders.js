@@ -76,6 +76,9 @@ vec3 mo = mix(vec3(.030, .046, .008), vec3(.105, .125, .020), a3 * a3 + .25 * fi
 al *= mix(.62, 1., cav); rgh = mix(clamp(rgh * .95 + .1, .5, 1.), 1., ms); rgh = mix(rgh, .42, damp * smoothstep(.75, 1., N.y) * smoothstep(.45, .62, a2) * (1. - ms));  // dew on level stone
 if (uWater.w > 0. && vW.z > uWaterFrom.x && abs(vW.x) < uWaterFrom.y) { float soak = smoothstep(.20, .04, overWater(vW) + .10 * (a2 - .5)); if (uSpray.w > 0.) soak = max(soak, smoothstep(1.25, .55, length((vW - uSpray.xyz) / uSpray.w * vec3(1.15, .42, 1.)) + .5 * (a2 - .5)) * (1. - .75 * ms)); al *= 1. - .5 * soak; rgh = mix(rgh, .24, soak); }
 if (uWet > 0.) { float rained = uWet * smoothstep(.03, .22, bk.x) * (.5 + .5 * smoothstep(-.3, .8, N.y)), pool = smoothstep(.93, .985, N.y) * smoothstep(.44, .60, a2 + .25 * (a3 - .5)); al *= 1. - (.30 + .22 * pool) * rained; rgh = mix(rgh, mix(.36, .10, pool), rained * (1. - .55 * ms)); N2 = normalize(mix(N2, N, pool * rained * .85)); }
+#ifdef MUD // a wall of clay, smoothed by hand: calm colours, hardly any cracks
+al = mix(al, vec3(.215, .205, .190) * (.80 + .22 * a1 + .16 * a2 + .10 * fine), .74); N2 = normalize(mix(N2, N, .55)); rgh = max(rgh, .85);
+#endif
 diffuseColor.rgb = al * uTint;`;
 export const GROUND = /* glsl */`
 // Two layers of dead leaves turned against each other, so that no pattern repeats, and moss. Reading pictures is what costs time here, so each one is read only where it shows.
@@ -104,13 +107,20 @@ if (uWater.w > 0. && over < .40 && vW.z > uWaterFrom.x && abs(vW.x) < uWaterFrom
   al = mix(al, sand, bank); N2 = normalize(mix(N2, normalize(N + vec3(G.x - .5, 0., .5 - G.y) * 1.6), bank)); cav = mix(cav, .7 + .4 * grain, bank); rgh = mix(rgh, .9, bank); al *= 1. - .55 * soak; rgh = mix(rgh, .22, soak); }
 #ifdef YARD // trodden earth under the leaves of a yard. tYard: which way the broom went (red, green), how much still lies there (blue), how much of this is yard (alpha)
 { vec4 y = yd; al = mix(al, al * vec3(1.42, 1.02, .68), y.a); trodden = y.a * .75;
-  float bare = y.a * smoothstep(.60, .30, y.b + .55 * (h - .30) + .30 * (q2.g - .5)), clean = bare * smoothstep(.35, .02, y.b); vec2 went = y.rg * 2. - 1.; float strong = min(1., length(went) * 1.3);
+  float bare = y.a * smoothstep(.60, .30, y.b + .55 * (h - .30) + .30 * (q2.g - .5)), clean = bare * smoothstep(.35, .02, y.b); vec2 went = y.rg * 2. - 1.;
+#ifdef SHADED
+  went = vec2(0.);
+#endif
+  float strong = min(1., length(went) * 1.3);
   if (bare > 0.) {
     vec3 earth = mix(vec3(.105, .046, .019), vec3(.205, .104, .049), clamp(q.g * .55 + q2.r * .55 - .05, 0., 1.)) * (.72 + 1.5 * texture2D(tC, xz * 1.3).g); al = mix(al, earth, bare); cav = mix(cav, 1., bare); N2 = normalize(mix(N2, N, bare * .85)); rgh = mix(rgh, .86, bare);
     // the fine lines that a broom leaves, seen from near
     float seen = smoothstep(9., 2.5, distance(vW, cameraPosition)) * strong * clean; vec2 side = vec2(-went.y, went.x) / max(length(went), .05); float line = dot(xz, side), a = sin(line * 118. + 5. * q2.b) + .6 * sin(line * 211. + 9. * q2.r);
     al *= 1. + .085 * a * seen; N2 = normalize(N2 + vec3(side.x, 0., side.y) * cos(line * 118. + 5. * q2.b) * .22 * seen * close); rgh = mix(rgh, .62, clean * .6); trodden = max(trodden, bare);
   } }
+#ifdef SHADED // red says how much stands over it here: under a field it is dark
+  al *= 1. - .72 * yd.r;
+#endif
 #endif
 if (uWet > 0.) { float pool = smoothstep(.56, .70, q.b * .55 + q2.r * .5) * smoothstep(.9, .99, N.y) * (1. - .55 * trodden); al *= 1. - (.30 + .25 * pool) * uWet; rgh = mix(rgh, mix(mix(.46, .66, trodden), mix(.14, .24, trodden), pool), uWet); N2 = normalize(mix(N2, N, pool * uWet * .8)); }
 diffuseColor.rgb = al;`;

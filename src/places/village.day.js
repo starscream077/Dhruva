@@ -1,0 +1,70 @@
+// What happens in the village by day. Until now: he comes through the millet, and on the threshing floor there is a heap of grain and a basket.
+//   "?scene=village&at=floor" begins on the threshing floor
+import * as W from './village.world.js';
+import { clamp } from '../world.js';
+import { toGeometry } from '../engine/materials.js';
+import { createTouch, WORKING_HAND } from '../hands.js';
+import { createWinnowing } from '../winnowing.js';
+import { createDirector } from '../director.js';
+import { gustAt, makeSheaf } from '../engine/millet.js';
+
+export const DAY_SOUNDS = ['rustle', 'lay', 'broom', 'stick', 'gust', 'koel', 'bulbul', 'robin', 'flute_ashram'];
+export const DAY_MODELS = [WORKING_HAND];
+
+export async function createDay(ctx, { root, tex, flocks, millet, blocks }) {
+  const { engine, player, things, sound, hud, say, phone } = ctx, { camera, U } = engine, eye = camera.position;
+  const director = createDirector({ say }), { later } = director, gust = (x, z) => gustAt(W.WIND, x, z, U.uLit.value.z);
+  const touch = await createTouch(engine, root);
+
+  // sheaves that lean against one another
+  const sheaf = lite => [{ geometry: toGeometry(makeSheaf(lite)), material: millet.still, cast: true, order: 1 }];
+  flocks.add(W.SHEAVES, ([x, z, a, lean, size], position, turn, scale) => { position.set(x, W.groundH(x, z) - .02, z); turn.set(-lean, Math.PI / 2 - a, 0, 'YXZ'); scale.setScalar(size); }, sheaf(false), sheaf(true), { simplify: 5 });
+
+  const work = await createWinnowing(ctx, { root, tex, touch, heap: W.GRAIN, clean: W.CLEAN, stands: W.WINNOWS, basket: W.makeBasket(), groundH: W.groundH, gust, wind: W.WIND });
+  blocks.push([...W.GRAIN, .55], [...W.CLEAN, .50]);
+
+  let s;
+  const fresh = () => ({ began: -1, hinted: new Set(), nextCall: 6, blew: false, step: 'way' });
+  const once = (id, text, seconds = 6) => { if (s.hinted.has(id)) return; s.hinted.add(id); hud.hint(text, seconds); };
+  work.done = what => {
+    if (what === 'filled') later(.7, () => once('throw', phone ? 'Hold, swing up, and let go when the wind comes' : 'Hold E, look up quickly, and let go when the wind comes', 8));
+    if (what === 'thrown' && work.state.throws === 2 && !work.state.good) hud.hint('Watch the millet. It shows you the wind', 7);
+    if (what === 'clean') once('pour', 'It is clean', 4);
+  };
+  function arrange() { s = fresh(); director.restart(); touch.hide(); work.begin(); player.burden = false; }
+  const calls = { yaw: 0, pitch: 0, pull: 0 };
+  function listen(dt) {
+    const g = gust(player.x, player.z), d = Math.abs(player.x - W.riverX(player.z));
+    sound.near('stream', .30 / (1 + (Math.max(0, d - 3) / 5) ** 1.6), clamp(.7 * Math.cos(player.yaw), -.7, .7));
+    if (g > .30 && !s.blew) { s.blew = true; sound.play('gust', .30, 0, undefined, undefined, .35 * Math.sin(player.yaw - .9)); sound.play('rustle', .18); }
+    if (g < .05) s.blew = false;
+    if (director.clock > s.nextCall) { s.nextCall = director.clock + 7 + Math.random() * 11; sound.play(['koel', 'bulbul', 'robin'][Math.random() * 3 | 0], .12 + .10 * Math.random(), 0, undefined, undefined, Math.random() * 1.2 - .6); }
+  }
+  arrange();
+  const day = {
+    work, director, touch, get state() { return s; },
+    begin() { arrange(); s.began = 0; },
+    reset: arrange,
+    command() { player.bow(); },
+    goal: () => work.goal,
+    guide() { return work.watches ? Object.assign(calls, { yaw: player.yaw, pitch: -.02, pull: 2.4 }) : null; },
+    tale: null,
+    where: () => '',
+    light(height) { work.pixels.value = height; },
+    idle(dt) { work.update(dt); },
+    pretend(name) { arrange(); if (/^throw/.test(name ?? '')) { player.x = eye.x; player.z = eye.z; player.yaw = camera.rotation.y; player.toPitch = camera.rotation.x; camera.updateMatrixWorld(); work.pose({ throw: .55, throw2: 1.1 }[name] ?? .5); for (let i = 0; i < 20; i++) touch.update(.05); } },
+    update(dt) {
+      if (s.began >= 0) s.began += dt;
+      director.update(dt);
+      player.burden = false;
+      player.low = work.kneels;
+      player.still = work.still || !!things.working?.kneel;
+      camera.updateMatrixWorld();
+      work.update(dt);
+      touch.update(dt);
+      listen(dt);
+    },
+    leave() { touch.leave(); },
+  };
+  return day;
+}

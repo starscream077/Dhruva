@@ -32,8 +32,9 @@ import gate from './places/gate.js';
 import hill from './places/hill.js';
 import river from './places/river.js';
 import temple from './places/temple.js';
+import village from './places/village.js';
 
-const PLACES = { camp, river, temple, hill, gate, ashram }; // every built place, by the name that story.js uses
+const PLACES = { camp, river, temple, hill, gate, ashram, village }; // every built place, by the name that story.js uses
 
 const $ = id => document.getElementById(id), page = document.body.classList;
 const still = !!window.__still; // set by "npm run shot": hold still for a picture
