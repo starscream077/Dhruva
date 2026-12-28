@@ -13,7 +13,7 @@ import { createGrip } from './hands.js';
 
 const SWING = 1.9;                 // radians a second: a view that goes up so fast is a full throw
 const LEAST = .34;                 // a throw without any swing
-const NEEDS = .34;                 // so much wind, and the button says Throw
+const NEEDS = .34;                 // so much wind, and the screen says Let go
 const LEAVES = .10;                // share of chaff that nobody minds: the basket is clean
 const TAKES = .78;                 // how much of the chaff one perfect throw in a full gust takes away
 const LOADS = 4;                   // full baskets until the heap is gone
@@ -87,9 +87,9 @@ export async function createWinnowing(ctx, { root, tex, touch, heap, clean, stan
     ready: () => s.left > 0 && s.load <= 0 && !s.pours,
     use() { Object.assign(s, { held: true, load: 1, chaff: 1, wait: .5, swings: false }); s.left--; sound.play('lay', .5); sound.play('rustle', .7); hud.buzz(); report('filled'); },
   });
-  // The same button all the time, wherever he looks: it says what the wind says.
+  // The same button all the time, wherever he looks. What the wind says stands in the middle of the screen, because the thumb covers the button (the author, 29 December 2026).
   const toss = things.add({
-    at: [0, 0, 0], size: 0, mark: null, get word() { return s.swings ? feel() > NEEDS ? 'Let go!' : 'Wait' : 'Hold'; }, icon: 'wind', ring: true,
+    at: [0, 0, 0], size: 0, mark: null, word: 'Hold', icon: 'wind', ring: true,
     ready() { const d = things.looking; toss.at[0] = eye.x + d.x * 1.9; toss.at[1] = eye.y + d.y * 1.9; toss.at[2] = eye.z + d.z * 1.9; return s.held && s.load > 0 && s.chaff > LEAVES && !s.pours && s.wait <= 0 && near(stands) < 5; },
     use() {},
   });
@@ -158,6 +158,8 @@ export async function createWinnowing(ctx, { root, tex, touch, heap, clean, stan
       load.material.color.setRGB(lerp(WHEAT[0], .225, s.chaff), lerp(WHEAT[1], .145, s.chaff), lerp(WHEAT[2], .055, s.chaff));
     } else { flat.put(heap[0] + .55, y0 + .10, heap[1] - .62, 1.0, .12, .10, 1); load.holder.visible = false; }
     toss.done = s.swings ? clamp(feel() / .8) : 0;
+    const now = s.swings && feel() > NEEDS;
+    hud.cue(!s.swings ? '' : now ? 'Let go!' : 'Wait', now);
   }
   const work = {
     use: { fill, toss, pour }, done: null, pixels,

@@ -24,9 +24,13 @@ export const GRANARY = [12.4, 5.6];
 export const SHADE = [-11.6, 5.4];                 // the big tree beside the threshing floor
 export const LINE = [[-6.1, 12.0], [-2.2, 13.7]];  // the washing line, from post to post
 
+// Strips of cloth on tall poles keep the birds off the millet: x, z, height. As the winnower sees them, the wind lifts one after the other, about four, three and two seconds before it reaches him.
+export const STRIPS = [[-1.9, 24.5, 3.5], [-4.6, 19.8, 3.5], [-8.8, 17.2, 3.4], [-9.8, 10.9, 3.1], [7.4, 19.0, 3.3], [14.5, 13.6, 3.4]];
+
 // The wind comes in slow gusts, always from the same side: over the fields, across the threshing floor, and away between the houses.
 // dir: where it blows; long: metres from one gust to the next; speed: metres a second
-export const WIND = { dir: [-.62, -.785], long: 36, speed: 4.2 };
+// Whoever winnows looks into the sun, and the wind comes from ahead of him on the left: so he sees it run through the field towards him.
+export const WIND = { dir: [-.34, -.94], long: 34, speed: 3.8 };
 
 // ---------- ground ----------
 const riverLean = z => .16 * Math.cos(z * .058 + .4) * .9;

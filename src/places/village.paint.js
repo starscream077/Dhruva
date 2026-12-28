@@ -98,7 +98,7 @@ export function makeCloths(engine, wind) {
       #include <packing>
       ${LIB} ${GUST}
       void main() { vec3 q = position; float g = gust(q.xz), k = uv.y * uv.y, t = uLit.z; // the lower end flies
-        float wave = sin(uv.x * 6. + uv.y * 4. - t * 6.5 + position.x * 3.); q.xz += uWindy.xy * k * (g * (.62 + .16 * wave) + .05 + .035 * sin(t * 1.4 + position.x * 4.)); q.y += k * g * (.30 + .07 * wave); q.xz += vec2(-uWindy.y, uWindy.x) * uv.y * .03 * sin(uv.x * 9. + t * (1. + 4. * g));
+        float wave = sin(uv.x * 6. + uv.y * 4. - t * 6.5 + position.x * 3.); q.xz += uWindy.xy * k * (g * (.95 + .22 * wave) + .05 + .035 * sin(t * 1.4 + position.x * 4.)); q.y += k * g * (.52 + .10 * wave); q.xz += vec2(-uWindy.y, uWindy.x) * uv.y * .03 * sin(uv.x * 9. + t * (1. + 4. * g));
         vW = q; vC = colour; vE = edge; vU = uv; gl_Position = projectionMatrix * viewMatrix * vec4(q, 1.); }`,
     fragmentShader: `varying vec3 vW, vC, vE; varying vec2 vU;
       #include <common>
@@ -109,6 +109,35 @@ export function makeCloths(engine, wind) {
         gl_FragColor = vec4(D * (uSkyC * skylight(N) * pow(b.x, .72) * 1.1 + uSunC * (sun * (max(0., h) + max(0., -h) * vec3(.85, .72, .52) * .85) + b.y * 1.6)), 1.); }`,
   }));
   cloth.frustumCulled = false; cloth.renderOrder = 2;
+  // ---------- the strips on their poles ----------
+  // They hang down when the air is still, and stand out straight in a gust.
+  const strips = new THREE.InstancedBufferGeometry(), sp = [], si = [], S = 9;
+  for (let j = 0; j <= S; j++) for (const e of [-.5, .5]) sp.push(e, j / S, 0);
+  for (let j = 0; j < S; j++) si.push(j * 2, j * 2 + 1, j * 2 + 2, j * 2 + 1, j * 2 + 3, j * 2 + 2);
+  strips.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3)); strips.setIndex(si);
+  const two = W.STRIPS.flatMap(([x, z, high], i) => { const y = W.groundH(x, z) + high; return [[x, y, z, i], [x, y - .20, z, i + .5]]; }); // two strips on every pole
+  strips.setAttribute('top', new THREE.InstancedBufferAttribute(new Float32Array(two.flat()), 4));
+  strips.setAttribute('colour', new THREE.InstancedBufferAttribute(new Float32Array(two.flatMap((_, i) => i % 2 ? [.095, .125, .215] : [.40, .085, .048])), 3));
+  strips.instanceCount = two.length;
+  const flags = new THREE.Mesh(strips, new THREE.ShaderMaterial({
+    name: 'strips against the birds', side: THREE.DoubleSide, toneMapped: false, uniforms: { ...engine.U, uWindy: { value: new THREE.Vector4(...wind.dir, wind.long, wind.speed) } },
+    vertexShader: `attribute vec4 top; attribute vec3 colour; varying vec3 vW, vC;
+      #include <common>
+      #include <packing>
+      ${LIB} ${GUST}
+      void main() { float g = smoothstep(.02, .42, gust(top.xz)), t = uLit.z, v = position.y, own = top.w * 2.7, low = fract(top.w) > .2 ? 1. : 0., size = 1.60 - .30 * low, lift = 1.46 * g * (1. - .10 * low) + .10 + .07 * sin(t * 1.2 + own), bend = lift * mix(1., .55 + .45 * v, 1. - g);
+        vec2 aside = vec2(-uWindy.y, uWindy.x); float side = position.x * mix(.13, .27, g) * (1. - .25 * v), wave = g * v * .17 * sin(v * 9. - t * 13. + own * 3.) + (1. - g) * v * .07 * sin(t * 1.5 + own + v * 4.) + (1. - g) * position.x * .05 * sin(v * 11. + own);
+        vec3 q = top.xyz; q.xz += uWindy.xy * sin(bend) * v * size + aside * wave; q.y += -cos(bend) * v * size + g * v * .05 * sin(t * 9. + own) + side * g; q.xz += aside * side * (1. - g) + uWindy.xy * .03;
+        vW = q; vC = colour * (.82 + .18 * sin(v * 23. + own) * (1. - g)) * (1. + .5 * v * v); gl_Position = projectionMatrix * viewMatrix * vec4(q, 1.); }`,
+    fragmentShader: `varying vec3 vW, vC;
+      #include <common>
+      #include <packing>
+      ${LIB} ${SKYLIGHT}
+      void main() { vec3 N = normalize(cross(dFdx(vW), dFdy(vW))), V = normalize(cameraPosition - vW); if (dot(N, V) < 0.) N = -N; float h = dot(N, uSunD);
+        gl_FragColor = vec4(vC * RECIPROCAL_PI * (uSkyC * skylight(N) * 1.1 + uSunC * (.10 + max(0., h) + max(0., -h) * .55)), 1.); }`,
+  }));
+  flags.frustumCulled = false; flags.renderOrder = 2;
+  const poles = W.STRIPS.map(([x, z, high], i) => { const y = W.groundH(x, z), l = .10 * Math.sin(i * 2.4); return [[x - l, y - .2, z, .034], [x - l * .5, y + high * .5, z, .028], [x, y + high + .06, z, .018]]; });
   const rope = Array.from({ length: 15 }, (_, i) => { const t = i / 14; return [lerp(a[0], b[0], t), hangs(t) + .012, lerp(a[1], b[1], t), .009]; });
-  return { cloth, rope, long };
+  return { cloth, rope, long, flags, poles };
 }

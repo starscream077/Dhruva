@@ -8,7 +8,7 @@ import { createWinnowing } from '../winnowing.js';
 import { createDirector } from '../director.js';
 import { gustAt, makeSheaf } from '../engine/millet.js';
 
-export const DAY_SOUNDS = ['rustle', 'lay', 'broom', 'stick', 'gust', 'koel', 'bulbul', 'robin', 'flute_ashram'];
+export const DAY_SOUNDS = ['rustle', 'lay', 'broom', 'stick', 'gust', 'wind', 'koel', 'bulbul', 'robin', 'flute_ashram'];
 export const DAY_MODELS = [WORKING_HAND];
 
 export async function createDay(ctx, { root, tex, flocks, millet, blocks }) {
@@ -28,21 +28,29 @@ export async function createDay(ctx, { root, tex, flocks, millet, blocks }) {
   const once = (id, text, seconds = 6) => { if (s.hinted.has(id)) return; s.hinted.add(id); hud.hint(text, seconds); };
   work.done = what => {
     if (what === 'filled') later(.7, () => once('throw', phone ? 'Hold, swing up, and let go when the wind comes' : 'Hold E, look up quickly, and let go when the wind comes', 8));
-    if (what === 'thrown' && work.state.throws === 2 && !work.state.good) hud.hint('Watch the millet. It shows you the wind', 7);
+    if (what === 'thrown' && work.state.throws === 2 && !work.state.good) hud.hint('Watch the field: the tall plants bend before the wind reaches you', 8);
     if (what === 'clean') once('pour', 'It is clean', 4);
   };
   function arrange() { s = fresh(); director.restart(); touch.hide(); work.begin(); player.burden = false; }
-  const calls = { yaw: 0, pitch: 0, pull: 0 };
+  const calls = { yaw: 0, pitch: 0, pull: 0 }, was = { x: 0, z: 0, way: 0 };
   function listen(dt) {
     const g = gust(player.x, player.z), d = Math.abs(player.x - W.riverX(player.z));
+    // one hears it come nearer through the field, from its side
+    let comes = g * .8, far = 0;
+    for (const m of [4, 8, 12, 16]) { const there = gust(player.x - W.WIND.dir[0] * m, player.z - W.WIND.dir[1] * m) * (1 - m / 21); if (there > comes) { comes = there; far = m; } }
+    sound.near('wind', .02 + .34 * comes, clamp((far / 8) * (-W.WIND.dir[0] * Math.cos(player.yaw) + W.WIND.dir[1] * Math.sin(player.yaw)), -.8, .8));
     sound.near('stream', .30 / (1 + (Math.max(0, d - 3) / 5) ** 1.6), clamp(.7 * Math.cos(player.yaw), -.7, .7));
+    // the plants brush against him
+    const went = Math.hypot(player.x - was.x, player.z - was.z);
+    was.x = player.x; was.z = player.z;
+    if (went < 1 && W.field(player.x, player.z) > .4) { was.way += went; if (was.way > .8) { was.way = 0; sound.play('rustle', .13 + .10 * Math.random(), .1 * Math.random(), .7, undefined, Math.random() * .8 - .4); } } else was.way = .5;
     if (g > .30 && !s.blew) { s.blew = true; sound.play('gust', .30, 0, undefined, undefined, .35 * Math.sin(player.yaw - .9)); sound.play('rustle', .18); }
     if (g < .05) s.blew = false;
     if (director.clock > s.nextCall) { s.nextCall = director.clock + 7 + Math.random() * 11; sound.play(['koel', 'bulbul', 'robin'][Math.random() * 3 | 0], .12 + .10 * Math.random(), 0, undefined, undefined, Math.random() * 1.2 - .6); }
   }
   arrange();
   const day = {
-    work, director, touch, get state() { return s; },
+    work, director, touch, gust, get state() { return s; },
     begin() { arrange(); s.began = 0; },
     reset: arrange,
     command() { player.bow(); },

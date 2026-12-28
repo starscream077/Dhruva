@@ -4,7 +4,7 @@
 // All light is worked out at the corners of the plants, once for each, and not again for every dot.
 //
 //   const millet = makeMillet(engine, flocks, { inside, groundH, area, wind });     inside(x, z): how many metres inside the field that is, below 0 outside
-//   millet.parts[i].set(x, z, radius, how much)      up to three who walk through it: 0 is he himself
+//   millet.parts[i].set(x, z, radius, how much)      up to four who walk through it: 0 is he himself, 1 the lane that closes behind him
 //   gustAt(wind, x, z, time)                          how hard the wind blows there now, 0 to 1: the same that one sees in the field
 import * as THREE from 'three';
 import { Mesh, clamp, smooth, lerp, noise, rng, tube } from '../world.js';
@@ -18,13 +18,17 @@ const RIM = 1.6, STAYS = 50;         // where the field ends one sees its side, 
 const RISES = .10, FULL = .17, FALLS = .42; // one gust, as shares of the way from one to the next: it comes quickly and goes slowly
 
 // The same sum in both languages. Whoever changes one must change the other.
+// Its front is no straight line: here and there it runs a little ahead.
 export function gustAt({ dir, long, speed }, x, z, time) {
-  const s = (time * speed - (x * dir[0] + z * dir[1])) / long, p = s - Math.floor(s), own = .72 + .28 * Math.sin(Math.floor(s) * 2.4 + 1.3);
+  const aside = z * dir[0] - x * dir[1], s = (time * speed - (x * dir[0] + z * dir[1]) - 1.1 * Math.sin(aside * .23 + 1.7) - .6 * Math.sin(aside * .61)) / long, p = s - Math.floor(s), own = .72 + .28 * Math.sin(Math.floor(s) * 2.4 + 1.3);
   return smooth(0, FULL, p) * smooth(FALLS, FULL + .03, p) * own;
 }
 export const GUST = /* glsl */`
 uniform vec4 uWindy; // where it blows (x, z), metres from gust to gust, metres a second
-float gust(vec2 p) { float s = (uLit.z * uWindy.w - dot(p, uWindy.xy)) / uWindy.z, k = fract(s); return smoothstep(0., ${FULL.toFixed(3)}, k) * smoothstep(${FALLS.toFixed(3)}, ${(FULL + .03).toFixed(3)}, k) * (.72 + .28 * sin(floor(s) * 2.4 + 1.3)); }`;
+float gustWay(vec2 p) { float a = dot(p, vec2(-uWindy.y, uWindy.x)); return (uLit.z * uWindy.w - dot(p, uWindy.xy) - 1.1 * sin(a * .23 + 1.7) - .6 * sin(a * .61)) / uWindy.z; }
+float gust(vec2 p) { float s = gustWay(p), k = fract(s); return smoothstep(0., ${FULL.toFixed(3)}, k) * smoothstep(${FALLS.toFixed(3)}, ${(FULL + .03).toFixed(3)}, k) * (.72 + .28 * sin(floor(s) * 2.4 + 1.3)); }
+// What one sees of it from far away: where the plants bend down they shine, and behind that line they stand in one another's shade.
+float shine(vec2 p) { float k = fract(gustWay(p)); return 1. + .95 * smoothstep(.02, .10, k) * smoothstep(.20, .12, k) - .42 * smoothstep(.13, .22, k) * smoothstep(.44, .26, k); }`;
 
 // ---------- one tuft of three stalks ----------
 // aK: how high on the plant, 0 to 1; uv2x: what it is (0 leaf, 1 stalk, 2 ear), and dice for its colour
@@ -77,7 +81,7 @@ export function makeSheaf(lite = false, seed = 4) {
 }
 
 const LIGHT = /* glsl */`
-uniform vec4 uParts[3];
+uniform vec4 uParts[4];
 vec3 ripe(float what, float dice, float k) { // colours: dry leaves, stalks, ears full of grain
   vec3 leaf = mix(vec3(.170, .125, .034), vec3(.335, .215, .060), fract(dice * 7.3)); leaf = mix(leaf, vec3(.115, .150, .040), smoothstep(.55, 1., fract(dice * 3.7)) * smoothstep(.75, .1, k) * .8);
   vec3 ear = mix(vec3(.235, .125, .036), vec3(.43, .255, .078), dice);
@@ -90,7 +94,7 @@ vec3 inTheSun(vec3 p, vec3 n, vec3 colour, float open, float thin) { // open: ho
 }`;
 
 export function makeMillet(engine, flocks, { inside, groundH, area: [x0, x1, z0, z1], wind }) {
-  const own = { uWindy: { value: new THREE.Vector4(...wind.dir, wind.long, wind.speed) }, uParts: { value: [0, 1, 2].map(() => new THREE.Vector4(0, 0, .6, 0)) } }, slow = engine.slow;
+  const own = { uWindy: { value: new THREE.Vector4(...wind.dir, wind.long, wind.speed) }, uParts: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, .6, 0)) } }, slow = engine.slow;
   const plant = (near, still) => new THREE.ShaderMaterial({
     name: near ? 'millet, near' : 'millet, simple', side: THREE.DoubleSide, toneMapped: false, uniforms: { ...engine.U, ...own }, defines: { ...(near && { NEAR: 1 }), ...(still && { STILL: 1 }) },
     vertexShader: `attribute vec2 uv2x; attribute float aK; varying vec3 vC; varying vec3 vP;
@@ -101,13 +105,16 @@ export function makeMillet(engine, flocks, { inside, groundH, area: [x0, x1, z0,
         vec3 o = instanceMatrix[3].xyz, p = (instanceMatrix * vec4(position, 1.)).xyz, n = normalize(mat3(instanceMatrix) * normal); float dice = fract(sin(dot(o.xz, vec2(12.98, 78.23))) * 43758.5), bends = aK * aK, t = uLit.z;
         float g = gust(o.xz); vec2 side = vec2(-uWindy.y, uWindy.x);
         // it leans with the gust and trembles in it, and never stands quite still
-        vec2 off = uWindy.xy * (g * (.40 + .06 * sin(t * 7. + dice * 9.)) + .035 * sin(t * 1.3 + dice * 6.3 + o.x * .5)) + side * (.030 * sin(t * 1.7 + dice * 12.) + .05 * g * sin(t * 5.1 + dice * 20.));
-        for (int i = 0; i < 3; i++) { vec2 d = o.xz - uParts[i].xy; float l = length(d); off += d / max(l, .05) * uParts[i].w * smoothstep(uParts[i].z, uParts[i].z * .35, l) * .62; }
+        vec2 off = uWindy.xy * (g * (.66 + .09 * sin(t * 7. + dice * 9.)) + .035 * sin(t * 1.3 + dice * 6.3 + o.x * .5)) + side * (.030 * sin(t * 1.7 + dice * 12.) + .05 * g * sin(t * 5.1 + dice * 20.));
+        for (int i = 0; i < 4; i++) { vec2 d = o.xz - uParts[i].xy; float l = length(d); off += d / max(l, .05) * uParts[i].w * smoothstep(uParts[i].z, uParts[i].z * .30, l) * .95; }
         #ifdef STILL
           off = vec2(0.);
         #endif
         off *= bends; p.xz += off; p.y -= dot(off, off) * .55; n.xz += off * .5;
         vC = inTheSun(p, normalize(n), ripe(uv2x.x, fract(uv2x.y + dice), aK), smoothstep(.0, .92, aK), uv2x.x < .5 ? .55 : uv2x.x < 1.5 ? .15 : .30);
+        #ifndef STILL
+          vC *= mix(1., shine(o.xz), aK);
+        #endif
         vP = vec3(uv2x.x, position.y * 330., atan(normal.z, normal.x) * 6.);
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
       }`,
@@ -137,12 +144,12 @@ export function makeMillet(engine, flocks, { inside, groundH, area: [x0, x1, z0,
   g.setIndex(index);
   const far = new THREE.Mesh(g, new THREE.ShaderMaterial({
     name: 'millet, far', side: THREE.DoubleSide, toneMapped: false, uniforms: { ...engine.U, ...own, uFrom: { value: slow ? 17 : GONE - 4 } },
-    vertexShader: `attribute float open; varying vec3 vW; varying float vOpen, vG;
+    vertexShader: `attribute float open; varying vec3 vW; varying float vOpen, vG, vShine;
       #include <common>
       #include <packing>
       ${LIB} ${GUST}
-      void main() { vec3 p = position; vG = gust(p.xz); p.y -= vG * .10 * open; p.y += .05 * open * sin(p.x * 2.3 + p.z * 1.7); vOpen = open; vW = p; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`,
-    fragmentShader: `varying vec3 vW; varying float vOpen, vG; uniform float uFrom;
+      void main() { vec3 p = position; vG = gust(p.xz); vShine = shine(p.xz); p.y -= vG * .24 * open; p.y += .05 * open * sin(p.x * 2.3 + p.z * 1.7); vOpen = open; vW = p; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`,
+    fragmentShader: `varying vec3 vW; varying float vOpen, vG, vShine; uniform float uFrom;
       #include <common>
       #include <packing>
       ${LIB} ${SKYLIGHT} ${LIGHT}
@@ -151,10 +158,43 @@ export function makeMillet(engine, flocks, { inside, groundH, area: [x0, x1, z0,
         if (vOpen < .30 || fract(52.98 * fract(dot(floor(gl_FragCoord.xy), vec2(.0671, .00584)))) > comes) discard;
         vec4 a = nz(vW.xz * vec2(.33, .33)), b = nz(vW.xz * 1.9); float ears = smoothstep(.42, .72, b.r * .6 + b.g * .5), fine = smoothstep(60., 24., d), high = smoothstep(.05, .8, vOpen); high *= high; ears = mix(.4, ears, high); // its side: dark between the stalks, further down the darker
         vec3 c = mix(ripe(0., a.r, .8), ripe(2., b.b, 1.), .45 + .45 * ears) * (.70 + .5 * a.g) * (1. - .35 * fine * (1. - ears)); c = mix(ripe(1., .5, .5) * .55, c, high);
-        gl_FragColor = vec4(inTheSun(vW, normalize(vec3((b.r - .5) * .9 - .3 * vG, 1., (b.g - .5) * .9)), c, mix(.22, .80 + .20 * ears, high), .30 * high) * (1. + .16 * vG), 1.);
+        gl_FragColor = vec4(inTheSun(vW, normalize(vec3((b.r - .5) * .9 - .3 * vG, 1., (b.g - .5) * .9)), c, mix(.22, .80 + .20 * ears, high), .30 * high) * mix(1., vShine, high), 1.);
       }`,
   }));
   far.frustumCulled = false;
   far.renderOrder = 4.7;
   return { far, still: plant(true, true), parts: own.uParts.value, many: kinds.reduce((n, l) => n + l.length, rim.length), gust: (x, z) => gustAt(wind, x, z, engine.U.uLit.value.z) };
+}
+
+// Bits of straw that every gust carries along at its front: they are there before the wind is.
+// around: [x, z], the place that they fly towards and a little past
+export function makeStraws(engine, wind, around) {
+  const many = engine.slow ? 90 : engine.phone ? 170 : 240, R = rng(77), p = [], index = [], way = [], N = 3;
+  for (let i = 0; i <= N; i++) for (const e of [-1, 1]) p.push(e * .5 * Math.sin(Math.PI * (.2 + .7 * i / N)), Math.sin(i / N * 3) * .12, i / N - .5);
+  for (let i = 0; i < N; i++) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+  for (let i = 0; i < many; i++) way.push((R() * 2 - 1) * 24, R() ** 1.6 * 8 - .8, .75 + 1.9 * R() ** 1.5, R());
+  const g = new THREE.InstancedBufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  g.setAttribute('way', new THREE.InstancedBufferAttribute(new Float32Array(way), 4)); // metres aside, metres behind the front, height, dice
+  g.setIndex(index);
+  g.instanceCount = many;
+  const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
+    name: 'straws in the wind', side: THREE.DoubleSide, toneMapped: false, uniforms: { ...engine.U, uWindy: { value: new THREE.Vector4(...wind.dir, wind.long, wind.speed) }, uAround: { value: new THREE.Vector2(...around) } },
+    vertexShader: `attribute vec4 way; varying vec3 vC; uniform vec2 uAround;
+      #include <common>
+      #include <packing>
+      ${LIB} ${GUST}
+      void main() {
+        float t = uLit.z, d = way.w, from = uWindy.z - 6., x = mod(t * uWindy.w - way.y - dot(uAround, uWindy.xy) + from, uWindy.z) - from; vec2 aside = vec2(-uWindy.y, uWindy.x);
+        vec3 c = vec3(0.); c.xz = uAround + uWindy.xy * x + aside * (way.x + .7 * sin(t * 1.1 + d * 40.)); c.y = way.z + .22 * sin(t * (1.6 + 2. * d) + d * 60.);
+        float away = distance(c, cameraPosition), size = (.09 + .08 * fract(d * 7.)) * (1. + .05 * away) * smoothstep(.8, 3., away) * smoothstep(-from, 3. - from, x) * smoothstep(6., 2.5, x), a = t * (4. + 5. * fract(d * 13.)) + d * 50., b = d * 30. + t * 1.7;
+        vec3 q = position * vec3(.30, 1., 1.) * size; q.yz = mat2(cos(a), -sin(a), sin(a), cos(a)) * q.yz; q.xz = mat2(cos(b), -sin(b), sin(b), cos(b)) * q.xz;
+        vec3 w = c + q; float into = pow(max(0., dot(normalize(w - cameraPosition), uSunD)), 4.);
+        vC = mix(vec3(.40, .22, .055), vec3(.72, .47, .15), fract(d * 5.)) * RECIPROCAL_PI * (uSkyC * .8 + uSunC * (.30 + .30 * sin(a) + .55 * into));
+        gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }`,
+    fragmentShader: 'varying vec3 vC; void main() { gl_FragColor = vec4(vC, 1.); }',
+  }));
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 4.8;
+  return mesh;
 }

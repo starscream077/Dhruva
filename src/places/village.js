@@ -13,7 +13,7 @@ import { Flocks } from '../engine/flocks.js';
 import { plantForest } from '../engine/forest.js';
 import { makeMotes } from '../engine/effects.js';
 import { makeWater } from '../engine/water.js';
-import { makeMillet } from '../engine/millet.js';
+import { makeMillet, makeStraws } from '../engine/millet.js';
 import { makePaintings, makeCloths } from './village.paint.js';
 import { createDay, DAY_SOUNDS, DAY_MODELS } from './village.day.js';
 
@@ -117,20 +117,21 @@ export default {
     const flocks = new Flocks(engine, root, tex.leaves);
     plantForest(flocks, engine, tex, W.TREES, world);
     const { x0, z0, size } = W.GROUND, millet = makeMillet(engine, flocks, { inside: W.inside, groundH: W.groundH, wind: W.WIND, area: [x0 + 6, 21, z0 + 6, z0 + size - 6] });
-    root.add(millet.far);
+    root.add(millet.far, makeStraws(engine, W.WIND, W.WINNOWS));
     progress(.84, 'Hanging out the washing');
     await rest();
-    const paintings = makePaintings(engine), { cloth, rope } = makeCloths(engine, W.WIND), string = new Mesh();
+    const paintings = makePaintings(engine), { cloth, rope, flags, poles } = makeCloths(engine, W.WIND), string = new Mesh();
     tube(string, rope, 5, 1);
+    for (const pole of poles) tube(string, pole, 6, 1);
     solid(string, dress(engine, 'bark', { a: tex.bark0, n: tex.bark0_n, tile: [1, 1], tint: [1.3, 1.1, .9], dry: 1 }), false, 1);
-    root.add(paintings.group, cloth);
+    root.add(paintings.group, cloth, flags);
     const water = makeWater(engine, W.buildRiver(), tex.env, [], [.060, .070, .040]);
     root.add(water.mesh);
     const motes = makeMotes(engine, engine.slow ? 220 : engine.phone ? 380 : 620, { x: 0, half: 13, height: 4, z: -8, length: 34 });
     root.add(motes.dots);
 
     here = { root, flocks, millet, water, motes, skyLight, shown: 0, shared: tex, textures: [baked.stones, baked.ground, water.ripples, map, ...paintings.pictures] };
-    this.blocks = [[...W.WELL, 1.18], [...W.GRANARY, 1.75], [W.FLOOR[0] + .1, W.FLOOR[1] - 1.9, .22], ...W.LINE.map(p => [...p, .16]), ...W.SHEAVES.map(([x, z]) => [x, z, .26]), ...world.trunks.map(([x, z, r]) => [x, z, r > 1 ? .95 : r > .4 ? .55 : .2])];
+    this.blocks = [[...W.WELL, 1.18], [...W.GRANARY, 1.75], [W.FLOOR[0] + .1, W.FLOOR[1] - 1.9, .22], ...W.LINE.map(p => [...p, .16]), ...W.STRIPS.map(([x, z]) => [x, z, .13]), ...W.SHEAVES.map(([x, z]) => [x, z, .26]), ...world.trunks.map(([x, z, r]) => [x, z, r > 1 ? .95 : r > .4 ? .55 : .2])];
     here.day = await createDay(ctx, { root, tex, flocks, millet, blocks: this.blocks });
     progress(.93, 'Waiting for the wind');
     await rest();
@@ -160,7 +161,11 @@ export default {
 
   guide: () => here.day.guide(),
   update({ player }, dt) {
-    here.millet.parts[0].set(player.x, player.z, .95, 1);
+    // the plants make way a little ahead of him, and close slowly behind him
+    const [lane, behind] = here.millet.parts, k = 1 - Math.exp(-dt * 1.5);
+    lane.set(player.x - Math.sin(player.yaw) * .55, player.z - Math.cos(player.yaw) * .55, 1.45, 1);
+    if (Math.hypot(behind.x - player.x, behind.y - player.z) > 6) behind.set(player.x, player.z, 1.1, .8);
+    behind.x += (player.x - behind.x) * k; behind.y += (player.z - behind.y) * k;
     here.day.update(dt);
   },
   voice: () => here.day.command(),

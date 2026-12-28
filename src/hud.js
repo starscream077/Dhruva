@@ -21,7 +21,8 @@ export function createHud({ settings, phone }) {
   const action = $('action'), voice = $('voice'), ring = action.querySelector('.ring'), icon = action.querySelector('.icon path');
   const word = action.querySelector('.word'), voiceWord = voice.querySelector('.word');
   const aimDot = $('aim'), heardBox = $('heard');
-  let aimed = -1;
+  const cueBox = $('cue');
+  let aimed = -1, cued = '';
   const hintBox = $('hint'), subtitleBox = $('subtitle');
   const askBox = $('ask'), askText = askBox.querySelector('p'), askAnswers = askBox.querySelector('div');
   const speaker = subtitleBox.querySelector('b'), line = subtitleBox.querySelector('span');
@@ -101,6 +102,17 @@ export function createHud({ settings, phone }) {
       heardBox.classList.add('now');
     },
     hideHint() { hintLeft = 0; hintBox.classList.remove('show'); },
+
+    // One or two words in the middle of the screen while a button is held, because the thumb covers the button. '' takes them away. now: this is the moment
+    // May be called in every picture with the same words.
+    cue(text, now = false) {
+      if (hud.hushed) text = '';
+      if (text === cued) return;
+      cued = text;
+      if (text) cueBox.textContent = text; // the old word stays while it fades
+      cueBox.classList.toggle('show', !!text);
+      cueBox.classList.toggle('now', !!text && now);
+    },
 
     // Shows each lesson until the player has done it once. lessons: [{ text, done() }]
     teach(lessons) { lesson = { list: lessons, at: -1, since: 0 }; },
@@ -182,7 +194,7 @@ export function createHud({ settings, phone }) {
     // a short buzz for a useful press
     buzz(ms = 12) { if (phone) navigator.vibrate?.(ms); },
 
-    clear() { lesson = null; hud.hideHint(); hud.hideSubtitle(); hud.setAction(null); hud.openVoice(false); hud.onlyAction(false); hud.aim(-1); hud.endAsking(); },
+    clear() { lesson = null; hud.cue(''); hud.hideHint(); hud.hideSubtitle(); hud.setAction(null); hud.openVoice(false); hud.onlyAction(false); hud.aim(-1); hud.endAsking(); },
   };
   function answer(i) {
     const then = choose;
