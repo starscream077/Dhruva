@@ -25,7 +25,7 @@ export function createHud({ settings, phone }) {
   const hintBox = $('hint'), subtitleBox = $('subtitle');
   const askBox = $('ask'), askText = askBox.querySelector('p'), askAnswers = askBox.querySelector('div');
   const speaker = subtitleBox.querySelector('b'), line = subtitleBox.querySelector('span');
-  let shown = null, shownDone = -1, voiceTimer = 0, voiceNext = null, lesson = null;
+  let shown = null, shownDone = -1, shownWord = '', pulses = false, voiceTimer = 0, voiceNext = null, lesson = null;
   let hintLeft = 0;                 // seconds that the hint still stays
   let pages = [], pageLeft = 0;     // a long line is shown in parts: [{ text, seconds }]
   let choose = null;                // what to do with the answer while a question is on the screen
@@ -54,8 +54,11 @@ export function createHud({ settings, phone }) {
         shown = thing;
         shownDone = -1;
         action.classList.toggle('ready', !!thing);
-        if (thing) { word.textContent = thing.word; icon.setAttribute('d', ICONS[thing.icon] ?? ICONS.hand); }
+        if (thing) { word.textContent = shownWord = thing.word; icon.setAttribute('d', ICONS[thing.icon] ?? ICONS.hand); }
       }
+      if (thing && thing.word !== shownWord) word.textContent = shownWord = thing.word; // the same button may say what to do next
+      const calls = !!thing?.pulses?.() && !thing.done;
+      if (calls !== pulses) { pulses = calls; action.classList.toggle('pulses', calls); }
       const done = thing?.hold || thing?.ring ? thing.done : 0;
       if (Math.abs(done - shownDone) > .004 || (done !== shownDone && (done === 0 || done === 1))) {
         shownDone = done;

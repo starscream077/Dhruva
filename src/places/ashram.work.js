@@ -210,6 +210,8 @@ export async function createWork(ctx, { root, tex, touch, blocks, done }) {
   const jar = body(potShape.clone(), .5), jarWater = liquid(.225, [.030, .050, .045], .06);
   function carryIt(dt) {
     const filling = things.working === fill, pouring = things.working === pour;
+    sound.during('fill', .8, filling);
+    sound.during('empty', .9, pouring || !!s.washes); // washes: he pours it over somebody (ashram.friends.js)
     jar.put(W.JAR[0], ground(...W.JAR) - .02, W.JAR[1], 1.1, 0, 0, 2);
     if (s.jar > .02) jarWater.put(W.JAR[0], ground(...W.JAR) + .16 + .30 * s.jar, W.JAR[1], .82 + .2 * Math.sin(s.jar * 2.4)); else jarWater.hide();
     if (!s.yoked) {
@@ -222,8 +224,7 @@ export async function createWork(ctx, { root, tex, touch, blocks, done }) {
     s.shoulder = Math.min(1, s.shoulder + dt / .8);
     player.burden = true;
     player.pace = s.level > .1 ? .84 : 1;
-    if (filling) { s.level = Math.max(s.level, fill.done); if (!s.gurgles) { s.gurgles = true; sound.play('fill', .8); } } else s.gurgles = false;
-    if (pouring) { if (!s.pours) { s.pours = true; sound.play('empty', .9); } } else s.pours = false;
+    if (filling) s.level = Math.max(s.level, fill.done);
 
     // How the pots swing: whatever he does with his body pulls on them. The one in front feels a turn the other way than the one behind.
     const sin = Math.sin(player.yaw), cos = Math.cos(player.yaw), vf = -sin * player.vx - cos * player.vz, vs = cos * player.vx - sin * player.vz, spin = Math.atan2(Math.sin(player.yaw - s.yaw), Math.cos(player.yaw - s.yaw)) / dt;
@@ -329,7 +330,7 @@ export async function createWork(ctx, { root, tex, touch, blocks, done }) {
   let hear = 0;
   const work = {
     use: { milking, lift, putDown, takeYoke, fill, pour, cook, putAway }, // for story mode
-    cow, pot, cowSide: [W.COW[0] + 1.25, W.COW[1] - .45],
+    cow, herself, pot, cowSide: [W.COW[0] + 1.25, W.COW[1] - .45],
     get state() { return s; },
     get now() { return now; },
     start(name) { now = name; },

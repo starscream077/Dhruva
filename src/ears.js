@@ -22,6 +22,7 @@ const KINDS = {
   work: { colour: [1.0, .70, .35], far: .8, lasts: 1.0, rings: 1, thin: 6, jag: 0 },
   fire: { colour: [1.0, .30, .05], far: .45, lasts: .7, rings: 1, thin: 3, jag: .35 },
   leaf: { colour: [.85, 1.0, .75], far: .35, lasts: .6, rings: 1, thin: 9, jag: 0 },       // something that falls through leaves
+  gold: { colour: [1.0, .64, .08], far: 1.15, lasts: .9, rings: 2, thin: 6, jag: 0 },     // it falls, now
   thud: { colour: [1.0, .95, .80], far: 1.8, lasts: 1.3, rings: 2, thin: 7, jag: 0 },
   cold: { colour: [.35, .60, 1.0], far: 1.2, lasts: 1.1, rings: 2, thin: 7, jag: 1 },
 };

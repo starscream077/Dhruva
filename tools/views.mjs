@@ -10,6 +10,7 @@ export const VIEWS = {
     morning: [2.75, 1.68, 1.5, 1.2, .9, -6, 'morning'],
     woke: [5.0, .55, 1.9, .5, .3, .9, 'morning'],
     hut: [2.0, 1.55, 1.2, 5.3, 1.0, 2.5, 'night'],
+    feet: [-1.0, 1.66, -4.2, -.70, 0, -4.72, 'feet'], // he looks down after his first slip
   },
   bow: { // the camp again, with straw targets
     range: [.5, 1.68, 8.6, .5, 1.45, 0],
@@ -48,6 +49,8 @@ export const VIEWS = {
     bend: [-1.4, 1.65, 13.9, 2.6, 1.6, -10],
     bank: [.3, 1.6, 9.6, -2.4, .9, 4.6],
     tree: [.5, 1.6, .6, -1.4, 1.9, -5.0],
+    mangoes: [-1.1, 1.62, 1.4, -2.4, 1.0, -1.7], // the first heap, and the branch above it
+    heap: [-1.2, 1.5, -4.9, -2.3, .1, -6.3],      // the second one
     fall: [-.2, 1.6, -11.0, 3.6, 2.6, -25],
     pond: [-1.5, 1.6, -15.9, 4.2, 1.6, -25],
     stones: [3.3, 1.7, -21.0, 4.6, 4.2, -26],

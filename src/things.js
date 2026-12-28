@@ -23,6 +23,8 @@ export class Things {
   //   within: metres     how near he has to be, to its edge; for work with bare hands, which do not reach far
   //   low: true          it lies on the ground: the player need not look straight down at it
   //   ring: true         a tapped thing that shows `done` as a ring, for work done in many small taps
+  //   first()            true while it comes before everything else; may be missing
+  //   pulses()           true while its button pulses gently; may be missing
   //   ready()            true while it can be used
   //   use()              what happens
   // }
@@ -50,6 +52,7 @@ export class Things {
     for (const thing of this.list) {
       if (!thing.ready()) continue;
       const d = this.distance(thing);
+      if (thing.first?.() && d < (thing.within ?? REACH) && this.facing(thing) > WITHIN) { this.current = thing; return; }
       if (d < bestDistance && d < (thing.within ?? REACH) && this.facing(thing) > WITHIN) { best = thing; bestDistance = d; }
     }
     // stay with the chosen one until another is clearly closer

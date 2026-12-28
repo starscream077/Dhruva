@@ -9,6 +9,7 @@ import { voicesOf, doDeed, hasDone } from '../story.js';
 import { LINES as SCRIPT } from '../lines.js';
 import { dress } from '../engine/materials.js';
 import { makeJet, makeSwarm } from '../engine/effects.js';
+import { belong } from '../lit.js';
 import { createProps } from '../props.js';
 import { createDirector } from '../director.js';
 import { createParrot, createMonkey, createDeer, createElephant } from '../creatures.js';
@@ -76,6 +77,23 @@ export async function createMorning(ctx, { root, tex, blocks }) {
   const elephant = createElephant(engine, { stand: shapes.elephant, shape: ELEPHANT, sound });
   root.add(parrot.group, monkey.group, deer.group, elephant.group);
   const pot = body(shapes.pot, .24), turban = body(shapes.turban, .16), mangoes = [body(shapes.mango, .06), body(shapes.mango.clone(), .06)], stone = body(shapes.yaksha_stone, .8);
+  // The heaps of golden mangoes, and the low branch they have fallen from. `mangoes` are the two on top: he can take them; all the others stay.
+  const RIPE = [2.1, 1.42, .50];
+  for (const { object } of mangoes) object.traverse(o => o.isMesh && o.material.color.multiply(new THREE.Color(...RIPE)));
+  const lies = (() => { const e = new THREE.Euler(0, 0, 0, 'YXZ'), q = new THREE.Quaternion(), v = new THREE.Vector3(); return (k, i, out) => { const [x, z] = W.MANGOES[k], [ax, az, up, turn, lean, roll] = W.HEAPS[k][i], size = 1.12; q.setFromEuler(e.set(lean, turn, roll)); v.set(0, .065 * size, 0).applyQuaternion(q); return out(x + ax - v.x, ground(x + ax, z + az) + .040 + up - v.y, z + az - v.z, turn, lean, roll, size, q); }; })(); // k: which heap, i: which of its fruit
+  const onTop = (item, k) => lies(k, W.HEAPS[k].length - 1, (x, y, z, turn, lean, roll, size) => item.put(x, y, z, turn, lean, roll, size, false));
+  {
+    const bough = W.makeMangoBranch(), [hx, hz] = W.MANGOES[1], [wood] = copies(bough.wood, dress(engine, 'bark', { a: tex.bark1, n: tex.bark1_n, tile: [1, 1], tint: [1.05, .98, .84], dry: 1 }), 1, 2), [leaf] = copies(bough.leaf, dress(engine, 'leaf', { map: tex.leaves, light: tex.leaves_n, near: true, tree: true, tall: .3, wind: .05, tint: [.92, .96, .72] }), 1, 3);
+    for (const p of [wood, leaf]) p.put(hx, 0, hz);
+    const places = [], m = new THREE.Matrix4(), one = new THREE.Vector3();
+    W.HEAPS.forEach((heap, k) => heap.slice(0, -1).forEach((_, i) => lies(k, i, (x, y, z, turn, lean, roll, size, q) => places.push(m.compose(new THREE.Vector3(x, y, z), q, one.setScalar(size)).clone()))));
+    for (const [x, y, z, a] of bough.hangs) places.push(new THREE.Matrix4().makeRotationY(a).setPosition(hx + x, y, hz + z));
+    const all = new THREE.Group();
+    mangoes[0].object.traverse(o => { if (!o.isMesh) return; const mesh = new THREE.InstancedMesh(o.geometry, o.material, places.length); places.forEach((p, i) => mesh.setMatrixAt(i, p)); all.add(mesh); });
+    root.add(all);
+    belong(all, U, { radius: .01 });
+    all.traverse(o => { o.frustumCulled = false; }); // its one box would stand around the origin
+  }
   const [twig] = copies(W.makeTwig(), dress(engine, 'leaf', { map: tex.leaves, light: tex.leaves_n, near: true, loose: true, tint: [1.1, 1.15, .8] }), 1, 3); // the leaves on the monkey's branch
   const jet = makeJet(engine), swarm = makeSwarm(engine), wallow = makeWallow();
   root.add(jet.dots, swarm.dots, wallow);
@@ -131,7 +149,7 @@ export async function createMorning(ctx, { root, tex, blocks }) {
     lead: 0, told: false, belled: false, deerGone: false,
     met: false, water: 0, soft: 0, fills: 0, sprays: 0, away: 0, lastSpray: -99, washed: false, stirred: 0, sway: 0, wet: 0,
     turban: 'head',                 // head, monkey (he wears it), laid (it lies there), back
-    perch: -1, waits: 0, mango: -1, fed: false, copying: false, bowed: false, lastBow: -9,
+    perch: -1, waits: 0, longs: 0, longing: 0, mango: -1, fed: false, copying: false, bowed: false, lastBow: -9,
     pond: 'far',                    // far, waiting, talking, answered, free
     waited: 0, drinks: 0, question: -1, right: 0, frog: 0, lights: false, farewell: false,
     flutes: 0, nextCall: 6, dripped: 0, roost: 0, saved: '', tale: {}, // tale: what story mode has done and asked so far
@@ -155,7 +173,7 @@ export async function createMorning(ctx, { root, tex, blocks }) {
     grass.hide();
     pot.hide();
     turban.hide();
-    W.MANGOES.forEach(([x, z, turn], i) => mangoes[i].put(x, ground(x, z) - .012, z, turn, .9, .5));
+    mangoes.forEach(onTop);
     stone.put(W.STONE.x, ground(W.STONE.x, W.STONE.z) - .10, W.STONE.z, W.STONE.turn);
     parrot.sitAt(W.PARROT[0][0], ground(W.PARROT[0][0], W.PARROT[0][2]) + W.PARROT[0][1], W.PARROT[0][2], 1);
     monkey.vanish();
@@ -385,19 +403,20 @@ export async function createMorning(ctx, { root, tex, blocks }) {
     } else if (grass.shown) grass.hide();
     sound.near('scrub', rubbing ? .25 + .5 * Math.min(1, s.stirred) : 0, 0);
     // the pot: dipped into the river, tipped over her back
+    sound.during('fill', .8, things.working === fill);
     if (things.working === fill) {
-      if (!s.filling) { s.filling = true; sound.play('fill', .8); }
       // both hands at its belly: down to the water, mouth first, and up again
       const p = beforeEyes(0, -.42, -.44), d = smooth(.08, .38, fill.done) * (1 - smooth(.74, 1, fill.done));
       pot.put(p.x + (fillSpot.x - .12 - p.x) * d, p.y + (fill.at[1] - .02 - p.y) * d, p.z + (fillSpot.z - p.z) * d, player.yaw, -1.0 * d, 0, .8, false);
       grip.pot(touch);
     } else if (things.working === pour) {
-      if (!s.pouring) { s.pouring = true; sound.play('pour', .9); jet.start({ seconds: 1.35, air: .30, arc: .06, spread: .09, size: 1.3 }); s.jet = 'pot'; }
+      if (!s.pouring) { s.pouring = true; jet.start({ seconds: 1.35, air: .30, arc: .06, spread: .09, size: 1.3 }); s.jet = 'pot'; }
       const k = smooth(0, .25, pour.done), p = beforeEyes(.02 + .22 * k, -.40 + .30 * k, -.52);
       pot.put(p.x, p.y, p.z, player.yaw + .25, 0, 1.75 * k, .8, false); // tipped to the left, over her back: one hand under its foot, the other at its neck
       grip.holds(touch.right, [.055, .002, .02], [.35, -1, .1], [-.2, 0, -1], .35);
       grip.holds(touch.left, [-.098, .235, .02], [-1, -.35, .1], [.1, .1, -1], .7);
-    } else { if (pot.shown && !s.floating) { pot.hide(); } s.filling = s.pouring = false; }
+    } else { if (pot.shown && !s.floating) { pot.hide(); } if (s.pouring && s.jet === 'pot' && s.water) jet.stop(); s.pouring = false; } // he has let go too soon: no more water comes out
+    sound.during('pour', .9, things.working === pour);
     if (s.jet === 'trunk') { elephant.trunkTip(jet.from); jet.to.copy(eye); jet.to.y += .05; } else if (s.jet === 'pot') { grip.point(jet.from, 0, .30, 0); jet.to.set(x, elephant.at.y + 1.12, z); }
     // now and then she looks for trouble
     if (bathing() && !elephant.spraying && s.sprays < (s.fills ? SPRAYS : 1) && d < 7.5) {
@@ -441,7 +460,20 @@ export async function createMorning(ctx, { root, tex, blocks }) {
     const tx = x + dx / l * .72, tz = z + dz / l * .72;
     glide(turban, [tx, W.floorAt(tx, tz) - .01, tz, a + .3, 0, 0, .9], .6, () => { sound.play('rustle', .5); monkey.bow(0); }, .12);
   };
+  // He cannot keep his eyes off the mangoes: a long look at the nearest heap, a short one at Dhruva, and again.
+  function longs(dt) {
+    const waits = s.turban === 'head' ? !callers.beside && !callers.talks : s.turban === 'monkey' && s.perch >= 0 && s.mango < 0;
+    if (!waits || s.fed || monkey.busy) { if (s.longing) { s.longing = 0; monkey.watch(); } return; }
+    s.longs += dt;
+    const looks = s.longs % 3.6 < 2.4;
+    if (looks === !!s.longing) return;
+    s.longing = looks ? 1 : 0;
+    if (!looks) { monkey.watch(); return; }
+    const [x, z] = W.MANGOES.reduce((a, b) => Math.hypot(b[0] - monkey.at.x, b[1] - monkey.at.z) < Math.hypot(a[0] - monkey.at.x, a[1] - monkey.at.z) ? b : a);
+    monkey.face(x, z);
+  }
   function chase(dt) {
+    longs(dt);
     if (s.turban === 'head') {
       const d = near(W.BRANCH[0] + .35, W.BRANCH[2]);
       if ((d < 1.75 || (d < 4.5 && s.along > W.AT.tree + 1.5)) && !monkey.busy && !talking()) steal(); // also if he passes at the side
@@ -450,7 +482,7 @@ export async function createMorning(ctx, { root, tex, blocks }) {
     const d = near(monkey.at.x, monkey.at.z);
     if (s.turban === 'monkey' && s.perch >= 0 && !monkey.busy) {
       const last = W.PERCHES.length - 1, tempted = s.mango >= 0;
-      monkey.stretch(tempted && d < 5 ? 1 : 0); // he has seen the mango
+      monkey.stretch(tempted && d < 5 ? 1 : s.longing ? .45 : 0); // he has seen the mango
       const hisAlong = s.along, there = W.onWay(monkey.at.x, monkey.at.z).along;
       s.waits += dt;
       if (s.perch < last && ((d < 2.7 && !tempted) || hisAlong > there + 3.5) && s.waits > .8) {
@@ -459,6 +491,7 @@ export async function createMorning(ctx, { root, tex, blocks }) {
         quiet();
         monkey.chatter();
         monkey.go([perchAt(s.perch)], null, 1.5);
+        if (s.perch === 1 && !s.taught.has('s2x')) { s.taught.add('s2x'); speak('s2x', 1.1); } // the second time that he gets away
       } else if (s.perch === last && d < 2.9 && !tempted && s.waits > .8) giveUp();
       // he has wandered off without it: the monkey waits for him on the way home
       else if (s.perch === last && s.lights && hisAlong > there + 5) { const [x, z] = W.wayPoint(W.EXIT - 2.2); s.waits = 0; monkey.go([[x + .9, ground(x + .9, z + .5), z + .5]], () => { if (s.turban === 'monkey') giveUp(); }, 1.6); }
@@ -615,10 +648,10 @@ export async function createMorning(ctx, { root, tex, blocks }) {
       if (here && !busy && things.working !== drink && !ctx.tour.drives) s.waited += dt; // in story mode the player says whether he waits
       if (s.waited > PATIENCE && drink.done < .05) politely();
       if (things.working === drink) {
-        if (!s.sipping) { s.sipping = true; sound.play('drink', .8); }
         if (drink.done > .62) { drink.done = 0; converse('s2h'); } // somebody has been watching
-      } else s.sipping = false;
-    } else if (s.pond === 'free' && things.working === drink) { if (!s.sipping) { s.sipping = true; sound.play('drink', .8); } } else s.sipping = false;
+      }
+    }
+    sound.during('drink', .8, things.working === drink && ['waiting', 'free'].includes(s.pond));
     if (s.next && director.quiet && !director.expecting) { if (s.next === 'question') putQuestion(); else verdict(); }
     if (s.frog > 0) {
       s.frog -= dt;

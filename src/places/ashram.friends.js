@@ -270,10 +270,11 @@ export async function createFriends(ctx, { root, tex, touch, parrot, director, b
       const pours = things.working === wash;
       work.state.tilt = pours ? smooth(0, .2, wash.done) : Math.max(0, (work.state.tilt ?? 0) - dt * 3);
       if (pours) {
-        if (!s.pouring) { s.pouring = true; sound.play('empty', .9); jet.start({ seconds: 2.3, air: .30, arc: .10, spread: .10, size: 1.4 }); s.jet = 'pot'; }
+        if (!s.pouring) { s.pouring = true; jet.start({ seconds: 2.3, air: .30, arc: .10, spread: .10, size: 1.4 }); s.jet = 'pot'; }
         for (let i = 0; i < 5; i++) elephant.mud[i] = 1 - smooth(.15 + i * .08, .62 + i * .08, wash.done);
       } else { s.pouring = false; if (s.jet === 'pot') { jet.stop(); s.jet = null; } }
     }
+    work.state.washes = things.working === wash;
     elephant.wet.value += ((things.working === wash || s.elephant === 'clean' ? .8 : .15) - elephant.wet.value) * (1 - Math.exp(-dt * .9));
     if ((s.elephant === 'plays' || s.elephant === 'clean') && d < 16 && !elephant.spraying && Math.random() < dt * .10) { elephant.rejoice(1.6); if (Math.random() < .5) sound.play('splash', .35); }
     if (s.jet === 'trunk') { elephant.trunkTip(jet.from); jet.to.copy(eye); jet.to.y += .05; } else if (s.jet === 'pot') { jet.from.copy(beforeEyes(.14, -.30, -.95)); jet.to.set(elephant.at.x, elephant.at.y + 1.1, elephant.at.z); }

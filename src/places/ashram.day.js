@@ -87,7 +87,7 @@ const SUN_COMES = [3, 34];                // square metres: from the first on th
 
 const BY_DAY = { night: 0, dawn: 0, rain: null };
 const SKY = { clear: null, dusk: 0, ...BY_DAY, cut: false }; // clear and rain: null, the sweeping decides
-export async function createDay(ctx, { root, tex, sweeping, blocks }) {
+export async function createDay(ctx, { root, tex, sweeping, stands, blocks }) {
   const { engine, player, things, sound, say, hud, input, phone, calm } = ctx, { camera } = engine, eye = camera.position;
   const director = createDirector({ say }), { later, speak } = director, ground = W.groundH;
 
@@ -148,9 +148,11 @@ export async function createDay(ctx, { root, tex, sweeping, blocks }) {
   blocks.push([...W.ROOT, .75]);
   const curse = await createCurse(ctx, { root, tex, nandan, sage, parrot, work, friends, wood, sweeping, director, blocks, touch, tip, RIM, sky: SKY, state: () => s, sweeps: () => things.working === sweep && s.down > .5, say: id => director.sayNow(id), speaks: (...a) => speaks(...a), put: (...a) => put(...a), stand: (...a) => stand(...a), looksAt: (...a) => looksAt(...a), takesBroom: () => { s.has = true; s.takes = 1; s.leans = false; s.down = 0; s.first = true; shown(true); }, laysBroom: () => { s.has = false; rests(LEANS); touch.hide(); }, next: () => dayThree(), showsRoot: yes => { oldRoot.visible = yes; } });
   const heard = createSounds(ctx, root, { nandan, sage, parrot, work, friends }), { ears } = heard;
-  // what an arrow meets: the ground, the river, huts, trunks
-  const solid = (x, y, z) => { if (W.across(x, z) < 1 && y < W.waterY(x)) return 'water'; if (y < W.floorAt(x, z)) return 'ground'; for (const h of W.HUTS) { const r = Math.hypot(x - h[0], z - h[1]); if (r < W.WALL * h[2] && y < W.roofY(h, r)) return 'wood'; } for (const [tx, tz, r] of blocks) if (r > .5 && r < 2 && (x - tx) ** 2 + (z - tz) ** 2 < r * r * .7 && y < 1.2) return 'wood'; return null; };
-  const hearing = await createHearing(ctx, { root, nandan, sage, friends, wood, ears, director, solid, say: id => director.sayNow(id), speaks: (...a) => speaks(...a), put: (...a) => put(...a), stand: (...a) => stand(...a), looksAt: (...a) => looksAt(...a), learns: () => { s.ears = true; hud.setVoice('Listen'); }, next: () => afterThat() });
+  // What an arrow meets: the ground, the river, and what the kitchen has. Everything else is in `stands`, as exactly as one sees it. Never use `blocks` for this:
+  // they only say where nobody can walk, and arrows once hung in the air above the altar, which is not as high as a man.
+  const POTS = [[...W.JAR, .30, .44], [...W.HEARTH, .24, .40]].map(([x, z, r, high]) => [x, z, r * r, ground(x, z) + high]);
+  const solid = (x, y, z) => { if (W.across(x, z) < 1 && y < W.waterY(x)) return 'water'; if (y < W.floorAt(x, z)) return 'ground'; for (const [px, pz, rr, top] of POTS) if (y < top && (x - px) ** 2 + (z - pz) ** 2 < rr) return 'stone'; for (const [cx, cz, r] of work.herself) if (y > .42 && y < 1.15 && (x - cx) ** 2 + (z - cz) ** 2 < r * r * .5) return 'beast'; return null; };
+  const hearing = await createHearing(ctx, { root, nandan, sage, friends, wood, ears, director, solid, stands, say: id => director.sayNow(id), speaks: (...a) => speaks(...a), put: (...a) => put(...a), stand: (...a) => stand(...a), looksAt: (...a) => looksAt(...a), learns: () => { s.ears = true; hud.setVoice('Listen'); }, next: () => afterThat() });
   const shared = { root, tex, nandan, sage, grumpy: curse.grumpy, parrot, bow: hearing.bow, ears, director, blocks, sky: SKY, seat: ARRIVES, say: id => director.sayNow(id), speaks: (...a) => speaks(...a), put: (...a) => put(...a), stand: (...a) => stand(...a), hides: () => { freeDays(); wood.arrange(5, false); s.part = 'night'; s.nandan = 'night'; s.ears = true; }, takesBroom: () => { s.has = true; s.takes = 1; s.leans = false; s.down = 0; s.first = true; shown(true); }, givesBroom: who => { s.has = false; s.keeper = who; touch.hide(); } };
   const nights = await createNights(ctx, { ...shared, night: k => theNight(k), next: () => theDawn() }), dawn = await createDawn(ctx, { ...shared, nights });
   const tale = () => curse.runs ? curse : hearing.runs ? hearing : nights.runs ? nights : dawn.runs ? dawn : null; // the second or the third day, the nights, the last morning
@@ -727,7 +729,7 @@ export async function createDay(ctx, { root, tex, sweeping, blocks }) {
       help.update(dt, s.part === 'broom' || ctx.tour.drives || (nights.runs && nights.state.step === 'teeth') ? null : api.goal(), { busy: busy() || callers.beside, quiet: director.quiet && !director.expecting && !friends.shows && s.calling <= 0 && !callers.talks }); // whoever hides behind the wood is found by listening
       player.low = nights.low ? nights.low : s.part === 'meal' ? .62 : s.has && s.lies && s.takes < .5 ? DEEP : work.kneels;
       player.still = work.still || s.part === 'meal' || (ears.on && !hearing.blind) || curse.asking || dawn.still;
-      ears.fades = nights.runs ? 1.7 : .5; // what he has heard stays before his eyes for a moment
+      ears.fades = nights.runs ? nights.state.night === 3 ? 3 : 1.7 : .5; // what he has heard stays before his eyes for a moment
       touch.update(dt);
       sweeping.update(dt);
       if (s.part === 'sweep' && !s.enough && sweeping.swept > ENOUGH) { s.enough = true; s.enoughAt = director.clock; }

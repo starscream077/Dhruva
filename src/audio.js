@@ -29,6 +29,7 @@ export class Sound {
     this.loops = {};  // the loops that are running: { volume, side, source }
     this.speaking = null;
     this.playing = {}; // the last start of every clip
+    this.held = new Map(); // what sounds only as long as he holds something, by name
     this.second = {};  // which of its two recordings comes next
   }
 
@@ -182,6 +183,23 @@ export class Sound {
     this.fade(clip.volume, 0, seconds);
     try { clip.source.stop(this.context.currentTime + seconds + .05); } catch { /* it was over already */ }
   }
+
+  // The sound of work that he does with a held button: call it in every frame, `yes` as long as he is at it. It begins once, and when he
+  // takes his hands away it stops with them. Gives back true in the moment it begins. Never use play() for such a sound: it would go on.
+  during(name, gain, yes) {
+    const own = this.held.get(name);
+    if (yes) { if (own) return false; this.held.set(name, this.play(name, gain) ?? {}); return true; }
+    if (own) this.lets(name);
+    return false;
+  }
+  lets(name) {
+    const { source, volume } = this.held.get(name);
+    this.held.delete(name);
+    if (!source || !this.context) return;
+    volume.gain.setTargetAtTime(0, this.context.currentTime, .05);
+    try { source.stop(this.context.currentTime + .3); } catch { /* it was over already */ }
+  }
+  letsGo() { for (const name of [...this.held.keys()]) this.lets(name); } // he is somewhere else now
 
   has(name) { return !!this.clips[name]; }
 

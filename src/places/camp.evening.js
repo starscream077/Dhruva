@@ -14,9 +14,10 @@ import { loadShape, unloadModel } from '../models.js';
 import { createWind, LEAVES, FIREFLIES } from '../wind.js';
 import { createHelp } from '../help.js';
 import { createCallers } from '../callers.js';
+import { createFeet } from '../feet.js';
 import { createTale } from './camp.tale.js';
 
-const LINES = ['s1a', 's1b', 's1c', 's1d', 's1e', 's1f', 's1g', 's1h', 's1i', 's1j', 's1k', 's1l', 's1m', 's1n', 's1o', 's1p', 's1q', 's1r', 's1s', 's1t'];
+const LINES = ['s1a', 's1b', 's1c', 's1d', 's1e', 's1f', 's1g', 's1h', 's1i', 's1j', 's1k', 's1l', 's1m', 's1n', 's1o', 's1p', 's1q', 's1r', 's1s', 's1t', 's1u', 's1v'];
 export const EVENING_SOUNDS = [
   'flute', 'bell', 'drink', 'sparks', 'catch', 'blow', 'hiss', 'rustle', 'lay', 'slide', 'stick', 'slip', 'clack', 'wings', 'squawk',
   'monkey', 'sniff', 'roast', 'koel', 'peacock', 'frog', 'gust', 'glow', ...voicesOf(LINES),
@@ -34,6 +35,7 @@ const DEER = { mid: 0, fore: .27, hind: -.26, hip: .50, belly: .36, knee: .23, t
 const REPEAT = 60;                       // seconds before he may say the same order again
 const LEAD_AFTER = 12;                   // seconds without touching anything before he walks on by himself, at the very start
 const PUFFS = 5, TOO_FAST = .55;         // blowing on the fire: how many good breaths, and the least seconds between them
+const REMINDS = 10, DOWN = -1.19, CLOSER = .36;         // seconds that the button for the sandals stays everywhere after his second slip; radians: how far down he looks at them; and by which share his eyes close in
 const LEAF_FALLS = 1.9;                  // seconds that the leaf needs to fall past his face
 const WOOD = 3;                          // dry branches for a fire
 
@@ -85,6 +87,8 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
   root.add(parrot.group, monkey.group, deer.group);
   const pot = body(potModel, .24), sandals = body(sandalModel, .20), basket = body(basketModel, .30);
   blocks.push([...W.BASKET, .26], [...W.POT, .2]);
+  const feet = createFeet(engine, await loadShape('sandals', { bright: MODELS.sandals.bright, metal: MODELS.sandals.metal }));
+  root.add(feet.group);
 
   // ---------- time and voices ----------
   const director = createDirector({ say(id) {
@@ -108,7 +112,7 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
     began: -1, guided: null,
     commands: 0, said: new Map(), silent: 0,
     drunk: false, narrated: false, lastDrink: -99, sawDeer: false, deerTime: -1,
-    slick: 0, slips: 0, sandals: true,
+    slick: 0, slips: 0, sandals: true, urge: 0, dip: null, close: 0, // seconds that he is still reminded of them; his eyes go down to his feet
     wood: [], dryInHand: 0, laid: 0, sparking: 0, smoking: false, puffs: 0, lastPuff: -9, lit: false, litAt: 0,
     roots: 'basket',              // basket, held, burnt, given, gone
     fruit: false, monkeyHere: false,
@@ -138,6 +142,8 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
     yams.hide();
     fruit.hide();
     sandals.hide();
+    feet.hide();
+    if (s.close || camera.fov !== wide()) closeIn(0);
     tan(0);
     pot.put(W.POT[0], ground(...W.POT) - .01, W.POT[1], 2.2);
     basket.put(W.BASKET[0], ground(...W.BASKET) - .01, W.BASKET[1], -.6);
@@ -262,21 +268,26 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
   }
 
   // ---------- the golden sandals ----------
+  const atBed = () => s.hut && near(W.HUT.x, W.HUT.z) < 3.8;
   const shed = things.add({
     at: [0, 0, 0], size: 0, mark: [0, 0, 0], low: true, word: 'Take off the sandals', icon: 'sandal', hold: .9, kneel: .7,
-    ready() { // offered where nothing else is near, once he has slipped, or when he wants to go to bed
+    first: atBed, pulses: () => s.urge > 0 || atBed(), // nobody sleeps with his sandals on: beside the finished hut this comes before everything else
+    ready() { // offered where nothing else is near, once he has slipped; for a while everywhere, once he has slipped twice; and when he wants to go to bed
       if (!s.sandals || holding() || meeting()) return false;
-      const bed = s.hut && near(W.HUT.x, W.HUT.z) < 2.2, x = -Math.sin(player.yaw), z = -Math.cos(player.yaw), far = bed ? .3 : 2.1;
-      shed.at[0] = player.x + x * far;
-      shed.at[2] = player.z + z * far;
-      shed.at[1] = W.floorAt(player.x, player.z);
+      const bed = atBed(), x = -Math.sin(player.yaw), z = -Math.cos(player.yaw), far = bed ? .3 : s.urge > 0 ? .9 : 2.1; // the nearer, the more it counts
+      const anywhere = bed || s.urge > 0, { looking } = things; // then he need not look down at his feet for it
+      shed.at[0] = anywhere ? eye.x + looking.x * far : player.x + x * far;
+      shed.at[2] = anywhere ? eye.z + looking.z * far : player.z + z * far;
+      shed.at[1] = anywhere ? eye.y + looking.y * far : W.floorAt(player.x, player.z);
       shed.mark[0] = player.x + x * .9;
-      shed.mark[1] = shed.at[1] + .35;
+      shed.mark[1] = W.floorAt(player.x, player.z) + .35;
       shed.mark[2] = player.z + z * .9;
-      return bed || (s.slips > 0 && player.slipping === 0 && W.across(player.x, player.z) < 3.2);
+      return bed || (s.slips > 0 && player.slipping === 0 && (s.urge > 0 || W.across(player.x, player.z) < 3.2));
     },
     use() {
       s.sandals = false;
+      s.urge = 0;
+      feet.hide();
       player.shoes = 'bare';
       const turn = player.yaw, x = player.x - Math.sin(turn) * .62 + Math.cos(turn) * .34, z = player.z - Math.cos(turn) * .62 - Math.sin(turn) * .34, y = W.floorAt(x, z);
       const [px, pz] = y > W.waterY(x) + .02 ? [x, z] : [player.x + Math.cos(turn) * .4, player.z - Math.sin(turn) * .4];
@@ -295,6 +306,27 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
     player.slip();
     sound.play('slip', .8);
     hud.buzz(20);
+    if (s.slips === 1) s.dip = { time: 0, there: 0, back: 0, from: Math.max(-.2, player.pitch), turn: player.yaw, side: player.side };
+    if (s.slips === 2) { speak('s1u', .9); s.urge = REMINDS + .9; }
+  }
+  // The first time his view goes down to his feet for a moment, and there are the golden sandals. Then it comes back up.
+  const down = { yaw: 0, pitch: 0, pull: 0 }, wide = () => camera.aspect < 1 ? 66 : 50;
+  function closeIn(k) { camera.fov = wide() * (1 - CLOSER * k); camera.updateProjectionMatrix(); }
+  function lookDown(dt) {
+    s.urge = Math.max(0, s.urge - dt);
+    const d = s.dip;
+    if (s.close > 0 || d) { // his eyes close in on them, and open again on the way up
+      s.close = clamp(s.close + (d && !d.back && player.pitch < -.6 ? dt : -dt) / .55);
+      closeIn(ctx.calm ? 0 : smooth(0, 1, s.close));
+    }
+    if (!d) { if (feet.shown && player.pitch > -.55) feet.hide(); return; }
+    d.time += dt;
+    if (player.pitch < DOWN + .18 || d.time > 3) d.there += dt; // in story mode he turns his head more slowly
+    if (d.there > .9) d.back += dt;
+    if (d.back > 1.6 || (d.back > .1 && player.pitch > d.from - .06) || (d.there > .5 && input.looking)) s.dip = null;
+    d.turn += Math.atan2(Math.sin(player.yaw - d.turn), Math.cos(player.yaw - d.turn)) * (1 - Math.exp(-dt * 6));
+    feet.slide(smooth(0, .18, d.time) * (1 - .8 * smooth(.6, 1.2, d.time)), d.side);
+    feet.show(player.x, W.floorAt, player.z, d.turn);
   }
 
   // ---------- wood and fire ----------
@@ -533,7 +565,7 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
         if (s.roof === 1) { setDusk(.92, 100); if (s.saved < 2) { s.saved = 2; saves('hut'); } } // also if he has kept his supper to himself
         if (s.roof < 3) return;
         if (!s.slid) later(.9, () => { s.slid = true; s.sliding = 0; sound.play('slide', 1); });
-        else { s.hut = true; setDusk(1, 90); later(.6, () => parrot.flyTo(W.HUT.x - .8, hutY + 1.89, W.HUT.z + .75, -1.9)); }
+        else { s.hut = true; if (s.sandals) speak('s1v', 1.5); setDusk(1, 90); later(.6, () => parrot.flyTo(W.HUT.x - .8, hutY + 1.89, W.HUT.z + .75, -1.9)); }
       }, .35);
     },
   });
@@ -667,7 +699,7 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
       const [x, y, z] = nearest(bundles.filter(b => b.shown && !b.moving));
       return ['s1s', [x, z], [x, y + .28, z]];
     }
-    return ['s1t', [W.HUT.x, W.HUT.z], [W.HUT.x - .8, hutY + 1.89, W.HUT.z + .75]];
+    return [s.sandals ? null : 's1t', [W.HUT.x, W.HUT.z], [W.HUT.x - .8, hutY + 1.89, W.HUT.z + .75]];
   }
   let plan = null, plannedAt = -1;
   function ahead() { // the same, but worked out only four times a second
@@ -713,7 +745,7 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
   // ---------- story mode: what he does next by himself ----------
   const tale = createTale({
     state: () => s, player, parrot, monkey, deer, dry, soaked, bundles,
-    quiet: () => director.quiet && !director.expecting, waits: () => meeting() || s.sliding >= 0 || player.slipping > 0,
+    quiet: () => director.quiet && !director.expecting, waits: () => meeting() || s.sliding >= 0 || player.slipping > 0 || !!s.dip,
     use: { drink, shed, dry: dryThings, soaked: soakedThings, layWood, strike, blow, takeRoots, roast, offer, takeFruit, share, bundles: bundleThings, layLeaves, bed },
   });
 
@@ -750,11 +782,12 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
     spark: 0, night: 0, morning: false, // for the light: sparks on the wood, and seconds since the stars began to turn
     begin, command, goal, tale,
     reset() { wakeWorld(); s.flute?.source.stop(); arrange(); },
-    leave() { s.flute?.source.stop(); Object.keys(MODELS).forEach(unloadModel); },
+    leave() { s.flute?.source.stop(); closeIn(0); Object.keys(MODELS).forEach(unloadModel); },
     lessons: () => ctx.at ? [] : [{ text: phone ? 'Give an order' : 'Q to command', done: () => s.commands > 0 }],
 
     // eyes that are led for a moment: to the water while he drinks, then up to the deer; and a player who does nothing at all
     guide() {
+      if (s.dip) return Object.assign(down, { yaw: player.yaw, pitch: s.dip.back ? s.dip.from : DOWN, pull: ctx.calm ? 3 : s.dip.back ? 5 : 8 });
       if (things.working === drink) {
         const k = drink.done, a = aimAt(eye, spot.x + .1, W.waterY(spot.x) + (k > .55 && k < .85 ? .75 : 0), spot.z);
         return Object.assign(led, { vx: 0, vz: 0, yaw: a.yaw, pitch: a.pitch });
@@ -783,9 +816,9 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
       const kneel = s.film ? 0 : s.deerTime >= 0 && s.deerTime < 5 && !walking && near(spot.x, spot.z) < 3 ? .75 : thing && !(thing === blow && walking) ? thing.kneel ?? 0 : 0;
       player.low = kneel;
       player.still = !!things.working?.kneel;
-      if (things.working === drink && drink.done > .12 && !s.sipping) { s.sipping = true; sound.play('drink', .8); }
-      if (things.working !== drink) s.sipping = false;
+      sound.during('drink', .8, things.working === drink && drink.done > .12);
       walkOnStones(dt);
+      lookDown(dt);
       meetDeer(dt);
       followHer(dt);
       if (s.morning < 0) tendFire(dt);
@@ -809,6 +842,7 @@ export async function createEvening(ctx, { root, tex, fire, blocks, dusk, setDus
       arrange();
       if (name === 'deer') { deer.appear(W.DEER[0], ground(...W.DEER), W.DEER[1], -1.9); return .38; }
       if (!name || name === 'sunset') return 0;
+      if (name === 'feet') { feet.slide(.8, 1); feet.show(-1.0, W.floorAt, -4.2, -.52); return .25; }
       if (name === 'morning') { thatch.forEach(t => { t.up = true; }); bundles.forEach(b => b.hide()); leanHut(.11); dry.slice(0, 3).forEach(d => d.hide()); fire.smoke.value = .22; sandals.put(1.0, W.floorAt(1, -3.35), -3.35, 2.6); parrot.sitAt(W.HUT.x - .8, hutY + 1.89, W.HUT.z + .75, -1.9); deer.appear(W.DEER[0], ground(...W.DEER), W.DEER[1], -1.9); api.morning = true; return 0; }
       dry.slice(0, 3).forEach((d, i) => d.put(...place(i)));
       fire.burn.value = 1;

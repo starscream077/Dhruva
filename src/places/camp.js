@@ -121,7 +121,7 @@ export default {
     progress(.76);
     await rest();
     const flocks = new Flocks(engine, root, tex.leaves);
-    plantForest(flocks, engine, tex, W.TREES, world);
+    world.woods = plantForest(flocks, engine, tex, W.TREES, world);
     progress(.85, 'Letting the stream in');
     await rest();
     const water = makeWater(engine, W.buildStream(), tex.env, W.BREAKS);

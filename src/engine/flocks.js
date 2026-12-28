@@ -18,9 +18,19 @@ export class Flocks {
     this.matrix = new THREE.Matrix4();
     this.leafShadow = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: leafPicture, alphaTest: .5, side: THREE.DoubleSide });
     // Real crowns are full of small gaps between the leaves. Without these the forest floor would lie in one great shadow, with them it gets flecks of sun.
+    this.sunny = { uSunny: { value: [new THREE.Vector4(0, 0, 0, 0), new THREE.Vector4(0, 0, 0, 0)] }, uSunWay: { value: new THREE.Vector3(0, 1, 0) } }; // where the crowns have a gap: a place on the ground and a radius
     this.leafShadow.onBeforeCompile = s => {
+      Object.assign(s.uniforms, this.sunny);
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWhere;').replace('#include <project_vertex>', `#include <project_vertex>
+        { vec4 w_ = vec4(transformed, 1.);
+          #ifdef USE_INSTANCING
+            w_ = instanceMatrix * w_;
+          #endif
+          vWhere = (modelMatrix * w_).xyz; }`);
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWhere; uniform vec4 uSunny[2]; uniform vec3 uSunWay;');
       s.fragmentShader = s.fragmentShader.replace('#include <alphatest_fragment>', `#include <alphatest_fragment>
-        { vec2 q = vMapUv * 150.; if (sin(q.x + 2.1 * sin(q.y * .7)) * sin(q.y + 1.7 * sin(q.x * .6)) > .10) discard; }`);
+        { vec2 q = vMapUv * 150.; if (sin(q.x + 2.1 * sin(q.y * .7)) * sin(q.y + 1.7 * sin(q.x * .6)) > .10) discard;
+          for (int i = 0; i < 2; i++) { vec3 o_ = vWhere - uSunny[i].xyz; float l_ = dot(o_, uSunWay); if (length(o_ - uSunWay * l_) < uSunny[i].w * (.88 + .12 * sin(q.x * .35 + q.y * .2))) discard; } }`);
     };
   }
 
@@ -61,6 +71,9 @@ export class Flocks {
       byDistance: (a, b) => distance[a] - distance[b],
     });
   }
+
+  // lets the sun through the crowns to these places: [[x, y, z, radius], ...], two at most. Before the shadow is drawn
+  letSunIn(places, sun) { places.forEach((p, i) => this.sunny.uSunny.value[i].set(...p)); this.sunny.uSunWay.value.set(...sun).normalize(); }
 
   // for a device that struggles: far plants become simpler
   lean(yes) { this.reach = this.usual * (yes ? .72 : 1); this.forget(); }

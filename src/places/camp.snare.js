@@ -191,8 +191,10 @@ export async function createSnare(ctx, { root, tex, fire, rain, storm, blocks, s
   });
   const setNoose = k => { cloth.mesh.visible = k > .02; if (k > .02) cloth.set(W.makeNoose(W.saplingTip(1), noose, .16, .05, Math.min(1, k))); };
   function trap() {
+    sound.during('bend', .9, things.working === bend);
+    sound.during('tear', .7, things.working === tie);
     if (things.working === bend) {
-      if (!s.creaks) { s.creaks = true; sound.play('bend', .9); }
+      s.creaks = true;
       bendTree(smooth(0, 1, bend.done) * .94 + .06 * bend.done, .02 * Math.sin(director.clock * 21) * bend.done);
       s.held = bend.done;
     } else if (s.creaks && s.bent < 1) { // it springs back when he lets go
@@ -203,7 +205,7 @@ export async function createSnare(ctx, { root, tex, fire, rain, storm, blocks, s
     }
     if (s.springs > .01 && s.bent < 1 && things.working !== bend) { s.springs *= .9; bendTree(s.springs * Math.cos(director.clock * 17)); }
     if (things.working === tie) {
-      if (!s.tears) { s.tears = true; sound.play('tear', .7); later(1.1, () => sound.play('rustle', .35)); speak('s3c', .8); }
+      if (!s.tears) { s.tears = true; later(1.1, () => sound.play('rustle', .35)); speak('s3c', .8); }
       setNoose(tie.done);
     }
   }

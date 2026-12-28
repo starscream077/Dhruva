@@ -5,6 +5,7 @@ import { dress, toGeometry } from './materials.js';
 // kinds: the shapes of the trees, see TREES in world.js
 // world: { trees: a list of [x, y, z, size, turn, lean] for each kind,
 //          inst: { fern, broad, tuft, leaf, creeper, pebble }: lists of [x, y, z, size, turn, chance]; the last two may be missing }
+// Gives back the wood of the trees and where each copy stands, for whatever has to meet them (src/solid.js).
 export function plantForest(flocks, engine, tex, kinds, world) {
   const part = (shape, material, cast, order) => ({ geometry: toGeometry(shape), material, cast, order });
   // every kind of leaf in two versions: a full one for near plants, a cheaper one for far ones
@@ -17,6 +18,7 @@ export function plantForest(flocks, engine, tex, kinds, world) {
     { bark: 0, barkTint: [1, .97, .9], tall: .3, wind: .05, simplify: 11 },
     { bark: 1, barkTint: [.80, .76, .68], tall: .3, wind: .10, simplify: 18 },
   ];
+  const woods = [];
   trees.forEach((t, k) => {
     if (!kinds[k]) return;
     const full = W.makeTree(5 + k, kinds[k]), lite = W.makeTree(5 + k, kinds[k], true);
@@ -28,6 +30,7 @@ export function plantForest(flocks, engine, tex, kinds, world) {
       size.setScalar(scale);
     }, [part(full.wood, bark, true, 2), part(full.leaf, leaves, true, 4)],
     [part(lite.wood, bark, false, 2), part(lite.leaf, farLeaves, false, 4)], { simplify: t.simplify, sort: true });
+    woods.push({ shape: full.wood, copies: flocks.list.at(-1).matrices });
   });
 
   // undergrowth: each kind has three shapes, so neighbours never look alike
@@ -63,4 +66,5 @@ export function plantForest(flocks, engine, tex, kinds, world) {
       size.set(scale * (.9 + .5 * (chance * 13 % 1)), scale, scale);
     }, [stone[0]], [stone[1]], { simplify: 4, vanish: 16 });
   }
+  return woods;
 }

@@ -110,11 +110,13 @@ function buildWood() {
     const a = i * 2.4 + .7 * R(), d = 1.7 + 3.3 * R(), x = bx + Math.cos(a) * d, z = bz + Math.sin(a) * d * .9, r = .05 + .11 * R() * R(), top = 4.9 + .8 * R(), low = groundH(x, z) - .1, w = R() * 40;
     tube(m, Array.from({ length: 13 }, (_, k) => { const t = k / 12; return [x + .16 * noise(t * 3, w) - Math.cos(a) * .5 * (1 - t) ** 2, lerp(top, low, t), z + .16 * noise(t * 3, w + 9) - Math.sin(a) * .5 * (1 - t) ** 2, h => r * (.25 + .75 * smooth(0, .45, t)) * (1 + .5 * Math.exp((t - 1) * 9) + .22 * noise(Math.cos(h) * 1.5, Math.sin(h) * 1.5, t * 6 + w))]; }), 7, 1);
   }
+  const strands = m.i.length;
   for (let i = 0; i < 46; i++) { // the others hang free, in strands
     const a = R() * 6.28, d = 1.4 + 4.6 * R(), x = bx + Math.cos(a) * d, z = bz + Math.sin(a) * d * .9, top = 4.4 + 1.2 * R(), low = 1.0 + 2.1 * R(), w = R() * 40;
     if (Math.hypot(x - bx, z - bz) < 1.3) continue;
     tube(m, Array.from({ length: 8 }, (_, k) => { const t = k / 7; return [x + .13 * noise(t * 2.4, w), g + lerp(top, low, t), z + .13 * noise(t * 2.4, w + 5), .017 * (1 - .75 * t) + .004]; }), 4, 1);
   }
+  m.strands = [strands, m.i.length]; // too thin to stop an arrow
   // door posts, and a pole around each roof's edge
   for (const hut of HUTS) {
     const [x, z, s] = hut, a0 = doorOf(hut), y = groundH(x, z) - .05;

@@ -1,8 +1,10 @@
 // The bow: drawing, aiming, letting go, and the arrows that fly. Any place can put it into his hands.
 //
-//   const bow = await createBow(ctx, { root, solid });    solid(x, y, z) says what stands at this point: 'wood', 'stone', 'water' or null
+//   const bow = await createBow(ctx, { root, solid, things });    solid(x, y, z) says what is at this point: 'ground', 'stone', 'water', 'beast' or null;
+//                                                   things: what stands there, from solid.js, met exactly where one sees it
 //   bow.targets.add(target);                        what an arrow can hit, see below
-//   bow.update(dt);                                 every frame, after the player has moved
+//   bow.update(dt);                                 every frame, after the player has moved, also while nobody can shoot: or arrows stand still in the air
+//   bow.clear();                                    no arrow is left anywhere: at every wipe, and when a lesson or a night is over
 //
 // A target: {
 //   at        Vector3, its middle              r          metres from the middle to the edge
@@ -32,6 +34,7 @@ const CLOSER = 7;                // degrees by which the view narrows while he a
 const STEPS = .5;                // share of his usual pace while he draws
 const HELP = { phone: { near: 4, slow: .6, bend: 3 }, pc: { near: 0, slow: 1, bend: 1 }, story: { bend: 5 } }; // degrees; share of the turning speed
 const ARROWS = 24;               // so many can lie about before the oldest is used again
+const STAYS = 20, FADES = 1.6;   // seconds that an arrow sticks where it has landed, and that it takes to fade
 const LONG = .80;                // metres from tip to string
 const LONGER = 1.18, NOCK = .050; // the arrow in his hands is a little longer, to reach past the fist at full draw; and how high above the middle of the grip it lies
 const CROOKED = 15;              // degrees: an arrow that sticks hangs a little to one side, or from behind nobody would see it
@@ -104,7 +107,7 @@ function makeWood() {
 export function bowShape() { const wood = makeWood(); wood.bend(0); return wood.g; }
 
 // ---------- the bow ----------
-export async function createBow(ctx, { root, solid }) {
+export async function createBow(ctx, { root, solid, things: stands = null }) {
   const { engine, player, input, sound, hud, things, settings, phone, calm } = ctx, { camera, U } = engine;
   const help = phone ? HELP.phone : HELP.pc, targets = new Set();
   const lit = (geometry, o, n) => {
@@ -120,8 +123,19 @@ export async function createBow(ctx, { root, solid }) {
   nocked.scale.z = LONGER;
   nocked.add(feathers);
   held.add(lit(wood.g, { roughness: .38 }), nocked, ...cord, left, right);
+  held.visible = false; // until he really holds it, or it would lie on the ground in the middle of the place
   const flying = lit(shape.clone().scale(1.35, 1.35, 1), { side: THREE.DoubleSide, roughness: .7 }, ARROWS);
   flying.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  // an arrow fades by losing dot after dot: it needs no sorting, and costs nothing while nothing fades
+  const remains = new THREE.InstancedBufferAttribute(new Float32Array(ARROWS).fill(1), 1).setUsage(THREE.DynamicDrawUsage), lights = flying.material.onBeforeCompile;
+  flying.geometry.setAttribute('aLeft', remains);
+  flying.material.customProgramCacheKey = () => 'arrows';
+  flying.material.onBeforeCompile = s => {
+    lights(s);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float aLeft; varying float vLeft;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLeft = aLeft;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLeft;').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (vLeft < .999 && fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711056, .00583715)))) > vLeft) discard;');
+  };
+  const fades = (i, k) => { if (remains.array[i] !== k) { remains.array[i] = k; remains.needsUpdate = true; } };
 
   // a pale streak behind every arrow, or nobody would see where it went
   const streaks = new THREE.InstancedBufferGeometry(), ends = new THREE.InstancedBufferAttribute(new Float32Array(ARROWS * 3), 3), backs = new THREE.InstancedBufferAttribute(new Float32Array(ARROWS * 4), 4);
@@ -158,7 +172,7 @@ export async function createBow(ctx, { root, solid }) {
     flying.instanceMatrix.needsUpdate = true;
   };
   function clear() {
-    arrows.forEach((a, i) => { a.live = a.stuck = false; a.streak = 0; a.target = null; a.tip.set(0, -80, 0); a.aim.copy(AHEAD); a.shake = 0; show(a, i); backs.setW(i, 0); });
+    arrows.forEach((a, i) => { a.live = a.stuck = false; a.streak = 0; a.target = null; a.tip.set(0, -80, 0); a.aim.copy(AHEAD); a.shake = 0; fades(i, 1); show(a, i); backs.setW(i, 0); });
     backs.needsUpdate = true;
   }
 
@@ -182,9 +196,9 @@ export async function createBow(ctx, { root, solid }) {
       else a.place.copy(target.matrix).invert().multiply(matrix.compose(a.tip, turn.setFromUnitVectors(AHEAD, q.copy(a.aim)), one));
       hud.buzz(30);
       sound.play(target.sound ?? 'hit_straw', .95 * loud);
-    } else if (what === 'water') {
+    } else if (what === 'water' || what === 'beast') { // from an animal it glances off, and nothing happens to her
       a.tip.y = -80;
-      sound.play('splash', .55 * loud);
+      sound.play(what === 'water' ? 'splash' : 'hit_wood', (what === 'water' ? .55 : .3) * loud);
     } else {
       a.stuck = true;
       a.tip.addScaledVector(a.aim, what === 'stone' ? .01 : .09);
@@ -208,18 +222,20 @@ export async function createBow(ctx, { root, solid }) {
           const t = target.meets(a.tip, next);
           if (t >= 0 && t < first) { first = t; hit = target; }
         }
-        const long = a.tip.distanceTo(next), most = Math.min(1, first);
-        let what = null;
-        for (let k = 1, n = Math.ceil(long / .12); k <= n; k++) { // the ground and whatever stands on it
+        let what = null, wall = stands ? stands.meets(a.tip, next) : -1;
+        if (wall > first) wall = -1;
+        const long = a.tip.distanceTo(next), most = wall < 0 ? Math.min(1, first) : wall;
+        for (let k = 1, n = Math.ceil(long / .12); k <= n; k++) { // the ground and the water
           const t = Math.min(most, k / n);
           p.lerpVectors(a.tip, next, t);
           what = solid(p.x, p.y, p.z);
           if (what) { a.tip.copy(p); break; }
           if (t === most) break;
         }
+        if (!what && wall >= 0) { what = stands.kind; a.tip.lerp(next, wall); }
         if (what) land(a, i, what, null);
         else if (hit) { a.tip.lerpVectors(a.tip, next, first); land(a, i, null, hit); }
-        else { a.tip.copy(next); if (a.since > 4 || a.tip.y < -30) { a.live = false; a.tip.y = -80; } show(a, i); }
+        else { a.tip.copy(next); if (a.since > 4 || a.tip.y < -30) { a.live = false; bow.onLand?.(null, 'nothing', a.tip); a.tip.y = -80; } show(a, i); }
       } else if (a.stuck) {
         a.shake = a.shake > .002 ? a.shake * Math.exp(-dt * 8) : 0;
         if (a.target) {
@@ -227,6 +243,7 @@ export async function createBow(ctx, { root, solid }) {
           a.tip.setFromMatrixPosition(matrix);
           a.aim.copy(AHEAD).transformDirection(matrix);
         }
+        if (a.since > STAYS) { fades(i, Math.max(0, 1 - (a.since - STAYS) / FADES)); if (a.since > STAYS + FADES) { a.stuck = false; a.target = null; a.tip.y = -80; } }
         show(a, i);
       }
       if (a.live) a.streak = 1; else if (a.streak > 0) a.streak = Math.max(0, a.streak - dt * 1.5); // it lingers a moment, so that one sees where the arrow went
@@ -255,6 +272,8 @@ export async function createBow(ctx, { root, solid }) {
       if (look.angleTo(to) - Math.asin(Math.min(1, target.r / d)) < 4 * deg) beside = Math.min(beside, d);
     }
     if (!straight) far = Math.min(far, beside); // just beside a target: dot and arrow meet there, or the arrow would always pass a little too far left
+    const wall = stands ? stands.meets(camera.position, next) * 60 : -1;
+    if (wall > 1) far = Math.min(far, wall);
     for (let d = 1; d < far; d += .3) { p.copy(camera.position).addScaledVector(look, d); if (solid(p.x, p.y, p.z)) { far = d; break; } }
     return out.copy(camera.position).addScaledVector(look, Math.max(3, far));
   }
@@ -291,6 +310,7 @@ export async function createBow(ctx, { root, solid }) {
       if (bend) aim.applyAxisAngle(side.crossVectors(aim, best).normalize(), bend);
     }
     Object.assign(a, { live: true, stuck: false, since: 0, power, target: null, shake: 0, streak: 1 });
+    fades(i, 1);
     a.tip.copy(start);
     a.from.copy(start);
     a.aim.copy(aim);
@@ -308,7 +328,7 @@ export async function createBow(ctx, { root, solid }) {
   // ---------- in his hands ----------
   // The button shows how far he has drawn. Nothing else can be used at the same distance, so the bow never takes a button away from anything.
   const thing = things.add({
-    at: [0, 0, 0], size: 0, mark: [0, -60, 0], word: 'Draw', icon: 'arrow', ring: true,
+    at: [0, 0, 0], size: 0, mark: [0, -60, 0], get word() { return bow.word ?? 'Draw'; }, icon: 'arrow', ring: true,
     ready() { thing.at[0] = camera.position.x + things.looking.x * 2.1; thing.at[1] = camera.position.y + things.looking.y * 2.1; thing.at[2] = camera.position.z + things.looking.z * 2.1; return s.up; },
     use() {},
   });
@@ -416,15 +436,21 @@ export async function createBow(ctx, { root, solid }) {
   }
 
   const bow = {
-    targets, arrows, onLand: null, onEmpty: null,
+    targets, arrows, held, meshes: [flying, streak], onLand: null, onEmpty: null,
+    word: null, // what his button says instead of "Draw"
     get state() { return s; },
     begin() { s = fresh(); s.yaw = player.yaw; s.pitch = player.pitch; clear(); },
     // arrows that stick in this target are gone
     drop(target) { arrows.forEach((a, i) => { if (a.target !== target) return; a.target = null; a.stuck = false; a.tip.y = -80; show(a, i); }); },
     // there are no arrows left
     empties() { hushCreak(); Object.assign(s, { none: true, drawing: false, waiting: false }); },
-    // false: he has no bow in his hands
-    take(yes) { s.up = yes; },
+    clear,
+    // what an arrow sticks in begins to move: which(tip) gives the matrix of the thing it sticks in, now as it was when the arrow hit it, or null
+    ties(which) { arrows.forEach(a => { const now = a.stuck && !a.target && which(a.tip); if (!now) return; a.place.copy(now).invert().multiply(matrix.compose(a.tip, turn.setFromUnitVectors(AHEAD, q.copy(a.aim)), one)); a.target = { matrix: now }; }); },
+    // the arrows that stick somewhere begin to fade now, not only after a while
+    fades() { arrows.forEach(a => { if (a.stuck) a.since = Math.max(a.since, STAYS); }); },
+    // false: he has no bow in his hands, from this moment on, even if nobody calls `update` any more
+    take(yes) { s.up = yes; if (yes) return; held.visible = s.drawing = s.waiting = false; hushCreak(); hud.aim(-1); },
     update(dt) {
       camera.updateMatrixWorld();
       drawIt(dt);

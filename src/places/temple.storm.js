@@ -276,13 +276,15 @@ export async function createStormNight(ctx, { root, tex, rain, storm, blocks, la
     const wanted = s.neem === 2 ? 1 : 0;
     s.bough += (wanted - s.bough) * (1 - Math.exp(-dt * 1.7));
     setBough(s.bough);
-    if (things.working === dig) { if (!s.digs) { s.digs = true; sound.play('dig', .9); } root1.put(TX - .12 + .03 * dig.done, turmericY + .008 + .05 * dig.done, TZ + .16, .7 + .5 * dig.done, 0, .2 * Math.sin(director.clock * 9) * dig.done); digsWith(); } else s.digs = false;
+    sound.during('dig', .9, things.working === dig);
+    if (things.working === dig) { root1.put(TX - .12 + .03 * dig.done, turmericY + .008 + .05 * dig.done, TZ + .16, .7 + .5 * dig.done, 0, .2 * Math.sin(director.clock * 9) * dig.done); digsWith(); }
+    sound.during('spout', .8, things.working === fill); // the water in the pot is heard only as long as he holds it there
     if (things.working === fill) {
-      if (!s.fills) { s.fills = sound.play('spout', .8); }
+      s.fills = true;
       const k = smooth(0, .18, fill.done);
       pot.put(lerp(T.POT[0], SX, k), W.PLATFORM + .42 * k, lerp(T.POT[1], SZ, k), player.yaw, .16 * k, 0, 1, k < .1);
       grip.pot(touch);
-    } else if (s.fills) { s.fills = null; if (!s.water) pot.put(T.POT[0], W.PLATFORM, T.POT[1], 1.1); }
+    } else if (s.fills) { s.fills = false; if (!s.water) pot.put(T.POT[0], W.PLATFORM, T.POT[1], 1.1); }
     if (s.step === 'gather' && gathered() && !(s.laying >= 0)) { s.step = 'flame'; quiet(); if (!s.saved) { s.saved = true; ctx.safe('flame'); } }
     if (s.shed >= 0) shed(dt);
   }
@@ -445,8 +447,8 @@ export async function createStormNight(ctx, { root, tex, rain, storm, blocks, la
     lying.muddy.value = s.washed ? 0 : 1 - smooth(.1, .95, wash.done);
     lying.paste.value = s.pasted ? 1 : smooth(.45, 1, paste.done);
     lying.bandage(s.bound ? 1 : smooth(.30, 1, bind.done));
-    if (working?.tends && s.busy !== working) { s.busy = working; sound.play(working === wash ? 'dab' : working === paste ? 'grind' : 'tear', .8); if (working === bind) later(1.5, () => sound.play('rustle', .3)); }
-    if (!working?.tends) s.busy = null;
+    sound.during('dab', .8, working === wash); sound.during('grind', .8, working === paste);
+    if (sound.during('tear', .8, working === bind)) later(1.5, () => { if (things.working === bind) sound.play('rustle', .3); });
     // the pot stands beside her while he washes; the leaves and the root lie there until they are paste
     const { x, z } = lying.wound;
     if (working === wash && !pot.shown) pot.put(x + .34, W.PLATFORM, z - .20, 1.1);

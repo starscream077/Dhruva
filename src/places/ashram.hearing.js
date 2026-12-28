@@ -11,16 +11,20 @@ import { createProps } from '../props.js';
 import { loadShape } from '../models.js';
 
 export const HEARING_SOUNDS = [...BOW_SOUNDS, 'hit_wood', 'monkey'];
-export const HEARING_LINES = ['2d01', '2d02', '2d03', '2d04', '2c31', '2c32', '2c33'];
+export const HEARING_LINES = ['2d01', '2d02', '2d03', '2d04', '2d05', '2d06', '0a08', '0a12', '2c31', '2c32', '2c33'];
 const SAGE_AT = [1.5, 1.5], STARTS = [.4, 6.2];        // where the old sage waits, and where Dhruva stands in the morning
 const HOLDS = 2.2;                                      // seconds that he has to have listened before anything falls
-const RUSTLES = 1.25, FALL = 1.55, TOP = 3.7;           // seconds in the leaves, seconds until it is down, metres it falls
-const HITS = 2, WIDE = .44;                             // mangoes he has to hit; how far beside one an arrow still counts, in metres
+const RUSTLES = 2.5, FALL = 2.4, TOP = 3.7;            // seconds in the leaves, seconds until it is down, metres it falls
+const HITS = 2, WIDE = .8, WIDER = 1.0;                 // mangoes he has to hit; how far beside one an arrow still counts, in metres, and after he has missed one
+const NEARLY = 1.1;                                     // so much further beside it, and he says that it was close
+const AHEAD = 4.0;                                      // metres: the first one that counts comes down straight in front of him
+const HELPED = 2, WAITS = 3, ROUGHLY = .40;             // after so many misses Nandan helps, and after so many it falls only when he has drawn and looks roughly there, in radians
+const OWN = .8;                                         // seconds after he has turned his head himself, before it follows a sound again
 const PLACES = [[3.5, 9.2], [5.3, 8.7], [2.7, 8.3], [4.4, 7.9]]; // where they come down, around the bough of the mango tree
 
 export async function createHearing(ctx, o) {
-  const { engine, player, things, sound, hud, input, phone } = ctx, { root, nandan, sage, friends, ears, director, solid } = o, { later } = director, ground = W.groundH;
-  const [bow, fruit] = await Promise.all([createBow(ctx, { root, solid }), loadShape('mango', { bright: 1.8, metal: 0 })]);
+  const { engine, player, things, sound, hud, input, phone } = ctx, { root, nandan, sage, friends, ears, director, solid, stands } = o, { later } = director, ground = W.groundH;
+  const [bow, fruit] = await Promise.all([createBow(ctx, { root, solid, things: stands }), loadShape('mango', { bright: 1.8, metal: 0 })]);
   bow.take(false);
   // the same bow, as long as somebody else holds it, and what eleven chapters of dust have left on it
   const old = new THREE.Group(), wood = new THREE.Mesh(bowShape(), new THREE.MeshStandardMaterial({ roughness: .75, metalness: 0, vertexColors: true, color: new THREE.Color(1.25, 1.15, 1.0) })), seat = belong(wood, engine.U, { radius: .01 });
@@ -37,7 +41,7 @@ export async function createHearing(ctx, o) {
   const { body } = createProps({ engine, root }), mangoes = PLACES.map((_, i) => body(i ? fruit.clone() : fruit, .06));
 
   let c;
-  const fresh = () => ({ tale: {}, step: '', time: 0, idle: 0, gives: 0, held: 0, fall: null, hits: 0, misses: 0, next: 0, muttered: new Set(), swings: 0, dust: 1 });
+  const fresh = () => ({ tale: {}, step: '', time: 0, idle: 0, gives: 0, held: 0, fall: null, hits: 0, misses: 0, next: 0, muttered: new Set(), swings: 0, dust: 1, own: 0 });
   const grip = new THREE.Vector3();
 
   // ---------- the bow ----------
@@ -89,16 +93,24 @@ export async function createHearing(ctx, o) {
   const hint = () => ctx.tour.drives || hud.hint(phone ? 'Hold Listen' : 'Hold Q to listen', 7);
 
   // ---------- the mangoes ----------
+  const angle = (x, z) => { const a = Math.atan2(player.x - x, player.z - z) - player.yaw; return Math.atan2(Math.sin(a), Math.cos(a)); }; // how far beside the middle of his view
   function drops() {
-    const i = (c.hits + c.misses + (c.step === 'first' ? 0 : 1)) % PLACES.length, [x, z] = PLACES[i];
-    c.fall = { i, x, z, t: 0, tick: 0, down: false };
-    mangoes[i].put(x, TOP, z, 0, .3, .2);
+    const n = c.hits + c.misses, first = c.step === 'mangoes' && n === 0, i = (n + (c.step === 'first' ? 0 : 1)) % PLACES.length;
+    let [x, z] = PLACES[i];
+    if (first) { const ax = player.x - Math.sin(player.yaw) * AHEAD, az = player.z - Math.cos(player.yaw) * AHEAD; if (W.canStand(ax, az) && W.HUTS.every(h => Math.hypot(ax - h[0], az - h[1]) > W.WALL * h[2] + .4)) [x, z] = [ax, az]; }
+    c.fall = { i, x, z, t: 0, tick: 0, rustle: 0, falls: false, near: 9, called: false, waited: false, now: false };
+    mangoes[i].put(x, ground(x, z) + TOP, z, 0, .3, .2);
+    target.way.set(0, 0, 0);
     sound.play('monkey', .4);
     friends.monkey.chatter();
   }
   const target = {
-    at: new THREE.Vector3(0, -50, 0), r: WIDE, way: new THREE.Vector3(0, -TOP / FALL, 0), sound: 'hit_wood',
-    meets: (a, b) => c.fall && !c.fall.down && c.step === 'mangoes' ? meetsBall(a, b, target.at, c.misses > 2 ? WIDE * 1.8 : WIDE) : -1,
+    at: new THREE.Vector3(0, -50, 0), get r() { return c.misses ? WIDER : WIDE; }, way: new THREE.Vector3(), sound: 'hit_wood',
+    meets(a, b) {
+      if (!c.fall || c.step !== 'mangoes') return -1;
+      c.fall.near = Math.min(c.fall.near, passes(a, b, target.at));
+      return meetsBall(a, b, target.at, target.r);
+    },
     hit(point) {
       c.hits++; c.idle = 0;
       ears.hear(point.x, point.y, point.z, 'thud', 1);
@@ -110,29 +122,48 @@ export async function createHearing(ctx, o) {
       if (c.hits >= HITS) later(1.1, proud);
     },
   };
+  // how near an arrow comes to a point on its way from a to b
+  const line = new THREE.Line3(), closest = new THREE.Vector3(), passes = (a, b, at) => line.set(a, b).closestPointToPoint(at, true, closest).distanceTo(at);
   bow.targets.add(target);
+  const drawn = () => bow.state.drawing && bow.state.draw > .9, aimsThere = () => { const { looking } = things, dx = target.at.x - player.x, dy = target.at.y - player.y, dz = target.at.z - player.z, l = Math.hypot(dx, dy, dz) || 1; return Math.acos(Math.min(1, (dx * looking.x + dy * looking.y + dz * looking.z) / l)) < ROUGHLY; };
   function falls(dt) {
-    const f = c.fall, slow = c.misses > 2 ? 1.5 : 1;
+    const f = c.fall;
+    bow.word = null;
     if (!f) { if ((c.next -= dt) < 0 && c.hits < HITS && !things.working) drops(); return; }
+    const counts = c.step === 'mangoes';
     f.t += dt;
     f.tick -= dt;
-    const y0 = ground(f.x, f.z), k = Math.min(1, Math.max(0, f.t - RUSTLES) / (FALL * slow)), y = lerp(TOP, y0 + .05, k ** 1.5), sway = f.t < RUSTLES ? .10 * Math.sin(f.t * 19) : 0;
+    // The leaves rustle, and it falls. Whoever has missed three times gets all the time he needs: it waits until he has drawn and looks that way.
+    if (!f.falls && counts && c.misses >= WAITS && f.t >= RUSTLES && !(drawn() && aimsThere())) f.t = RUSTLES;
+    else if (!f.falls && f.t > RUSTLES) { f.t = RUSTLES + dt; f.falls = true; ears.hear(f.x, target.at.y, f.z, 'gold', 1); if (counts) hud.buzz(40); }
+    const y0 = ground(f.x, f.z) + .05, top = ground(f.x, f.z) + TOP, k = Math.min(1, Math.max(0, f.t - RUSTLES) / FALL), y = lerp(top, y0, k ** 1.5), sway = f.falls ? 0 : .10 * Math.sin(c.time * 19);
     target.at.set(f.x + sway, y, f.z);
-    mangoes[f.i].put(f.x + sway, y, f.z, f.t * 3, f.t * 5, 0);
-    if (f.tick < 0) { f.tick = f.t < RUSTLES ? .17 : .10; ears.hear(f.x + (Math.random() - .5) * .22, y, f.z + (Math.random() - .5) * .22, 'leaf', 1); }
-    if (f.t - dt < .05 || (f.t > .6 && f.t - dt <= .6)) sound.play('rustle', .75, 0, undefined, undefined, side(f.x, f.z));
+    target.way.set(0, f.falls ? -(top - y0) * 1.5 * Math.sqrt(k) / FALL : 0, 0);
+    mangoes[f.i].put(f.x + sway, y, f.z, c.time * 3, c.time * 5, 0);
+    if (f.tick < 0) { f.tick = f.falls ? .12 : .17; ears.hear(f.x + (Math.random() - .5) * (f.falls ? .08 : .22), y, f.z + (Math.random() - .5) * (f.falls ? .08 : .22), f.falls ? 'gold' : 'leaf', f.falls ? .45 + .4 * k : 1); }
+    if (!f.falls && (f.rustle -= dt) < 0) { f.rustle = .62; sound.play('rustle', .75, 0, undefined, undefined, side(f.x, f.z)); }
+    if (counts) {
+      if (!ctx.tour.drives) bow.word = f.falls && drawn() ? 'Let go!' : 'Hold';
+      // outside the picture he says so himself; and after two misses Nandan helps
+      if (!f.called && f.t > .25) { f.called = true; if (Math.abs(angle(f.x, f.z)) > Math.atan(Math.tan(engine.camera.fov * Math.PI / 360) * engine.camera.aspect) && director.quiet) { o.say('0a08'); f.waited = 1.5; } }
+      if (c.misses >= HELPED && f.waited !== true && f.t > (f.waited || .7) && f.t < RUSTLES - .3) { f.waited = true; o.speaks(nandan, '2d05'); }
+      if (c.misses >= HELPED && f.falls && !f.now && f.t > RUSTLES + .3) { f.now = true; o.speaks(nandan, '2d06'); }
+    }
     if (k < 1) return;
-    f.down = true;
-    ears.hear(f.x, y0 + .06, f.z, 'thud', 1);
+    ears.hear(f.x, y0 + .01, f.z, 'thud', 1);
     sound.play('lay', .8, 0, undefined, undefined, side(f.x, f.z));
-    mangoes[f.i].put(f.x, y0 + .05, f.z, 1, .4, .2);
+    mangoes[f.i].put(f.x, y0, f.z, 1, .4, .2);
     c.fall = null;
     c.next = 2.0;
-    if (c.step === 'first') { c.step = 'mangoes'; c.next = 1.6; c.idle = 0; hud.hint(phone ? 'Hold, and let go when it falls' : 'Hold the mouse, and let go when it falls', 7); } else if (++c.misses % 2 === 0) hud.hint(phone ? 'Hold, and let go when it falls' : 'Hold the mouse, and let go when it falls', 6);
+    if (!counts) { c.step = 'mangoes'; c.next = 1.6; c.idle = 0; return; }
+    if (f.near < target.r + NEARLY) later(.35, () => { if (director.quiet) o.say('0a12'); });
+    c.misses++;
   }
   const side = (x, z) => .8 * ((x - player.x) * Math.cos(player.yaw) - (z - player.z) * Math.sin(player.yaw)) / (Math.hypot(x - player.x, z - player.z) || 1);
   function proud() { // he takes off the cloth, and is pleased with himself
     c.step = 'proud';
+    bow.word = null;
+    bow.clear(); // his eyes open on no arrow
     const stands = (far, right) => [player.x - Math.sin(player.yaw) * far + Math.cos(player.yaw) * right, player.z - Math.cos(player.yaw) * far - Math.sin(player.yaw) * right], here = [player.x, player.z];
     o.put(sage, stands(2.3, .35), here); o.put(nandan, stands(3.1, -1.5), here); // while it is dark they have come closer; nobody stands in front of the other
     hud.blindfold(false);
@@ -140,14 +171,14 @@ export async function createHearing(ctx, o) {
     bow.take(false);
     later(2.4, () => { const l = o.speaks(sage, '2d02', 'talk'); later(l + 1.1, () => { const k = o.speaks(sage, '2d03', 'talk'); later(k + 2.2, () => ctx.wipe(() => { stop(); o.next(); })); }); });
   }
-  function stop() { c.step = ''; old.visible = false; bow.take(false); hud.blindfold(false); ears.blind(false); mangoes.forEach(m => m.hide()); c.fall = null; take.at[1] = -50; }
+  function stop() { c.step = ''; old.visible = false; bow.take(false); bow.clear(); hud.blindfold(false); ears.blind(false); mangoes.forEach(m => m.hide()); c.fall = null; bow.word = null; take.at[1] = -50; }
 
   // In the dark no wind and no parrot help him: the words come back after 15 seconds, and after 30 he mutters.
   function helps(dt) {
     if (!['listen', 'mangoes'].includes(c.step) || things.working || ears.on || !director.quiet || ctx.tour.drives) return;
     c.idle += dt;
     if (c.idle < 15) return;
-    if (!c.muttered.has(c.step + 'hint')) { c.muttered.add(c.step + 'hint'); if (c.step === 'listen') hint(); else hud.hint(phone ? 'Hold, and let go when it falls' : 'Hold the mouse, and let go when it falls', 7); }
+    if (!c.muttered.has(c.step + 'hint')) { c.muttered.add(c.step + 'hint'); if (c.step === 'listen') hint(); }
     if (c.idle > 30 && !c.muttered.has(c.step)) { c.muttered.add(c.step); c.idle = 0; o.say(c.step === 'listen' ? '2c32' : '2c33'); }
   }
 
@@ -160,15 +191,16 @@ export async function createHearing(ctx, o) {
     begin(at) { c = fresh(); begin(); if (at === 'blind') { old.visible = false; bow.begin(); bow.take(true); c.step = 'blind'; o.put(nandan, [STARTS[0] + 1.3, STARTS[1]], STARTS); blinds(); } },
     leave() { hud.blindfold(false); bow.leave(); },
     get runs() { return !!c?.step; },
+    get falling() { return !!c.fall?.falls; }, after: RUSTLES,
     get blind() { return ['listen', 'first', 'mangoes'].includes(c?.step); },
     get busy() { return !!c.step && c.step !== 'bow' && c.step !== 'takes'; },
     word: () => c.step === 'bow' && o.looksAt(...SAGE_AT, 5.6) ? 'Bow' : null,
     command() { if (c.step !== 'bow' || !hearing.word()) return false; player.bow(); later(1.3, shows); return true; },
     goal() { if (c.step !== 'bow') return c.step === 'takes' ? take : null; goal.mark[0] = sage.at.x; goal.mark[1] = sage.at.y + 2.1; goal.mark[2] = sage.at.z; return goal; },
     guide() {
-      if (hearing.blind) { // he cannot walk with a cloth over his eyes, only turn; for the very first mango his head turns by itself
-        const f = c.step === 'first' && !input.looking ? c.fall : null, dx = f && f.x - player.x, dz = f && f.z - player.z;
-        still.yaw = f ? Math.atan2(-dx, -dz) : player.yaw; still.pitch = f ? Math.atan2(target.at.y - player.y, Math.hypot(dx, dz)) * .7 : player.pitch; still.pull = f ? 2.4 : 0;
+      if (hearing.blind) { // he cannot walk with a cloth over his eyes, only turn; his head turns gently towards every mango, as long as he does not turn it himself
+        const f = c.own > 0 ? null : c.fall, dx = f && f.x - player.x, dz = f && f.z - player.z, draws = bow.state.drawing;
+        still.yaw = f ? Math.atan2(-dx, -dz) : player.yaw; still.pitch = f ? Math.atan2(target.at.y - player.y, Math.hypot(dx, dz)) * (draws ? 1 : .7) : player.pitch; still.pull = f ? c.step === 'first' ? 2.4 : 1.8 : 0;
         return still;
       }
       if (c.step === 'blind' || (c.step === 'proud' && !input.looking)) return Object.assign(looks, { yaw: Math.atan2(player.x - (c.step === 'blind' ? nandan : sage).at.x, player.z - (c.step === 'blind' ? nandan : sage).at.z), pitch: -.03 });
@@ -177,6 +209,7 @@ export async function createHearing(ctx, o) {
     update(dt) {
       if (!c.step) return;
       c.time += dt;
+      c.own = Math.abs(input.turnYaw) + Math.abs(input.turnPitch) > .0008 ? Math.max(c.own, OWN) : Math.max(0, c.own - dt); // a thumb that only lies there does not count
       if (c.step === 'bow' && c.time > 1.2 && Math.hypot(player.x - sage.at.x, player.z - sage.at.z) < 2.5 && !ctx.tour.drives) shows(); // whoever forgets to bow gets it too
       if (old.visible) { // behind his back, or held out
         c.gives += ((c.step === 'takes' ? 1 : 0) - c.gives) * (1 - Math.exp(-dt * 3));

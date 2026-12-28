@@ -48,7 +48,7 @@ export function createTale({ state, player, parrot, monkey, deer, dry, soaked, b
       }
       // the wet stones, and the golden sandals
       if (s.sandals) {
-        if (!s.slips) return { id: 'stones ' + (t.cross ?? 0) % 2, at: STONES[(t.cross ?? 0) % 2], near: .3, done() { t.cross = (t.cross ?? 0) + 1; } };
+        if (s.slips < 2) return { id: 'stones ' + (t.cross ?? 0) % 2, at: STONES[(t.cross ?? 0) % 2], near: .3, done() { t.cross = (t.cross ?? 0) + 1; } };
         return quiet() ? uses('sandals', use.shed, DRY_FEET) : null;
       }
       if (!t.stream) return look('stream');

@@ -14,6 +14,7 @@ import { makeFire, makeBlaze, makeMotes } from '../engine/effects.js';
 import { loadShape, unloadModel } from '../models.js';
 import { belong } from '../lit.js';
 import { heap } from './gate.things.js';
+import { createSolid } from '../solid.js';
 import { createWar, WAR_SOUNDS, WAR_MODELS } from './gate.war.js';
 
 const TEXTURES = { stone: 'color', stone_n: 'data', carve: 'data', bark0: 'color', bark0_n: 'data', env: 'data' };
@@ -119,7 +120,10 @@ export default {
     const pyre = makeFire(engine, [W.PYRE[0], .05, W.PYRE[1]], 2.7);
     root.add(pyre.group);
     // charred beams: black, with fire in their cracks. They get no light from the fire they lie in, or they would be white
-    solid(heap(), new THREE.ShaderMaterial({ name: 'charred', toneMapped: false, uniforms: { uNoise: U.uNoise, uLit: U.uLit, uLampP: U.uLampP },
+    const pile = heap(), stands = createSolid({ reach: 20 }); // what an arrow meets
+    stands.add(world.stone, 'stone');
+    stands.add(pile, 'wood');
+    solid(pile, new THREE.ShaderMaterial({ name: 'charred', toneMapped: false, uniforms: { uNoise: U.uNoise, uLit: U.uLit, uLampP: U.uLampP },
       vertexShader: 'varying vec3 vW, vN; void main() { vW = position; vN = normal; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }',
       fragmentShader: `varying vec3 vW, vN; uniform sampler2D uNoise; uniform vec4 uLit; uniform vec3 uLampP; void main() { float a = texture2D(uNoise, vW.xz * .9 + vW.y * .7).r, b = texture2D(uNoise, vW.xy * 2.3 + vW.z).g, near = exp(-distance(vW.xz, uLampP.xz) * 1.1), hot = smoothstep(.58, .74, a * .6 + b * .45 + .16 * near) * near * (.8 + .3 * sin(uLit.z * 3. + a * 30.));
         gl_FragColor = vec4(vec3(.016, .012, .010) * (.5 + b) + vec3(.10, .035, .010) * max(vN.y * -.5 + .5, 0.) * near + vec3(1., .24, .035) * hot * min(1., uLit.x * .03) * 4.5, 1.); }` }), false);
@@ -135,11 +139,13 @@ export default {
     const [chariot, banner] = await Promise.all(Object.entries(THINGS).map(([name, how]) => loadShape(name, how)));
     const stand = (object, x, z, turn, lean = 0) => { const seat = belong(object, U, { radius: .1 }); object.rotation.order = 'YXZ'; seat.place(x, W.FLOOR, z, turn); object.rotation.z = lean; root.add(object); };
     stand(chariot, ...W.CHARIOT);
+    stands.add(chariot, 'wood');
+    stands.ready();
     W.BANNERS.forEach(([x, z, turn, lean], i) => stand(i ? banner.clone() : banner, x, z, turn, lean));
 
     here = { root, smoke, pyre, flames, motes, doors, skyLight, shown: 0, shared: tex, painted, textures: [baked.stones, baked.ground, ...pictures] };
     this.blocks = W.BLOCKS.map(b => [...b]);
-    here.war = await createWar(ctx, { root, smoke, doors, painted, blocks: this.blocks });
+    here.war = await createWar(ctx, { root, smoke, doors, painted, stands, blocks: this.blocks });
     progress(.92, 'The drums come nearer');
     await rest();
     here.shadow = drawSunShadow(engine, SHADOWS);

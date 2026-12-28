@@ -53,7 +53,13 @@ const ALONG = (x, z) => onWay(x, z).along;
 export const ELEPHANT = [-2.9, 5.4];               // where she stands, in her mud
 export const TREE = [-4.0, -4.3];                  // the big tree with the monkey in it
 export const BRANCH = [-.95, 2.42, -3.55];         // where he waits: over the path
-export const MANGOES = [[-2.3, -6.3, .4], [-2.75, -1.5, 2.6]]; // x, z, turn
+export const MANGOES = [[-2.3, -6.3, .4], [-2.75, -1.5, 2.6]]; // x, z, turn: two heaps, the second one is the first he comes to, just before the monkey's branch
+export const SUNNY = MANGOES.map(([x, z], i) => [x, z, i ? 1.05 : .80]); // there the crowns above have a gap, and the sun shines on them: x, z, radius
+// How the fruit lie in a heap: aside, ahead, up, and three turns. The last one is on top, and is the one he takes.
+export const HEAPS = [5, 9].map((n, k) => Array.from({ length: n }, (_, i) => {
+  const low = n > 5 ? 6 : 4, ring = i < low ? 0 : i < n - 1 ? 1 : 2, many = [low, n - 1 - low, 1][ring] || 1, a = (ring ? i - low : i) / many * 6.283 + ring * .5 + k, r = ring === 2 ? 0 : ring ? .058 : n < 9 ? .076 : i % 3 === 2 ? .175 : .108;
+  return [Math.cos(a) * r, Math.sin(a) * r, [.0, .070, .135][ring] * (n > 5 ? 1 : .92), a * 2.1 + i, 1.30 + .25 * Math.sin(i * 5), .5 * Math.sin(i * 3)];
+}));
 // where he sits with the turban, one after the other: x, height above the ground, z
 export const PERCHES = [[2.05, .78, -6.4], [-2.15, 1.12, -8.9], [1.85, .66, -11.3], [-2.55, 1.05, -13.3], [-4.0, .74, -15.7]];
 export const STONE = { x: -2.7, z: -20.9, turn: .52 };  // the old Yaksha of stone
@@ -210,6 +216,26 @@ export function makeTwig() {
     card(m, [ax * s, .21 * s - .01 - down * R() * .5, az * s], dir.map(v => v / n), [.3 * (R() - .5), 1, .3 * (R() - .5)], size, size * .8, PICTURES.small[R() * 2 | 0], .14, [.2 * (R() - .5), .92, .2 * (R() - .5)]);
   }
   return m;
+}
+
+// A low branch full of mangoes over the first heap, from the big tree. Apart from the baked wood; measured from the place of the heap.
+export function makeMangoBranch() { // wood, leaves, and where its mangoes hang
+  const wood = new Mesh(), leaf = new Mesh(), R = rng(67), twigs = [], hangs = [], [hx, hz] = MANGOES[1], g = groundH(hx, hz), x0 = TREE[0] - hx, z0 = TREE[1] - hz;
+  const limb = (pts, r0, r1, w) => { const line = Array.from({ length: 15 }, (_, i) => { const t = i / 14 * (pts.length - 1), k = Math.min(pts.length - 2, t | 0), f = smooth(0, 1, t - k); return [...[0, 1, 2].map(c => lerp(pts[k][c], pts[k + 1][c], f) + .05 * noise(i * .5, w + c * 3)), lerp(r0, r1, i / 14)]; }); tube(wood, line, 8, 1, [1.4, .7]); return line; };
+  const main = limb([[x0 + .1, 1.75, z0 + .25], [x0 * .55, 2.12, z0 * .55], [.02, 2.16, .05], [.42, 1.98, .80]], .115, .016, 5), side = limb([[x0 * .42, 2.14, z0 * .42], [-.62, 2.20, -.30], [-1.05, 2.05, .25]], .040, .012, 13), more = limb([[.0, 2.16, -.05], [.50, 2.22, -.35], [.95, 2.10, -.45]], .036, .012, 23);
+  for (const [line, from] of [[main, 6], [side, 4], [more, 3]]) for (let i = from; i < 15; i++) for (let k = 0; k < 2; k++) {
+    const [x, y, z] = line[i], a = R() * 6.28, l = .16 + .22 * R(), end = [x + Math.cos(a) * l, y + .12 * (R() - .5), z + Math.sin(a) * l];
+    tube(wood, [[x, y, z, .009], [...end, .004]], 5, 1);
+    twigs.push([[x, y, z], end]);
+    if (hangs.length < 14 && R() < .75 && hangs.every(h => Math.hypot(h[0] - end[0], h[2] - end[2]) > .13)) { const down = .20 + .16 * R(); hangs.push([end[0], end[1] - down - .125, end[2], R() * 6]); tube(wood, [[...end, .0045], [end[0], end[1] - down, end[2], .0035]], 4, 1); }
+  }
+  for (const [a, b] of twigs) for (let k = 0; k < 2; k++) { // long leaves that hang
+    const t = .3 + .7 * R(), at = [0, 1, 2].map(i => lerp(a[i], b[i], t)), w = R() * 6.28, dir = [Math.cos(w) * .75, -.55 - .4 * R(), Math.sin(w) * .75], l = Math.hypot(...dir), size = .24 + .12 * R();
+    card(leaf, at, dir.map(v => v / l), [.3 * (R() - .5), 1, .3 * (R() - .5)], size, size * .80, PICTURES.jamun[R() * 2 | 0], .14, [.2 * (R() - .5), .92, .2 * (R() - .5)], 2, { foot: .45 + .4 * R(), tip: .65 + .35 * R(), dice: R() });
+  }
+  for (const m of [wood, leaf]) for (let i = 1; i < m.p.length; i += 3) m.p[i] += g;
+  for (const h of hangs) h[1] += g;
+  return { wood, leaf, hangs };
 }
 
 export const TREES = FOREST.slice(0, 3); // the forest trees of world.js, without the last one, the peepal of the temple

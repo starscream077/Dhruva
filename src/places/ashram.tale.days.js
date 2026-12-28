@@ -60,7 +60,7 @@ export function createDays({ player, eye, looking, sage, nandan, work, curse, he
     hands.quick = 1.6;
     if (!fall) { hands.hold(false); hands.listen(!hearing.bow.state.drawing); return; }
     hands.listen(false);
-    shoots(fall.t > 1.0 ? target : { at: target.at, r: target.r }, hands, { now: fall.t > 1.45 });
+    shoots(target, hands, { now: fall.falls && fall.t > hearing.after + .3 });
   }
 
   // ---------- the nights ----------

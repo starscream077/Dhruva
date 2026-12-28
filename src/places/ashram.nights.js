@@ -25,6 +25,8 @@ const [ax, az] = W.ALTAR, ay = W.groundH(ax, az), TOP = .50;       // the altar,
 const STANDS = [.7, -.2];                                          // where Dhruva stands when a night begins
 const ROUND = { sage: [-1.05, -5.15], grumpy: [3.05, -5.35], nandan: [3.25, -3.15] }; // where the others sit around the fire
 const LOSES = { mud: .11, leaves: .07, boar: .26, night: .0030, rain: .0055 }, WOOD = .32, GHEE = .18; // shares of a full fire; night and rain in every second
+const KINDER = { fire: .5, misses: 3, eyes: 2, aim: 1.45 };          // in the rain: a fire below this, or so many arrows that hit nothing, and their eyes shine so much brighter, and an arrow need not be so exact
+const DIM = .30;                                                    // their eyes in the rain: seen only from close by
 const LOW = .34, EMBER = .035;                                      // so small, and a sage pours ghee; so small, and it is nearly out
 const EDGE = { west: [-13.4, .9], south: [1.4, 13.2], east: [14.2, 1.3], north: [1.0, -14.4], southwest: [-8.6, 7.6], southeast: [6.9, 9.0], northwest: [-8.6, -10.6] };
 const BOARS = [['west', 2.7], ['south', 3.2], ['southeast', 3.6]];       // from where, and how fast
@@ -33,6 +35,9 @@ const STAYS = .12;                                                  // in story 
 const RAIN = [0, 0, .16, 1];                                        // how hard it rains in each night
 const PILE = [W.WOODPILE[0], W.groundH(W.WOODPILE[0], W.WOODPILE[1]) + .55, W.WOODPILE[1]];
 const HIDES = [9.95, -9.05], RUNS = [12.6, -11.2];                  // behind the woodpile, seen from the fire; and where he runs to when he is frightened
+const WAVE = .8, PAUSE = [1.5, 2.5];                                // the smallest demon shivers for so many seconds, and then not for so many
+const WARMS = 8;                                                    // seconds beside its coal until it has stopped
+const TREMBLES = 1.6 * Math.PI / 180, HEAD = 3.2 * Math.PI / 180;    // how far its back trembles then, and its head, which follows a little later
 const LEAVES_AFTER = 20;                                            // seconds that he waits beside somebody who only stands there
 const NOTES = { lit: 'The old sage has lit the fire. It must not go out for three nights.', calm: 'It is quiet. The fire is still burning.', watch: 'The fire must not go out. I have wood, and I have arrows.', sits: 'It has its own fire now. A very small one.' };
 
@@ -79,7 +84,10 @@ export async function createNights(ctx, o) {
     object.traverse(x => { if (x.isBone) bones[x.name] = x; if (x.isMesh) { x.frustumCulled = false; const mat = x.material; mat.roughness = .85; mat.metalness = 0; mat.emissiveMap = mat.map; mat.emissive = new THREE.Color(1, .46, .16); mat.emissiveIntensity = 0; warm.material = mat; } });
     group.add(object, seat.shade);
     root.add(group);
-    let playing = null, turn = 0, speed = 0, path = [], done = null, pace = 1, doing = 'crouch', reach = 0, look = 0, shiver = 1, time = 0;
+    let playing = null, turn = 0, speed = 0, path = [], done = null, pace = 1, doing = 'crouch', reach = 0, look = 0, cold = 1, time = 0, wave = 9, rest = 1, shakes = 0, late = 0, rubs = 0;
+    // Bones that code turns, and how the movement last set them. The crouching movement stands still, and then three.js never sets them again: whatever is
+    // added to them would add up from frame to frame, until his head turns all the way round. So they are put back first, in every frame.
+    const turned = ['Head', 'Spine', 'Spine01', 'Spine02', ...['Left', 'Right'].flatMap(s => ['Shoulder', 'Arm', 'ForeArm', 'Hand'].map(b => s + b))].filter(name => bones[name]).map(name => ({ bone: bones[name], was: bones[name].quaternion.clone() }));
     function play(name, fade = .25, rate = 1, from) { const a = mixer.clipAction(clips[name]); a.timeScale = rate; if (playing === a) return; const old = playing; a.reset(); if (from !== undefined) a.time = from; a.timeScale = rate; a.play(); if (old) old.crossFadeTo(a, fade, false); playing = a; }
     // one bone is turned so that the next one lies in this direction
     function aim(bone, next, x, y, z, k) {
@@ -96,11 +104,12 @@ export async function createNights(ctx, o) {
       looksUp: 0, // radians: up to whoever kneels in front of it
       group, at, warm, get busy() { return path.length > 0; }, get turn() { return turn; },
       head: () => v.setFromMatrixPosition(bones.Head.matrixWorld),
-      appear([x, z], [fx, fz], what = 'crouch') { at.set(x, W.floorAt(x, z), z); turn = Math.atan2(fx - x, fz - z); group.visible = true; path = []; speed = 0; doing = what; shiver = 1; reach = look = 0; mixer.stopAllAction(); playing = null; warm.value = 0; },
+      appear([x, z], [fx, fz], what = 'crouch') { at.set(x, W.floorAt(x, z), z); turn = Math.atan2(fx - x, fz - z); group.visible = true; path = []; speed = 0; doing = what; cold = 1; wave = 9; rest = .6; reach = look = shakes = late = rubs = 0; mixer.stopAllAction(); playing = null; warm.value = 0; },
       vanish() { group.visible = false; path = []; done = null; },
       goes(points, then, fast = .6) { path = points.map(p => [...p]); done = then ?? null; pace = fast; doing = 'stand'; },
       does(what) { doing = what; },                    // crouch: his hands to the warmth; stand
-      calms(k) { shiver = k; },
+      calms(k) { cold = k; },                          // 1: it is very cold; the smaller, the longer the pauses, and at 0 it has stopped
+      get cold() { return { shakes, late, rubs, wave, rest, turned }; }, // for tests
       face(x, z) { him.to = [x, z]; }, to: null,
       update(dt) {
         if (!group.visible) return;
@@ -119,18 +128,33 @@ export async function createNights(ctx, o) {
           if (doing === 'crouch') play('back_off', .35, 0, .02); else play('stand', .3);
         }
         at.y = W.floorAt(at.x, at.z);
+        for (const b of turned) b.bone.quaternion.copy(b.was);
         mixer.update(dt);
+        for (const b of turned) b.was.copy(b.bone.quaternion);
         seat.place(at.x, at.y, at.z, turn);
         object.updateMatrixWorld(true);
-        // both hands held out, and his whole small body shakes with the cold
-        reach += ((!goal && doing === 'crouch' ? 1 : 0) - reach) * (1 - Math.exp(-dt * 4));
-        const sin = Math.sin(turn), cos = Math.cos(turn), jit = shiver * (calm ? .3 : 1) * .018;
+        // both hands held out to the warmth
+        const sits = !goal && doing === 'crouch', soon = k => 1 - Math.exp(-dt * k);
+        reach += ((sits ? 1 : 0) - reach) * soon(4);
+        // It shivers in waves, as one does, with pauses in between; the warmer it gets, the longer they are.
+        wave += dt;
+        if (wave > WAVE + rest) { wave = cold > .04 ? 0 : 9; rest = (PAUSE[0] + (PAUSE[1] - PAUSE[0]) * (.5 + .5 * Math.sin(time * 7.3))) / Math.max(.18, cold); }
+        const swell = wave < WAVE ? Math.sin(Math.PI * wave / WAVE) ** .7 : 0, less = calm ? .3 : 1;
+        shakes += (swell * Math.min(1, .35 + cold) * reach - shakes) * soon(16);
+        late += (shakes - late) * soon(7);             // his head comes a little later
+        rubs += ((wave > WAVE + .15 && wave < WAVE + rest - .2 && cold > .04 && sits ? 1 : 0) - rubs) * soon(5);
+        const sin = Math.sin(turn), cos = Math.cos(turn), tense = Math.max(shakes, .25 * cold * reach), rub = Math.sin(time * 9.5);
+        const lean = (bone, forward, aside) => { if (bone) { bone.rotateX(forward); bone.rotateZ(aside); } };
+        for (const [name, share] of [['Spine02', .4], ['Spine01', .35], ['Spine', .25]]) lean(bones[name], share * (.10 * tense), share * TREMBLES * shakes * less * Math.sin(time * 58));
+        object.updateMatrixWorld(true);
         for (const [side, s] of [['Left', 1], ['Right', -1]]) { // his left is at +x of the model
-          const out = .16 * s, sway = jit * Math.sin(time * 41 + s);
-          aim(bones[side + 'Arm'], bones[side + 'ForeArm'], sin * .75 + cos * out * 1.3, -.62 + sway, cos * .75 - sin * out * 1.3, reach);
-          aim(bones[side + 'ForeArm'], bones[side + 'Hand'], sin + cos * (-out * .45) + sway, .16 + sway, cos - sin * (-out * .45), reach);
+          aim(bones[side + 'Shoulder'], bones[side + 'Arm'], cos * s, .12 + .62 * tense, -sin * s, .85 * reach); // drawn up to his ears
+          const out = s * lerp(.16, -.02, Math.max(tense, rubs)), up = lerp(.16, .30, rubs), stroke = .13 * rubs * rub * s; // close to his body while it shakes him; and then he rubs his hands
+          aim(bones[side + 'Arm'], bones[side + 'ForeArm'], sin * .75 + cos * out * 1.3, -.62 - .25 * tense, cos * .75 - sin * out * 1.3, reach);
+          const inward = lerp(-out * .45, -s * .52, Math.max(rubs, .5 * tense));
+          aim(bones[side + 'ForeArm'], bones[side + 'Hand'], sin + cos * inward + sin * stroke, up + stroke * .5, cos - sin * inward + cos * stroke, reach);
         }
-        if (bones.Head) { bones.Head.rotation.z += jit * 1.6 * Math.sin(time * 37); bones.Head.rotation.x += jit * Math.sin(time * 31) + (him.looksUp - .06) * reach; }
+        if (bones.Head) lean(bones.Head, (him.looksUp - .06) * reach + HEAD * .55 * late * less * Math.sin(time * 41 - 1.1), HEAD * .8 * late * less * Math.sin(time * 47 - 1.4));
         warm.material.emissiveIntensity = warm.value;
       },
     };
@@ -145,7 +169,7 @@ export async function createNights(ctx, o) {
 
   // ---------- the state ----------
   let n;
-  const fresh = () => ({ tale: {}, night: 0, step: '', time: 0, clock: 0, idle: 0, fire: .8, shown: 0, flare: 0, dark: 0, carries: false, ghee: 0, pours: -1, sent: 0, through: 0, group: 0, fails: 0, half: false, wiping: false, eyes: 0, eyesOn: false, said: new Set(), led: 0, ledTo: null, seen: 0, hasCoal: false, stands: 0, given: false, crackles: 0, whisper: 0, heard: 0, wood: 0, low: false });
+  const fresh = () => ({ tale: {}, night: 0, step: '', time: 0, clock: 0, idle: 0, fire: .8, shown: 0, flare: 0, dark: 0, carries: false, ghee: 0, pours: -1, sent: 0, through: 0, group: 0, fails: 0, half: false, wiping: false, eyes: 0, eyesOn: false, said: new Set(), led: 0, ledTo: null, seen: 0, hasCoal: false, stands: 0, given: false, warms: 0, missed: 0, kinder: false, crackles: 0, whisper: 0, heard: 0, wood: 0, low: false });
   const go = step => { n.step = step; n.time = n.idle = 0; }, lead = (x, y, z, seconds, pull = 1.5) => { n.led = seconds; n.ledTo = [x, y, z, pull]; }, near = (x, z) => Math.hypot(x - player.x, z - player.z);
   function mutter(what) { const id = MUTTERS[what]; if (n.said.has(id) || !director.quiet || director.expecting) return false; n.said.add(id); o.say(id); return true; }
 
@@ -248,7 +272,7 @@ export async function createNights(ctx, o) {
     fire.group.visible = true;
     boar.vanish();
     throwers.clear();
-    throwers.eyes = night === 3 ? .30 : 1; // in the rain their eyes are seen only from close by
+    throwers.eyes = night === 3 ? DIM : 1;
     if (fails) { boar.easy = 1 + .35 * fails; throwers.easy = 1 + .3 * fails; }
     tiny.vanish();
     bowl.hide(); bundle.hide(); vessel.hide();
@@ -260,7 +284,7 @@ export async function createNights(ctx, o) {
     player.pace = player.ease = 1;
     bow.begin();
     bow.take(true);
-    bow.onLand = (target, what, tip) => arrow(target, tip);
+    bow.onLand = (target, what, tip) => arrow(target, tip, what);
     hud.setVoice('Listen');
     sound.mood({ night_drone: .50, sages_hum: .34 }, 5);
     n.ghee = 12;
@@ -310,16 +334,25 @@ export async function createNights(ctx, o) {
   }
   function calms() {
     go('calm');
+    bow.fades(); // nothing hangs about in the quiet, or beside the smallest demon
     n.eyesOn = false;
     n.fire = Math.max(n.fire, .5);
     if (n.night === 3) { later(2.4, teeth); return; }
     later(3.6, () => { if (!n.carries) sound.play('owl', .35); });
     later(4.4, () => ctx.wipe(() => o.night(n.night + 1)));
   }
-  function arrow(target, tip) {
+  // On the third night nobody has to fail first: it gets easier as soon as it is hard for him. It stays so until the morning.
+  function kinder() {
+    if (n.kinder || n.night !== 3 || n.step !== 'watch' || !(n.fire < KINDER.fire || n.missed >= KINDER.misses)) return;
+    n.kinder = true;
+    throwers.eyes = DIM * KINDER.eyes;
+    throwers.easy = Math.max(KINDER.aim, 1 + .3 * n.fails);
+  }
+  function arrow(target, tip, what) {
     if (!n?.night || !tip) return;
-    boar.shot(tip.x, tip.z);
-    throwers.shot(tip.x, tip.z);
+    const before = throwers.fled;
+    if (what !== 'nothing') { boar.shot(tip.x, tip.z); throwers.shot(tip.x, tip.z); }
+    if (!target && throwers.fled === before) n.missed++;
     if (n.step === 'teeth' && Math.hypot(tip.x - HIDES[0], tip.z - HIDES[1]) < 2.9) frightens();
   }
 
@@ -384,7 +417,7 @@ export async function createNights(ctx, o) {
       }
     } else sound.near('teeth', 0, 0);
     tiny.looksUp += ((beside() && (n.step !== 'coal' || n.given) ? .30 : .04) - tiny.looksUp) * (1 - Math.exp(-dt * 2.5));
-    if (n.given) { tiny.calms(Math.max(0, 1 - n.time * .5)); tiny.warm.value += (.55 - tiny.warm.value) * (1 - Math.exp(-dt * .9)); }
+    if (n.given) { n.warms += dt; tiny.calms(Math.max(0, 1 - n.warms / WARMS)); tiny.warm.value += (.55 - tiny.warm.value) * (1 - Math.exp(-dt * .9)); }
     tiny.update(dt);
   }
   function holdsCoal(dt) {
@@ -404,6 +437,7 @@ export async function createNights(ctx, o) {
     player.burden = false;
     bow.onLand = null;
     bow.take(false);
+    bow.clear();
     sound.mood({ night_drone: 0, sages_hum: 0, night: 0 }, 3);
   }
 
@@ -442,7 +476,7 @@ export async function createNights(ctx, o) {
       n.clock += dt;
       n.time += dt;
       n.led = Math.max(0, n.led - dt);
-      if (n.step === 'watch') watches(dt);
+      if (n.step === 'watch') { watches(dt); kinder(); }
       burns(dt);
       holdsVessel(dt);
       carriesWood(dt);
@@ -453,7 +487,7 @@ export async function createNights(ctx, o) {
       smallest(dt);
       gleam(dt);
       sound.near('night', .42 * (1 - .7 * (sky.rain ?? 0)), 0);
-      if (!n.wiping) bow.update(dt);
+      bow.update(dt); // also while the sage shields the fire, or arrows would stand still in the air
     },
     pixels(height) { fire.pixels.value = height; },
     leave() { boar.leave(); throwers.leave(); bow.onLand = null; eyes.geometry.dispose(); NIGHT_MODELS.forEach(unloadModel); },

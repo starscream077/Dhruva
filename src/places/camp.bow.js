@@ -9,6 +9,7 @@ import { dress } from '../engine/materials.js';
 import { createDemon, DEMON_SOUNDS } from '../demons.js';
 import { unloadModel } from '../models.js';
 import { createBow, meetsBall, meetsDisc, BOW_SOUNDS } from '../bow.js';
+import { createSolid } from '../solid.js';
 
 const BURSTS = [1, 2, 3, 4].map(n => 'war_burst_' + n);  // drums for the great moments
 export const PRACTICE_SOUNDS = [...BOW_SOUNDS, ...DEMON_SOUNDS, 'bell', 'rustle', 'war_march', ...BURSTS];
@@ -76,16 +77,18 @@ export async function createPractice(ctx, { root, tex, blocks, world }) {
   const { engine, player, sound, hud, phone } = ctx, { camera } = engine;
   const props = createProps({ engine, root }), { copies } = props;
   const straw = dress(engine, 'bark', { a: tex.bark0, n: tex.bark0_n, tile: [1, 1.4], tint: [1.45, 1.10, .55], dry: 1 }), bamboo = dress(engine, 'bark', { a: tex.bark0, n: tex.bark0_n, tile: [1, 1.2], tint: [1.35, 1.15, .7], dry: 1 });
-  const isTree = ([x, z]) => world.trunks.some(t => t[0] === x && t[1] === z);
-  const walls = blocks.map(b => [b[0], b[1], b[2] * .92, isTree(b)]); // before the targets are added: tree trunks, rocks and the log
+  // What an arrow meets: the ground and the stream here, everything else in `stands`, as exactly as one sees it.
+  const stands = createSolid({ reach: 26 });
+  stands.add(world.stone, 'stone');
+  for (const name of ['roots', 'liana']) stands.add(world[name], 'wood');
+  for (const { shape, copies } of world.woods) stands.add(shape, 'wood', { copies });
+  stands.ready();
   const solid = (x, y, z) => {
-    const ground = W.floorAt(x, z);
-    if (W.across(x, z) < 1 && y < W.waterY(x)) return W.onWetStone(x, z) ? 'stone' : 'water';
-    if (y < ground) return W.onWetStone(x, z) ? 'stone' : 'ground';
-    for (const [tx, tz, r, tall] of walls) if ((x - tx) ** 2 + (z - tz) ** 2 < r * r) { if (tall) return 'wood'; if (y < ground + r * .8) return 'stone'; }
+    if (W.across(x, z) < 1 && y < W.waterY(x)) return 'water'; // the stones in it are met before the water
+    if (y < W.groundH(x, z)) return 'ground';
     return null;
   };
-  const bow = await createBow(ctx, { root, solid });
+  const bow = await createBow(ctx, { root, solid, things: stands });
 
   // ---------- the targets ----------
   const COUNT = STANDS.length + 1, mats = copies(makeCoil(), straw, COUNT);

@@ -258,6 +258,7 @@ async function start() {
   }
   // The scene as it is now runs off like wet paint, and underneath stands what `then` has set up.
   function wipe(then) {
+    sound.letsGo();
     if (paper) paintIsGone();
     newPaper();
     pipeline.paint.paper.value = null; // nobody may read a picture while it is being drawn
@@ -401,6 +402,7 @@ async function start() {
     const job = mist, before = place.sounds, next = placeOf(scene);
     if (!stands(scene) || mist.fresh) {
       sound.only(scene.silent ? {} : { forest: .35 }, 2);
+      sound.letsGo();
       place.leave(ctx);
       if (!scene.last) { books.last.free(place.sounds); books.flame.free(place.sounds); }
       await open(next, scene);

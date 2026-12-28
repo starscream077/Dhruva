@@ -100,6 +100,7 @@ export default {
     await rest();
     const flocks = new Flocks(engine, root, tex.leaves);
     plantForest(flocks, engine, tex, W.TREES, world);
+    flocks.letSunIn(W.SUNNY.map(([x, z, r]) => [x, W.groundH(x, z), z, r]), W.SUN); // on the mangoes
     progress(.85, 'Letting the river in');
     await rest();
     const water = makeWater(engine, W.buildRiver(), tex.env, W.BREAKS, [.050, .082, .062]);

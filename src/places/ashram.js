@@ -15,6 +15,7 @@ import { makeMotes } from '../engine/effects.js';
 import { makeWater } from '../engine/water.js';
 import { makeRain } from '../engine/rain.js';
 import { createSweeping } from '../sweeping.js';
+import { createSolid } from '../solid.js';
 import { createDay, DAY_SOUNDS, DAY_MODELS } from './ashram.day.js';
 
 const TEXTURES = {
@@ -122,7 +123,11 @@ export default {
     progress(.76);
     await rest();
     const flocks = new Flocks(engine, root, tex.leaves);
-    plantForest(flocks, engine, tex, W.TREES, world);
+    const woods = plantForest(flocks, engine, tex, W.TREES, world), stands = createSolid({ reach: 25, z: -1 }); // what an arrow meets
+    for (const name of ['mud', 'brick', 'straw', 'wood']) stands.add(parts[name], 'wood', { skip: parts[name].strands });
+    stands.add(parts.rock, 'stone');
+    for (const { shape, copies } of woods) stands.add(shape, 'wood', { copies });
+    stands.ready();
     progress(.86, 'Filling the river');
     await rest();
     const water = makeWater(engine, W.buildStream(), tex.env, W.BREAKS);
@@ -141,7 +146,7 @@ export default {
       ...W.HUTS.map(([x, z, s]) => [x, z, W.WALL * s + .42]), [...W.BANYAN, 1.75], [...W.ALTAR, 1.30], [...W.HEARTH, .62], [W.WOODPILE[0], W.WOODPILE[1], .85],
       ...world.trunks.slice(1).map(([x, z, r]) => [x, z, r > 1 ? .95 : r > .4 ? .55 : .2]),
     ];
-    here.day = await createDay(ctx, { root, tex, sweeping, rain, blocks: this.blocks });
+    here.day = await createDay(ctx, { root, tex, sweeping, rain, stands, blocks: this.blocks });
     progress(.93, 'Waiting for someone to sweep');
     await rest();
     here.shadow = drawSunShadow(engine, SHADOWS);

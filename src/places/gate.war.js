@@ -45,24 +45,18 @@ const FINDS = Math.cos(16 * Math.PI / 180), NEARER = 3.4; // so near to the midd
 const LAST = 4;                        // seconds with an empty quiver before the gate falls
 const EAST = [W.BREACH[1][0], -8.4], WEST = [W.BREACH[0][0], -8.4], SOUTH = [3.4, 10.6];
 
-export async function createWar(ctx, { root, smoke, doors, painted, blocks }) {
+export async function createWar(ctx, { root, smoke, doors, painted, stands, blocks }) {
   const { engine, player, things, sound, say, hud, input, phone, calm } = ctx, { camera, U } = engine;
   const director = createDirector({ say }), { later, speak } = director;
   const eye = camera.position, near = (x, z) => Math.hypot(x - player.x, z - player.z);
 
-  // what an arrow meets
+  // What an arrow meets: the ground and the doors. Everything else is in `stands`, as exactly as one sees it.
   const solid = (x, y, z) => {
     if (y < W.floorAt(x, z)) return 'stone';
-    if (z < W.WALL.z + .45 && z > W.WALL.z - .5) {
-      const a = Math.abs(x);
-      if (a < W.GATE.half && y < W.archAt(x)) return s.fallen ? null : 'wood';
-      if (y < (a < W.TOWER.x + W.TOWER.half ? W.TOWER.high : a < 8.4 ? W.WALL.high : a < 9.9 ? 2.2 : a > 13 ? 3 : 0)) return 'stone';
-    }
-    for (const [bx, bz, r, high] of STANDING) if (y < high && (x - bx) ** 2 + (z - bz) ** 2 < r * r) return high > 1.5 ? 'wood' : 'stone';
+    if (z < W.GATE.z + .08 && z > W.GATE.z - .5 && Math.abs(x) < W.GATE.half && y < W.archAt(x)) return s.fallen ? null : 'wood';
     return null;
   };
-  const STANDING = [[...W.PYRE, .95, 1.0], ...W.POSTS.map(p => [...p, .30, W.BOWL]), [W.CHARIOT[0], W.CHARIOT[1], .95, 1.2]];
-  const [bow, giant, ...shapes] = await Promise.all([createBow(ctx, { root, solid }), createGiant(engine, { sound }), ...Object.entries(FRIENDS).map(([name, how]) => loadShape(name, how))]);
+  const [bow, giant, ...shapes] = await Promise.all([createBow(ctx, { root, solid, things: stands }), createGiant(engine, { sound }), ...Object.entries(FRIENDS).map(([name, how]) => loadShape(name, how))]);
   const [parrotSit, parrotFly, monkeySit, monkeyRun, elephantStands] = shapes;
 
   // ---------- the small demons: two at a time ----------
@@ -417,6 +411,7 @@ export async function createWar(ctx, { root, smoke, doors, painted, blocks }) {
   }
   function theFall() {
     s.film = true;
+    bow.ties(({ x, y, z }) => Math.abs(x) < W.GATE.half && y < W.archAt(x) && Math.abs(z - W.GATE.z) < .35 ? doorAt[x < 0 ? 0 : 1] : null); // they fall with the doors
     go('falls');
     const from = { yaw: player.yaw, pitch: player.pitch }, { x, y, z } = eye, yaw = Math.atan2(x - 0, z - W.GATE.z), pitch = Math.atan2(2.6 - y, Math.hypot(x, z - W.GATE.z));
     sound.play('gate_falls', 1);
@@ -492,6 +487,7 @@ export async function createWar(ctx, { root, smoke, doors, painted, blocks }) {
     }))));
   }
   const pivot = new THREE.Matrix4(), tilt = new THREE.Matrix4();
+  const doorAt = doors.map(() => new THREE.Matrix4()); // where each of them is, for the arrows that stick in it
   function moveDoors() {
     if (s.doors === s.fallen) return;
     s.doors = s.fallen;
@@ -499,6 +495,7 @@ export async function createWar(ctx, { root, smoke, doors, painted, blocks }) {
       const k = clamp(s.fallen * 1.25 - i * .18, 0, 1);
       pivot.makeTranslation(0, .12 * Math.sin(k * Math.PI), W.GATE.z + 2.0 * k).multiply(tilt.makeRotationX(k * 1.49)).multiply(tilt.makeTranslation(0, 0, -W.GATE.z));
       door.setMatrixAt(0, pivot);
+      doorAt[i].copy(pivot);
       door.instanceMatrix.needsUpdate = true;
     });
   }
@@ -612,7 +609,7 @@ export async function createWar(ctx, { root, smoke, doors, painted, blocks }) {
       smoke.opening.value = s.opening;
       smoke.update(dt);
       watched(dt);
-      if (!s.film) bow.update(dt);
+      if (s.watch < 0) bow.update(dt); // also while the gate falls, or arrows would stand still in the air
       help(dt);
     },
     idle(dt) { smoke.update(dt); parrot.update(dt, eye); },
