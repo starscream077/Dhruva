@@ -66,6 +66,7 @@ export const VIEWS = {
     well: [-.6, 1.62, -6.2, 5.5, 1.1, -10.5],
     river: [19.5, 1.62, -7.4, 32, -1.6, -3],
     west: [-20.5, 1.7, 3, -40, .4, 12],
+    trail: [1.2, 1.62, 25, 8, .3, 21, 'trail'],
     above: [22, 17, 32, -3, 0, -5],
   },
   snare: { // the camp again, one day later

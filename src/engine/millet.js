@@ -4,7 +4,8 @@
 // All light is worked out at the corners of the plants, once for each, and not again for every dot.
 //
 //   const millet = makeMillet(engine, flocks, { inside, groundH, area, wind });     inside(x, z): how many metres inside the field that is, below 0 outside
-//   millet.parts[i].set(x, z, radius, how much)      up to four who walk through it: 0 is he himself, 1 the lane that closes behind him
+//   millet.parts[i].set(x, z, radius, how much)      up to four who walk through it: 0 is he himself
+//   millet.trail.walks(x, z, time, who, wide)        the plants stay bent where somebody walked, and rise again after half a minute; .bent(x, z, time), .forget()
 //   gustAt(wind, x, z, time)                          how hard the wind blows there now, 0 to 1: the same that one sees in the field
 import * as THREE from 'three';
 import { Mesh, clamp, smooth, lerp, noise, rng, tube } from '../world.js';
@@ -12,6 +13,7 @@ import { toGeometry } from './materials.js';
 import { LIB } from '../shaders.js';
 import { SKYLIGHT } from './leaves.js';
 
+const STAYS_BENT = 30, RISES_IN = 14;   // seconds that a trail lies there, and that it takes until the last plant stands again
 export const TALL = 1.22;            // metres, to the tip of the ears: he looks out over the field
 const SIMPLE = 8.5, GONE = 27;       // metres: from here on simple plants, and from here on only the surface
 const RIM = 1.6, STAYS = 50;         // where the field ends one sees its side, so there the plants stay: how wide that rim is, and up to which distance
@@ -93,11 +95,47 @@ vec3 inTheSun(vec3 p, vec3 n, vec3 colour, float open, float thin) { // open: ho
   return c * (uSkyC * skylight(normalize(n + vec3(0., .5, 0.))) * pow(b.x, .72) * 1.12 * mix(.10, 1., open * open) + uSunC * (sun * (.32 + .68 * abs(h) + thin * (.35 + 2.6 * into)) + b.y * 1.2 * open) + LAMPC * uLit.x * b.w * 1.6 * open);
 }`;
 
+// Where somebody walked through the field. Every cell keeps which way its plants were pushed, how far, and when; the shader works out the rest,
+// so nothing has to be done while they rise. A phone gets only the few cells that have changed.
+function makeTrail([x0, x1, z0, z1]) {
+  const N = 256, data = new Float32Array(N * N * 4), map = new THREE.DataTexture(data, N, N, THREE.RGBAFormat, THREE.FloatType), last = new Map(), dx = (x1 - x0) / N, dz = (z1 - z0) / N, STEP = .22;
+  map.magFilter = map.minFilter = THREE.NearestFilter;
+  map.needsUpdate = true;
+  const lies = (age, dice = .5) => 1 - smooth(0, 1, (age - STAYS_BENT - dice * (RISES_IN - 6)) / 6);
+  return {
+    map, at: [x0, z0, x1 - x0, z1 - z0],
+    // wide: metres to each side that are trodden down
+    walks(x, z, time, who = 0, wide = .62) {
+      const was = last.get(who);
+      if (!was) { last.set(who, [x, z]); return; }
+      const wx = x - was[0], wz = z - was[1], went = Math.hypot(wx, wz);
+      if (went < STEP) return;
+      was[0] = x; was[1] = z;
+      if (went > 2) return; // he was put somewhere else
+      const ax = wx / went, az = wz / went, r = wide * 1.5, i0 = Math.max(0, Math.floor((x - r - x0) / dx)), i1 = Math.min(N - 1, Math.floor((x + r - x0) / dx)), j0 = Math.max(0, Math.floor((z - r - z0) / dz)), j1 = Math.min(N - 1, Math.floor((z + r - z0) / dz));
+      if (i0 > i1) return;
+      for (let j = j0; j <= j1; j++) {
+        for (let i = i0; i <= i1; i++) {
+          const px = x0 + (i + .5) * dx - x, pz = z0 + (j + .5) * dz - z, side = px * -az + pz * ax, along = Math.abs(px * ax + pz * az), much = smooth(r, wide * .75, Math.hypot(side, along * .8)), k = (j * N + i) * 4;
+          if (much <= .02 || much < data[k + 2] * lies(time - data[k + 3]) * .9) { if (much > .4) data[k + 3] = time; continue; } // what already lies stays as it lies
+          const s = clamp(side / (wide * .8), -1, 1), fx = ax * .62 - az * s, fz = az * .62 + ax * s, l = Math.hypot(fx, fz) || 1; // they fall forward, and to the side on which they stood
+          data[k] = fx / l; data[k + 1] = fz / l; data[k + 2] = much; data[k + 3] = time;
+        }
+        map.addUpdateRange((j * N + i0) * 4, (i1 - i0 + 1) * 4);
+      }
+      map.needsUpdate = true;
+    },
+    // how far the plants are bent there now, 0 to 1: for tests
+    bent(x, z, time) { const i = Math.floor((x - x0) / dx), j = Math.floor((z - z0) / dz); if (i < 0 || j < 0 || i >= N || j >= N) return 0; const k = (j * N + i) * 4; return data[k + 2] * lies(time - data[k + 3]); },
+    forget() { data.fill(0); last.clear(); map.clearUpdateRanges(); map.needsUpdate = true; },
+  };
+}
+
 export function makeMillet(engine, flocks, { inside, groundH, area: [x0, x1, z0, z1], wind }) {
-  const own = { uWindy: { value: new THREE.Vector4(...wind.dir, wind.long, wind.speed) }, uParts: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, .6, 0)) } }, slow = engine.slow;
+  const trail = makeTrail([x0, x1, z0, z1]), own = { uTrail: { value: trail.map }, uField: { value: new THREE.Vector4(...trail.at) }, uWindy: { value: new THREE.Vector4(...wind.dir, wind.long, wind.speed) }, uParts: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, .6, 0)) } }, slow = engine.slow;
   const plant = (near, still) => new THREE.ShaderMaterial({
     name: near ? 'millet, near' : 'millet, simple', side: THREE.DoubleSide, toneMapped: false, uniforms: { ...engine.U, ...own }, defines: { ...(near && { NEAR: 1 }), ...(still && { STILL: 1 }) },
-    vertexShader: `attribute vec2 uv2x; attribute float aK; varying vec3 vC; varying vec3 vP;
+    vertexShader: `attribute vec2 uv2x; attribute float aK; varying vec3 vC; varying vec3 vP; uniform sampler2D uTrail; uniform vec4 uField;
       #include <common>
       #include <packing>
       ${LIB} ${SKYLIGHT} ${GUST} ${LIGHT}
@@ -107,13 +145,19 @@ export function makeMillet(engine, flocks, { inside, groundH, area: [x0, x1, z0,
         // it leans with the gust and trembles in it, and never stands quite still
         vec2 off = uWindy.xy * (g * (.66 + .09 * sin(t * 7. + dice * 9.)) + .035 * sin(t * 1.3 + dice * 6.3 + o.x * .5)) + side * (.030 * sin(t * 1.7 + dice * 12.) + .05 * g * sin(t * 5.1 + dice * 20.));
         for (int i = 0; i < 4; i++) { vec2 d = o.xz - uParts[i].xy; float l = length(d); off += d / max(l, .05) * uParts[i].w * smoothstep(uParts[i].z, uParts[i].z * .30, l) * .95; }
+        float down = 0.;
         #ifdef STILL
           off = vec2(0.);
+        #else
+          vec4 lay = texture2D(uTrail, (o.xz - uField.xy) / uField.zw); // where somebody walked: they rise one after the other
+          down = lay.z * (1. - smoothstep(0., 1., (t - lay.w - ${STAYS_BENT.toFixed(1)} - dice * ${(RISES_IN - 6).toFixed(1)}) / 6.));
+          off = mix(off, lay.xy * (1.02 + .16 * dice) + off * .12, down);
+          float most = length(off); if (most > 1.2) off *= 1.2 / most;
         #endif
-        off *= bends; p.xz += off; p.y -= dot(off, off) * .55; n.xz += off * .5;
+        off *= bends; p.xz += off; p.y -= dot(off, off) * .55; p.y = mix(p.y, o.y + (p.y - o.y) * .62, down * aK); n.xz += off * .5;
         vC = inTheSun(p, normalize(n), ripe(uv2x.x, fract(uv2x.y + dice), aK), smoothstep(.0, .92, aK), uv2x.x < .5 ? .55 : uv2x.x < 1.5 ? .15 : .30);
         #ifndef STILL
-          vC *= mix(1., shine(o.xz), aK);
+          vC *= mix(1., shine(o.xz), aK) * (1. - .22 * down);
         #endif
         vP = vec3(uv2x.x, position.y * 330., atan(normal.z, normal.x) * 6.);
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
@@ -163,7 +207,7 @@ export function makeMillet(engine, flocks, { inside, groundH, area: [x0, x1, z0,
   }));
   far.frustumCulled = false;
   far.renderOrder = 4.7;
-  return { far, still: plant(true, true), parts: own.uParts.value, many: kinds.reduce((n, l) => n + l.length, rim.length), gust: (x, z) => gustAt(wind, x, z, engine.U.uLit.value.z) };
+  return { far, trail, still: plant(true, true), parts: own.uParts.value, many: kinds.reduce((n, l) => n + l.length, rim.length), gust: (x, z) => gustAt(wind, x, z, engine.U.uLit.value.z) };
 }
 
 // Bits of straw that every gust carries along at its front: they are there before the wind is.

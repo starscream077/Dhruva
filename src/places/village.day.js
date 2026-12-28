@@ -50,7 +50,7 @@ export async function createDay(ctx, { root, tex, flocks, millet, blocks }) {
   }
   arrange();
   const day = {
-    work, director, touch, gust, get state() { return s; },
+    work, director, touch, gust, millet, get state() { return s; },
     begin() { arrange(); s.began = 0; },
     reset: arrange,
     command() { player.bow(); },
@@ -60,7 +60,11 @@ export async function createDay(ctx, { root, tex, flocks, millet, blocks }) {
     where: () => '',
     light(height) { work.pixels.value = height; },
     idle(dt) { work.update(dt); },
-    pretend(name) { arrange(); if (/^throw/.test(name ?? '')) { player.x = eye.x; player.z = eye.z; player.yaw = camera.rotation.y; player.toPitch = camera.rotation.x; camera.updateMatrixWorld(); work.pose({ throw: .55, throw2: 1.1 }[name] ?? .5); for (let i = 0; i < 20; i++) touch.update(.05); } },
+    pretend(name) {
+      arrange();
+      millet.trail.forget();
+      if (name === 'trail') for (let i = 0; i <= 60; i++) millet.trail.walks(2 + 8 * i / 60, 24.5 - i / 12 + 1.2 * Math.sin(i / 10), U.uLit.value.z); // somebody has just walked through the field
+      if (/^throw/.test(name ?? '')) { player.x = eye.x; player.z = eye.z; player.yaw = camera.rotation.y; player.toPitch = camera.rotation.x; camera.updateMatrixWorld(); work.pose({ throw: .55, throw2: 1.1 }[name] ?? .5); for (let i = 0; i < 20; i++) touch.update(.05); } },
     update(dt) {
       if (s.began >= 0) s.began += dt;
       director.update(dt);

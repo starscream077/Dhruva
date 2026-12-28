@@ -130,7 +130,7 @@ export default {
     const motes = makeMotes(engine, engine.slow ? 220 : engine.phone ? 380 : 620, { x: 0, half: 13, height: 4, z: -8, length: 34 });
     root.add(motes.dots);
 
-    here = { root, flocks, millet, water, motes, skyLight, shown: 0, shared: tex, textures: [baked.stones, baked.ground, water.ripples, map, ...paintings.pictures] };
+    here = { root, flocks, millet, water, motes, skyLight, shown: 0, shared: tex, textures: [baked.stones, baked.ground, water.ripples, map, millet.trail.map, ...paintings.pictures] };
     this.blocks = [[...W.WELL, 1.18], [...W.GRANARY, 1.75], [W.FLOOR[0] + .1, W.FLOOR[1] - 1.9, .22], ...W.LINE.map(p => [...p, .16]), ...W.STRIPS.map(([x, z]) => [x, z, .13]), ...W.SHEAVES.map(([x, z]) => [x, z, .26]), ...world.trunks.map(([x, z, r]) => [x, z, r > 1 ? .95 : r > .4 ? .55 : .2])];
     here.day = await createDay(ctx, { root, tex, flocks, millet, blocks: this.blocks });
     progress(.93, 'Waiting for the wind');
@@ -156,16 +156,15 @@ export default {
   enter({ player, at }) {
     const [x, z, ax, az] = at === 'floor' ? [W.WINNOWS[0], W.WINNOWS[1], -5, 11] : [W.pathX(START_Z), START_Z, W.pathX(START_Z - 5), START_Z - 5], floor = W.floorAt(x, z), a = aimAt({ x, y: floor + 1.62, z }, ax, floor + 1.35, az);
     player.stand(x, z, floor, a.yaw, a.pitch);
+    here.millet.trail.forget();
     here.day.begin();
   },
 
   guide: () => here.day.guide(),
-  update({ player }, dt) {
-    // the plants make way a little ahead of him, and close slowly behind him
-    const [lane, behind] = here.millet.parts, k = 1 - Math.exp(-dt * 1.5);
-    lane.set(player.x - Math.sin(player.yaw) * .55, player.z - Math.cos(player.yaw) * .55, 1.45, 1);
-    if (Math.hypot(behind.x - player.x, behind.y - player.z) > 6) behind.set(player.x, player.z, 1.1, .8);
-    behind.x += (player.x - behind.x) * k; behind.y += (player.z - behind.y) * k;
+  update({ player, engine }, dt) {
+    // the plants make way a little ahead of him, and stay bent for half a minute where he walked
+    here.millet.parts[0].set(player.x - Math.sin(player.yaw) * .55, player.z - Math.cos(player.yaw) * .55, 1.45, 1);
+    here.millet.trail.walks(player.x, player.z, engine.U.uLit.value.z);
     here.day.update(dt);
   },
   voice: () => here.day.command(),
@@ -186,7 +185,7 @@ export default {
   sift(all) { here.flocks.sift(all); },
   cameraJumped() { here?.flocks.forget(); },
   lean(yes) { if (!here) return; here.flocks.lean(yes); here.motes.thin(yes); },
-  reset() { here.day.reset(); },
+  reset() { here.millet.trail.forget(); here.day.reset(); },
   get day() { return here?.day; }, // for play tests
   pretend(name) { here.day.pretend(name); },
 
