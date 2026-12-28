@@ -63,7 +63,7 @@ export function createTale(o) {
     if (!t.sun) return look('sun');
     if (s.called < 0 && s.began < (t.tired ??= s.began + 30)) return { id: 'waits', face: up(nandan, 1.3), stay: 99 }; // until Nandan calls him
     if (s.calling > 0 || !quiet()) return null;
-    return { id: 'leans the broom on the wall', at: [1.9, -6.5], near: .5, thing: use.away, face: [use.away.at[0], .9, use.away.at[2]] };
+    return { id: 'leans the broom on the wall', at: [2.5, -7.0], near: .5, /* not where the old sage kneels at the altar */ thing: use.away, face: [use.away.at[0], .9, use.away.at[2]] };
   }
   // He goes to and fro over the yard, slowly, and turns where a row ends
   function sweeps(dt, hands) {

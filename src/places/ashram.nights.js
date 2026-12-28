@@ -38,7 +38,9 @@ const HIDES = [9.95, -9.05], RUNS = [12.6, -11.2];                  // behind th
 const WAVE = .8, PAUSE = [1.5, 2.5];                                // the smallest demon shivers for so many seconds, and then not for so many
 const WARMS = 8;                                                    // seconds beside its coal until it has stopped
 const TREMBLES = 1.6 * Math.PI / 180, HEAD = 3.2 * Math.PI / 180;    // how far its back trembles then, and its head, which follows a little later
-const LEAVES_AFTER = 20;                                            // seconds that he waits beside somebody who only stands there
+// It asks for nothing, and he decides. But first he has a fair chance to understand: the help that grows shows him the fire. Only when its stream has flowed for
+// so many seconds, or after so many in all, it has warmed its hands and goes. In story mode the player has been asked, and it goes sooner.
+const GOES = { shown: 30, most: 150, asked: 20 };
 const NOTES = { lit: 'The old sage has lit the fire. It must not go out for three nights.', calm: 'It is quiet. The fire is still burning.', watch: 'The fire must not go out. I have wood, and I have arrows.', sits: 'It has its own fire now. A very small one.' };
 
 export async function createNights(ctx, o) {
@@ -169,7 +171,7 @@ export async function createNights(ctx, o) {
 
   // ---------- the state ----------
   let n;
-  const fresh = () => ({ tale: {}, night: 0, step: '', time: 0, clock: 0, idle: 0, fire: .8, shown: 0, flare: 0, dark: 0, carries: false, ghee: 0, pours: -1, sent: 0, through: 0, group: 0, fails: 0, half: false, wiping: false, eyes: 0, eyesOn: false, said: new Set(), led: 0, ledTo: null, seen: 0, hasCoal: false, stands: 0, given: false, warms: 0, missed: 0, kinder: false, crackles: 0, whisper: 0, heard: 0, wood: 0, low: false });
+  const fresh = () => ({ tale: {}, night: 0, step: '', time: 0, clock: 0, idle: 0, fire: .8, shown: 0, flare: 0, dark: 0, carries: false, ghee: 0, pours: -1, sent: 0, through: 0, group: 0, fails: 0, half: false, wiping: false, eyes: 0, eyesOn: false, said: new Set(), led: 0, ledTo: null, seen: 0, hasCoal: false, waits: 0, stream: 0, given: false, warms: 0, missed: 0, kinder: false, crackles: 0, whisper: 0, heard: 0, wood: 0, low: false });
   const go = step => { n.step = step; n.time = n.idle = 0; }, lead = (x, y, z, seconds, pull = 1.5) => { n.led = seconds; n.ledTo = [x, y, z, pull]; }, near = (x, z) => Math.hypot(x - player.x, z - player.z);
   function mutter(what) { const id = MUTTERS[what]; if (n.said.has(id) || !director.quiet || director.expecting) return false; n.said.add(id); o.say(id); return true; }
 
@@ -382,7 +384,7 @@ export async function createNights(ctx, o) {
   const takeCoal = things.add({
     at: [ax, ay + .72, az], size: 1.0, mark: [ax, ay + 1.55, az], word: 'Take one coal', icon: 'flame', hold: 1.2,
     ready: () => n?.step === 'coal' && !n.hasCoal,
-    use() { n.hasCoal = true; sound.play('stick', .5); sound.play('sparks', .4); hud.buzz(); n.flare = .4; bowl.put(ax, ay + TOP + .15, az, 0, 0, 0, 1, false); },
+    use() { n.hasCoal = true; n.waits = n.stream = 0; sound.play('stick', .5); sound.play('sparks', .4); hud.buzz(); n.flare = .4; bowl.put(ax, ay + TOP + .15, az, 0, 0, 0, 1, false); },
   });
   const gives = things.add({
     at: [0, -50, 0], size: .8, mark: [0, -50, 0], low: true, word: 'Give it the coal', icon: 'hand', kneel: .7,
@@ -404,16 +406,14 @@ export async function createNights(ctx, o) {
     if (n.step === 'teeth') {
       if ((n.heard -= dt) < 0) { n.heard = .26; if (!(n.scared > 0)) ears.hear(x + .04 * Math.random(), y + .42, z, 'teeth', 1); }
       sound.near('teeth', n.scared > 0 ? 0 : .95 * smooth(15, 1.5, d) + .10, .8 * ((x - player.x) * Math.cos(player.yaw) - (z - player.z) * Math.sin(player.yaw)) / (d || 1));
-      n.idle += dt;
-      if (n.idle > 13) { n.idle = -99; mutter('teeth'); }
       const off = Math.atan2(player.x - x, player.z - z) - player.yaw;
       if (!(n.scared > 0) && !tiny.busy && d < 3.4 && Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < .8 && director.quiet) finds();
     } else if (n.step === 'found' || n.step === 'coal') {
       sound.near('teeth', .28, 0);
-      if (n.step === 'coal' && !n.hasCoal) { // he only stands there: after a while it has warmed its hands and goes
-        if (!(ctx.tour.drives && n.tale.gives === undefined)) n.stands = d < 5 && Math.hypot(player.vx, player.vz) < .3 ? n.stands + dt : Math.max(0, n.stands - dt);
-        if (n.stands > 6) mutter('coal');
-        if (n.stands > LEAVES_AFTER && director.quiet) { go('sits'); sound.near('teeth', 0, 0); tiny.calms(.3); tiny.goes([RUNS], () => { tiny.vanish(); later(1.2, over); }, .7); }
+      if (n.step === 'coal' && !things.working && !(ctx.tour.drives && n.tale.gives !== false)) { // he does not give it anything: after a while it has warmed its hands and goes
+        n.waits += dt;
+        if (o.shown()) n.stream += dt;
+        if ((n.stream > GOES.shown || n.waits > (ctx.tour.drives ? GOES.asked : GOES.most)) && director.quiet) { go('sits'); sound.near('teeth', 0, 0); tiny.calms(.3); tiny.goes([RUNS], () => { tiny.vanish(); later(1.2, over); }, .7); }
       }
     } else sound.near('teeth', 0, 0);
     tiny.looksUp += ((beside() && (n.step !== 'coal' || n.given) ? .30 : .04) - tiny.looksUp) * (1 - Math.exp(-dt * 2.5));
@@ -443,7 +443,7 @@ export async function createNights(ctx, o) {
 
   const goal = { mark: [0, 0, 0], near: 0 }, looks = { yaw: 0, pitch: 0, pull: 1.4 }, mark = (x, y, z, d = 0) => { goal.mark[0] = x; goal.mark[1] = y; goal.mark[2] = z; goal.near = d; return goal; };
   const nights = {
-    use: { stack, feeds, takeCoal, gives }, fire, boar, throwers, tiny, get state() { return n; }, MUTTERS: {},
+    use: { stack, feeds, takeCoal, gives }, fire, boar, throwers, tiny, get state() { return n; }, MUTTERS: { teeth: MUTTERS.teeth, coal: MUTTERS.coal }, // when he mutters is said in src/help.js
     get WHERE() { return NOTES; },
     get size() { return n?.night ? n.shown + .25 * n.flare - .18 * n.dark : fire.group.visible ? .55 : 0; },
     arrange() { stop(); fire.group.visible = false; onFire.forEach(l => l.hide()); n = fresh(); },
@@ -454,16 +454,18 @@ export async function createNights(ctx, o) {
     // for test pictures: the fire burns, nobody comes; or the smallest demon with its own coal
     still(small) { go('watch'); n.wiping = true; n.fire = n.shown = .8; n.eyes = 1; n.eyesOn = true; bow.take(false); if (small) { go('sits'); n.given = n.hasCoal = true; tiny.appear(HIDES, [7.6, -7.4]); tiny.face(9.0, -10.6); bowl.put(9.62, W.floorAt(9.62, -9.6), -9.6); } },
     get runs() { return !!n?.step && n.night > 0; },
-    get busy() { return n.step !== 'watch' && n.step !== 'teeth'; },
+    get busy() { return !['watch', 'teeth', 'coal'].includes(n.step); },
     get low() { return nights.runs && tiny.group.visible && beside() ? .80 : 0; },
     word: () => null, command: () => false,
-    where: () => n.step === 'teeth' && n.said.has(MUTTERS.teeth) ? 'teeth' : n.step,
+    // Where the help that grows leads him: to the smallest demon, though not while it has run away and creeps back; then to the coals; and back with one of them.
+    leads: () => n.step === 'teeth' ? n.scared > 0 ? null : mark(HIDES[0], .95, HIDES[1], 2) : n.hasCoal ? mark(tiny.at.x, tiny.at.y + .95, tiny.at.z, 1.5) : mark(ax, ay + 1.55, az, 2.2),
+    // he should find it out by himself: no light shows him the place at once
+    get byHimself() { return nights.runs && (n.step === 'teeth' || n.step === 'coal' && !n.hasCoal); },
     // at night the firefly shows where the story goes on
     goal() {
       if (n.carries) return mark(ax, ay + 1.6, az);
       if (n.step === 'watch' && n.fire < LOW + .06) return mark(PILE[0], PILE[1] + .55, PILE[2]);
-      if (n.step === 'teeth' && n.idle < -60) return mark(HIDES[0], .95, HIDES[1], 2);
-      if (n.step === 'coal') return n.hasCoal ? mark(tiny.at.x, tiny.at.y + .95, tiny.at.z, 1.5) : n.stands > 4 ? mark(ax, ay + 1.55, az) : null;
+      if (n.step === 'coal' && n.hasCoal) return nights.leads();
       return null;
     },
     guide() {

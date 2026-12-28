@@ -154,17 +154,17 @@ export async function createDay(ctx, { root, tex, sweeping, stands, blocks }) {
   const solid = (x, y, z) => { if (W.across(x, z) < 1 && y < W.waterY(x)) return 'water'; if (y < W.floorAt(x, z)) return 'ground'; for (const [px, pz, rr, top] of POTS) if (y < top && (x - px) ** 2 + (z - pz) ** 2 < rr) return 'stone'; for (const [cx, cz, r] of work.herself) if (y > .42 && y < 1.15 && (x - cx) ** 2 + (z - cz) ** 2 < r * r * .5) return 'beast'; return null; };
   const hearing = await createHearing(ctx, { root, nandan, sage, friends, wood, ears, director, solid, stands, say: id => director.sayNow(id), speaks: (...a) => speaks(...a), put: (...a) => put(...a), stand: (...a) => stand(...a), looksAt: (...a) => looksAt(...a), learns: () => { s.ears = true; hud.setVoice('Listen'); }, next: () => afterThat() });
   const shared = { root, tex, nandan, sage, grumpy: curse.grumpy, parrot, bow: hearing.bow, ears, director, blocks, sky: SKY, seat: ARRIVES, say: id => director.sayNow(id), speaks: (...a) => speaks(...a), put: (...a) => put(...a), stand: (...a) => stand(...a), hides: () => { freeDays(); wood.arrange(5, false); s.part = 'night'; s.nandan = 'night'; s.ears = true; }, takesBroom: () => { s.has = true; s.takes = 1; s.leans = false; s.down = 0; s.first = true; shown(true); }, givesBroom: who => { s.has = false; s.keeper = who; touch.hide(); } };
-  const nights = await createNights(ctx, { ...shared, night: k => theNight(k), next: () => theDawn() }), dawn = await createDawn(ctx, { ...shared, nights });
+  const nights = await createNights(ctx, { ...shared, shown: () => help.step === 4, night: k => theNight(k), next: () => theDawn() }), dawn = await createDawn(ctx, { ...shared, nights });
   const tale = () => curse.runs ? curse : hearing.runs ? hearing : nights.runs ? nights : dawn.runs ? dawn : null; // the second or the third day, the nights, the last morning
   const near = who => Math.hypot(who.at.x - player.x, who.at.z - player.z), put = (who, [x, z], [ax, az], what = 'stand') => { who.appear(x, ground(x, z), z, Math.atan2(ax - x, az - z)); who.face(ax, az); who.does(what); };
 
-  // he goes from one work to the next; when Dhruva comes near he looks up, gets up and says what he has to say
+  // He goes from one work to the next. The first time that Dhruva comes near he gets up, looks at him and nods, without a word: "Ask her" is only said beside the cow.
   function atWork(dt) {
     if (s.nandan === 'works' && s.part === 'sweep' && sweeping.swept > SOON) { toTheWall(); return; }
     if (s.nandan === 'wall' && s.enough && s.called < 0 && !s.leaning && director.quiet && !director.expecting && !friends.shows) calls();
     if (s.nandan === 'works') {
       s.worked += dt;
-      if (!s.told && near(nandan) < 3.3 && director.quiet) { s.told = true; s.nandan = 'speaks'; nandan.does('stand'); later(1.9, () => { nandan.talk(director.sayNow('2c01')); }); later(10.2, () => nandan.nod()); later(12, goOn); }
+      if (!s.greeted && !s.told && near(nandan) < 3.3 && director.quiet) { s.greeted = true; s.nandan = 'greets'; nandan.does('stand'); later(2.4, () => nandan.nod()); later(5.5, () => { if (s.nandan === 'greets') goOn(); }); }
       else if (s.worked > 26 && near(nandan) > 2) goOn();
     }
   }
@@ -455,7 +455,7 @@ export async function createDay(ctx, { root, tex, sweeping, stands, blocks }) {
   }
 
   let s;
-  const fresh = () => ({ tale: {}, part: 'broom', turns: null, gives: 0, lies: false, sweeps: 0, flew: false, ears: false, word: '', wordFor: 0, shows: -1, shown: -1, said: new Set(), tellAt: 0, pause: 9, called: -1, calling: 0, enoughAt: 0, leaning: null, over: false, seen: false, waited: 0, hinted: false, sageHas: false, asking: false, leans: false, enough: false, thought: false, keeper: null, meal: 0, fluteAt: 12, flute: null, goal: null, held: null, nandan: 'works', place: 0, worked: 0, told: false, began: -1, has: false, takes: 0, x: 0, y: 0, swing: 0, alone: 0, down: 0, speed: 0, first: true, taught: new Set(), nextCall: 5, best: 0 });
+  const fresh = () => ({ tale: {}, part: 'broom', greeted: false, turns: null, gives: 0, lies: false, sweeps: 0, flew: false, ears: false, word: '', wordFor: 0, shows: -1, shown: -1, said: new Set(), tellAt: 0, pause: 9, called: -1, calling: 0, enoughAt: 0, leaning: null, over: false, seen: false, waited: 0, hinted: false, sageHas: false, asking: false, leans: false, enough: false, thought: false, keeper: null, meal: 0, fluteAt: 12, flute: null, goal: null, held: null, nandan: 'works', place: 0, worked: 0, told: false, began: -1, has: false, takes: 0, x: 0, y: 0, swing: 0, alone: 0, down: 0, speed: 0, first: true, taught: new Set(), nextCall: 5, best: 0 });
   function arrange() {
     s?.flute?.source.stop();
     s = fresh();
@@ -679,6 +679,7 @@ export async function createDay(ctx, { root, tex, sweeping, stands, blocks }) {
     },
     // where the story goes on: the wind shows it by day, the firefly when it is dark
     goal() {
+      if (nights.byHimself) return help.waited >= 30 ? nights.leads() : null; // the small light, too, comes only when he has not found out for a while
       if (tale()) return tale().goal();
       if (s.part === 'arrive') { goal.mark[0] = sage.at.x; goal.mark[1] = sage.at.y + 2.15; goal.mark[2] = sage.at.z; goal.near = 4.4; return goal; }
       if (s.part === 'offer') return offered;
@@ -726,7 +727,7 @@ export async function createDay(ctx, { root, tex, sweeping, stands, blocks }) {
       wood.update(dt);
       listens(dt);
       callers.update(dt);
-      help.update(dt, s.part === 'broom' || ctx.tour.drives || (nights.runs && nights.state.step === 'teeth') ? null : api.goal(), { busy: busy() || callers.beside, quiet: director.quiet && !director.expecting && !friends.shows && s.calling <= 0 && !callers.talks }); // whoever hides behind the wood is found by listening
+      help.update(dt, s.part === 'broom' || ctx.tour.drives ? null : nights.byHimself ? nights.leads() : api.goal(), { busy: busy() || callers.beside, quiet: director.quiet && !director.expecting && !friends.shows && s.calling <= 0 && !callers.talks });
       player.low = nights.low ? nights.low : s.part === 'meal' ? .62 : s.has && s.lies && s.takes < .5 ? DEEP : work.kneels;
       player.still = work.still || s.part === 'meal' || (ears.on && !hearing.blind) || curse.asking || dawn.still;
       ears.fades = nights.runs ? nights.state.night === 3 ? 3 : 1.7 : .5; // what he has heard stays before his eyes for a moment
