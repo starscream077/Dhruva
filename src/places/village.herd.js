@@ -13,14 +13,14 @@ import { clamp, lerp, smooth } from '../world.js';
 
 // shape: where its joints are, in metres on the model at the size of the small one; see createElephant
 const SMALL = { name: 'elephant', how: { turn: .785, bright: .52, metal: 0 }, shape: { mid: -.035, fore: .21, hind: -.55, hip: .62, belly: .46, knee: .24, swing: .34, pace: .82, trunk: [.025, .66, .74, .64], ear: .20, neck: .40, mud: [[.235, .80, -.16], [-.03, 1.13, .60], [.13, .92, -.60], [-.03, 1.23, -.10], [-.30, .80, -.14]] } };
-const GROWN = { ...SMALL };
+const GROWN = { name: 'elephant_adult', how: { bright: .33, metal: 0 }, shape: { mid: 0, fore: .385, hind: -.41, hip: .62, belly: .43, knee: .22, swing: .36, pace: .70, trunk: [0, .74, .95, .70], chin: [.77, .84], ear: .18, ears: [.58, .64, .72, .78, .76, .86], neck: .50, split: 0, rump: -.68, tail: [-.64, -.74], round: 1.0, mud: [[.28, .80, -.10], [0, 1.05, .90], [.30, .95, -.35], [0, 1.20, .10], [-.30, .85, -.14]] } };
 export const HERD_MODELS = [...new Set([SMALL.name, GROWN.name])];
 export const HERD_LINES = ['3d01', '3d02', '3d03', '3d22', '3d20'];
 export const HERD_SOUNDS = ['millet_cracks', 'rumble', 'trumpet', 'trumpet_deep', 'spray', 'splash', 'herd_drinks', 'giant_step', 'rustle', 'fire', 'light', ...voicesOf(HERD_LINES)];
 
 const HERD = [ // the small one first, then her mother; x, z, where it looks, size, and how far behind him it walks
-  { at: [4.5, 15.6], turn: 2.6, size: 1.14, gap: 3.1, loud: .6 }, { at: [5.9, 18.9], turn: 2.2, size: 2.0, gap: 7.0, loud: 1 },
-  { at: [10.2, 16.2], turn: -2.4, size: 1.86, gap: 11.4, loud: .9 }, { at: [10.8, 20.8], turn: 1.2, size: 2.14, gap: 15.9, loud: 1.1 }, { at: [14.6, 18.0], turn: -.9, size: 1.76, gap: 20.0, loud: .85 },
+  { at: [4.5, 15.6], turn: 2.6, size: 1.14, gap: 3.1, loud: .6 }, { at: [5.9, 18.9], turn: 2.2, size: 2.0, gap: 7.4, loud: 1 },
+  { at: [10.2, 16.2], turn: -2.4, size: 1.86, gap: 12.2, loud: .9 }, { at: [10.8, 20.8], turn: 1.2, size: 2.14, gap: 17.2, loud: 1.1 }, { at: [14.6, 18.0], turn: -.9, size: 1.76, gap: 21.8, loud: .85 },
 ];
 const EDGE = [2.7, 11.9];                       // where the millet begins and the men stand
 const MEN = { headman: [1.1, 10.9], wrestler: [5.6, 10.7], cartman: [8.6, 10.4], village_woman: [-1.4, 11.0] };
@@ -32,8 +32,8 @@ const WHERE = { wakes: 'It is the middle of the night. Something very large is b
 export async function createHerd(ctx, { root, people, director, touch, names, millet, torches, blocks }) {
   const { engine, player, things, sound, hud, phone } = ctx, { camera } = engine, eye = camera.position, { later } = director, drops = ctx.pipeline.look.drops, ground = (x, z) => W.floorAt(x, z) + W.rimAt(x, z);
   const shapes = await Promise.all(HERD.map((_, i) => loadShape((i ? GROWN : SMALL).name, (i ? GROWN : SMALL).how)));
-  const herd = HERD.map((h, i) => ({ ...h, i, beast: createElephant(engine, { stand: shapes[i], shape: (i ? GROWN : SMALL).shape, sound, size: h.size }), block: [0, -99, 0], goes: 0, feet: 0 })), [calf, mother] = herd, jet = makeJet(engine);
-  for (const h of herd) { root.add(h.beast.group); blocks.push(h.block); }
+  const herd = HERD.map((h, i) => ({ ...h, i, beast: createElephant(engine, { stand: shapes[i], shape: (i ? GROWN : SMALL).shape, sound, size: h.size }), block: [0, -99, 0], brow: [0, -99, 0], goes: 0, feet: 0 })), [calf, mother] = herd, jet = makeJet(engine);
+  for (const h of herd) { root.add(h.beast.group); blocks.push(h.block); if (h.i) blocks.push(h.brow); } // a grown one is long: nobody walks through her head either
   root.add(jet.dots);
   const { headman } = people;
   let s;
@@ -98,7 +98,9 @@ export async function createHerd(ctx, { root, people, director, touch, names, mi
   function steps(dt) {
     herd.forEach(h => {
       const { beast } = h, p = beast.at, on = beast.group.visible;
-      h.block[0] = p.x; h.block[1] = p.z; h.block[2] = on ? .52 * h.size : 0;
+      const back = h.i ? -.22 * h.size : 0;
+      h.block[0] = p.x + Math.sin(beast.turn) * back; h.block[1] = p.z + Math.cos(beast.turn) * back; h.block[2] = on ? .52 * h.size : 0;
+      h.brow[0] = p.x + Math.sin(beast.turn) * .60 * h.size; h.brow[1] = p.z + Math.cos(beast.turn) * .60 * h.size; h.brow[2] = on && h.i ? .40 * h.size : 0;
       if (!on) return;
       millet.trail.walks(p.x, p.z, engine.U.uLit.value.z, 'elephant ' + h.i, .55 + .38 * h.size);
       if (beast.speed > .25 && (h.feet += dt * beast.speed / (.42 * h.size)) > 1) { h.feet = 0; const d = near([p.x, p.z]); if (d < 15 && h.i) sound.play('giant_step', .16 * h.loud / (1 + (d / 6) ** 1.5), 0, undefined, undefined, side(p.x, p.z)); }
@@ -191,7 +193,7 @@ export async function createHerd(ctx, { root, people, director, touch, names, mi
       later(1.0, () => sound.play('trumpet_deep', .5, 0, undefined, undefined, .5));
       later(2.2, () => runs());
     },
-    hide() { if (!s.part) return; s = fresh(); torches.clear(); drops.value = 0; jet.stop(); for (const h of herd) { h.beast.vanish(); h.block[2] = 0; } for (let i = 1; i < 4; i++) millet.parts[i].set(0, 0, .6, 0); for (const name in MEN) people[name].holding = null; },
+    hide() { if (!s.part) return; s = fresh(); torches.clear(); drops.value = 0; jet.stop(); for (const h of herd) { h.beast.vanish(); h.block[2] = h.brow[2] = 0; } for (let i = 1; i < 4; i++) millet.parts[i].set(0, 0, .6, 0); for (const name in MEN) people[name].holding = null; },
     press() {
       if (s.part !== 'asks' || s.asked) return s.part === 'asks' || s.part === 'meets';
       asks();

@@ -522,34 +522,37 @@ export function createLyingDeer(engine, { rest, cloth, shape }) {
 // Bent in the graphics chip like the deer. `shape` in metres, in the model's own space, looking along +z:
 //   mid, fore, hind, hip, belly, knee, swing, pace: as for the deer
 //   trunk: [x, y, z, length] where it leaves the face, hanging straight down      ear: how far from the middle the ears begin
-//   size: a grown one is the same shape, so many times as large; `shape` stays in the metres of the small one
+//   size: so many times as large as the model; `shape` stays in the metres of the model
+//   split: z between the hind and the front legs      chin: z from where on the front of the face belongs to the trunk      ears: z where they begin, are whole, are whole still and end, and the height where they begin and are whole
+//   tail: z where it begins and is whole      rump: what hangs further back than this is no leg      round: how large the shade under her is      (all of these only if the model is not built like the small one)
 //   neck: z where the head begins to turn      mud: five points [x, y, z] on the skin with patches of mud
 const PATCH = .265; // radius of a patch of mud
 export function createElephant(engine, { stand, shape, sound, size = 1 }) {
   const f = n => n.toFixed(4), number = names => Object.fromEntries(names.map(n => [n, { value: 0 }]));
   const u = number(['uStep', 'uWalk', 'uLook', 'uLift', 'uSwing', 'uFlap', 'uTail', 'uBreath', 'uShift']);
   const uMud = { value: [1, 1, 1, 1, 1] }, uSoaked = { value: 0 }, uMudAt = { value: shape.mud.map(p => new THREE.Vector3(...p)) };
-  const seat = belong(stand, engine.U, { radius: .85 * size }), group = new THREE.Group(), [tx, ty, tz, long] = shape.trunk;
+  const { split = -.15, rump = -9, chin = [shape.trunk[2] - .15, shape.trunk[2] - .07], ears = [.13, .25, .38, .50, .80, .90], tail: tailAt = [-.70, -.80], round = .85 } = shape;
+  const seat = belong(stand, engine.U, { radius: round * size }), group = new THREE.Group(), [tx, ty, tz, long] = shape.trunk;
   stand.scale.setScalar(size);
   group.add(stand, seat.shade);
   group.visible = false;
   stand.traverse(o => { o.frustumCulled = false; });
-  bend(stand, 'elephant', u, `
-    { vec3 p = transformed; float front = step(-.15, p.z), left = step(${f(shape.mid)}, p.x), z0 = mix(${f(shape.hind)}, ${f(shape.fore)}, front);
+  bend(stand, 'elephant' + shape.trunk.join(), u, `
+    { vec3 p = transformed; float front = step(${f(split)}, p.z), left = step(${f(shape.mid)}, p.x), z0 = mix(${f(shape.hind)}, ${f(shape.fore)}, front);
       // the trunk is bent into an arc: uLift is how far its tip turns up, in radians
-      float s = ${f(ty)} - p.y, trunk = smoothstep(${f(tz - .15)}, ${f(tz - .07)}, p.z) * step(0., s);
+      float s = ${f(ty)} - p.y, trunk = smoothstep(${f(chin[0])}, ${f(chin[1])}, p.z) * step(0., s);
       if (trunk > 0.) { float th = uLift * s / ${f(long)}, e = p.z - ${f(tz)}, r = abs(uLift) < .01 ? s : sin(th) / uLift * ${f(long)}, o = abs(uLift) < .01 ? 0. : (1. - cos(th)) / uLift * ${f(long)};
         p.yz = mix(p.yz, vec2(${f(ty)} - r + e * sin(th), ${f(tz)} + o + e * cos(th)), trunk); p.x += uSwing * s * s / ${f(long)} * trunk; }
       // four legs, as with the deer: never more than one in the air
-      float near = 1. - smoothstep(.12, .24, abs(transformed.z - z0)), leg = mix(1., near, smoothstep(${f(shape.belly - .08)}, ${f(shape.belly + .02)}, transformed.y)) * (1. - smoothstep(${f(shape.belly - .04)}, ${f(shape.hip + .04)}, transformed.y)) * (1. - step(${f(shape.neck)}, transformed.z));
+      float near = 1. - smoothstep(.12, .24, abs(transformed.z - z0)), leg = mix(1., near, smoothstep(${f(shape.belly - .08)}, ${f(shape.belly + .02)}, transformed.y)) * (1. - smoothstep(${f(shape.belly - .04)}, ${f(shape.hip + .04)}, transformed.y)) * (1. - step(${f(shape.neck)}, transformed.z)) * step(${f(rump)}, transformed.z);
       float phase = fract(uStep + .5 * left + .25 * front), swing = phase < .68 ? mix(1., -1., phase / .68) : mix(-1., 1., smoothstep(0., 1., (phase - .68) / .32)), lift = phase < .68 ? 0. : sin((phase - .68) / .32 * 3.14159);
       float a = -swing * ${f(shape.swing)} * uWalk * leg, c = cos(a), n = sin(a); vec2 q = vec2(p.y - ${f(shape.hip)}, p.z - z0); p.y = mix(p.y, ${f(shape.hip)} + q.x * c - q.y * n, leg); p.z = mix(p.z, z0 + q.x * n + q.y * c, leg);
       p.y += leg * lift * uWalk * .05 * (1. - smoothstep(${f(shape.knee)}, ${f(shape.belly)}, transformed.y));
       // breath, weight from side to side, ears, tail, and the head that turns
       float up = smoothstep(${f(shape.belly - .1)}, ${f(shape.hip + .2)}, transformed.y), side = transformed.x - ${f(shape.mid)};
       p.x += side * uBreath * up * smoothstep(.4, 0., abs(transformed.z)) + uShift * up; p.y += uWalk * .010 * sin(uStep * 12.566) * up;
-      p.x += sign(side) * uFlap * .12 * smoothstep(${f(shape.ear)}, ${f(shape.ear + .11)}, abs(side)) * smoothstep(.13, .25, transformed.z) * smoothstep(.50, .38, transformed.z) * smoothstep(.80, .90, transformed.y);
-      p.x += uTail * .10 * smoothstep(-.70, -.80, transformed.z) * smoothstep(.85, .35, transformed.y);
+      p.x += sign(side) * uFlap * .12 * smoothstep(${f(shape.ear)}, ${f(shape.ear + .11)}, abs(side)) * smoothstep(${f(ears[0])}, ${f(ears[1])}, transformed.z) * smoothstep(${f(ears[3])}, ${f(ears[2])}, transformed.z) * smoothstep(${f(ears[4])}, ${f(ears[5])}, transformed.y);
+      p.x += uTail * .10 * smoothstep(${f(tailAt[0])}, ${f(tailAt[1])}, transformed.z) * smoothstep(.85, .35, transformed.y);
       float w = uLook * smoothstep(${f(shape.neck)}, ${f(shape.neck + .22)}, transformed.z), k = cos(w), l = sin(w); vec2 h = vec2(p.x - ${f(shape.mid)}, p.z - ${f(shape.neck)}); if (transformed.z > ${f(shape.neck)}) p.xz = vec2(${f(shape.mid)} + h.x * k + h.y * l, ${f(shape.neck)} + h.y * k - h.x * l);
       transformed = p; }`, {
     uniforms: { uMud, uSoaked, uMudAt },

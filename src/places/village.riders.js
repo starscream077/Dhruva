@@ -17,15 +17,15 @@ import { doDeed, voicesOf } from '../story.js';
 import { clamp, lerp, smooth } from '../world.js';
 
 // What they look like
-const DARK = [{ of: 'white', like: .47, to: [[1.545, 1.8, [.050, .036, .034]], [.60, 1.40, [.085, .066, .052]], [0, .60, [.060, .050, .046]]] }];
-const RIDER = { ...LOOKS.headman, bright: .66, dye: DARK }, LEADER = { ...LOOKS.village_woman, bright: .70, dye: [{ of: 'green', like: .070, to: [[0, 1.45, [.030, .040, .120]]] }, { of: 'white', like: .55, to: [[.9, 1.45, [.10, .09, .12]]] }] };
+const RIDER = { name: 'dacoit', raise: { stand: .034, walk: -.016, work: -.078, sit: .071 }, tall: 1.75, feet: { walk: 1.27, run: 4.99, sneak_bold: .48 }, bright: .80, lids: { at: [[-.0345, 1.5645, .095], [.0305, 1.5645, .095]], wide: .0150, high: .0062, skin: [.200, .098, .060] }, cloth: [{ low: .66, high: 1.02, from: -.26, to: .26 }] };
+const LEADER = { ...LOOKS.village_woman, bright: .70, dye: [{ of: 'green', like: .070, to: [[0, 1.45, [.030, .040, .120]]] }, { of: 'white', like: .55, to: [[.9, 1.45, [.10, .09, .12]]] }] };
 export const RIDER_MODELS = [...new Set(['bow_hand', 'draw_hand', RIDER.name, LEADER.name])];
 export const RIDER_LINES = ['3d04', '3d05', '3d06', '3d07', '3d08', '3d09', '3d21'];
 export const RIDER_SOUNDS = [...new Set([...BOW_SOUNDS, 'rope_snaps', 'net_drops', 'scuffle', 'hiss', 'splash', 'slap', 'lay', 'rustle', 'slosh', 'tear', 'fill', 'sigh', 'running', 'wind', ...voicesOf(RIDER_LINES)])];
 
 const MANY = 5, WAVES = [3, 4, 5], BETWEEN = [3.0, 4.2];       // so many at a time; men in each wave; seconds from one to the next
-const SNEAKS = 1.45, CHARGES = 2.7, FLEES = 3.7, LADEN = 1.75; // metres a second
-const HIDES = [2.0, 3.2], STRUGGLES = 6.0;                     // seconds behind a post; until somebody has freed himself
+const SNEAKS = 1.45, CHARGES = 2.7, FLEES = 3.7, LADEN = 1.75, CREEPS = 1.0; // metres a second; the last one just before a post
+const HIDES = [1.5, 2.6], STRUGGLES = 6.0;                     // seconds behind a post; until somebody has freed himself
 const SEES = 4.3, GIVES_UP = 7.5, REACHES = 1.05;              // metres: he runs at Dhruva, lets him go again, has hold of him
 const BEAT = 1.05, GOOD = .20, PUSHES = 3;                     // seconds from step to step; how far beside it still counts; so many good ones, or so many bad ones
 const CALM = 4.5, LIGHTS = [[-2.55, .3, 0], [2.55, -7.4, 6], [-2.5, -11.6, 7], [4.0, 2.2, 8]]; // seconds without an attack after every hold; torches that stand in the ground: x, z, which one
@@ -124,8 +124,10 @@ export async function createRiders(ctx, { root, tex, people, director, touch, to
     const towards = (tx, tz, speed) => { const ox = tx - x, oz = tz - z, o = Math.hypot(ox, oz) || 1; wx = ox / o * speed; wz = oz / o * speed; pace = speed; face = [x + ox / o * 3, z + oz / o * 3]; return o; };
     if (m.state === 'sneaks' || m.state === 'carries' || m.state === 'flees') {
       const next = m.by[0], speed = m.state === 'flees' ? FLEES : m.state === 'carries' ? LADEN : SNEAKS;
+      m.creeps = false;
       if (next && m.flinch <= 0) {
-        const o = towards(next[0], next[1], speed);
+        if (next[2] && Math.hypot(next[0] - x, next[1] - z) < 2.0) m.creeps = true;
+        const o = towards(next[0], next[1], m.creeps ? CREEPS : speed);
         if (o < (next[2] ? .22 : .5)) { m.by.shift(); if (next[2]) { m.post = nearestPost(x, z); m.stays = lerp(...HIDES, Math.random()) + (s.wave ? 0 : 1.5); state(m, 'hides'); } else if (!m.by.length) { if (m.state === 'sneaks') state(m, 'takes'); else { away(m); return; } } }
       }
       if (m.state !== 'sneaks' && near(x, z) > 15 && z < -9) { away(m); return; }
@@ -160,12 +162,12 @@ export async function createRiders(ctx, { root, tex, people, director, touch, to
       if (d < SEES * .8 && s.calm <= 0 && !s.hold && s.trough <= 0 && m.time < 1.2) state(m, 'comes');
       if (m.time > 2.1) { const k = sacks.findIndex(q => q.shown && !q.taken); if (k < 0) leaves(m); else { m.sack = sacks[k]; m.sack.taken = true; if (m.torch) { torches.hide(m.i + 1); m.torch = false; } state(m, 'carries'); m.by = [[5.1, 4.5], [3.0, 2.9], [.3, -.8], [0, -21.5]]; once('sack', 'There is a rope around the sack, too', 6); } }
     }
-    if (m.flinch > 0) { person.opens = Math.max(person.opens, .8 * smooth(0, .2, m.flinch)); person.stoop = .35 * smooth(0, .3, m.flinch); } else if (m.state === 'sneaks') { person.opens = 0; person.stoop = .16; } else if (m.state === 'flees' || m.state === 'hides') person.stoop = m.state === 'hides' ? .10 : .05;
+    if (m.flinch > 0) { person.opens = Math.max(person.opens, .8 * smooth(0, .2, m.flinch)); person.stoop = .35 * smooth(0, .3, m.flinch); } else if (m.state === 'sneaks') { person.opens = 0; person.stoop = m.creeps && person.clips.sneak_bold ? 0 : .16; } else if (m.state === 'flees' || m.state === 'hides') person.stoop = m.state === 'hides' ? .10 : .05;
     for (const o of men) if (o !== m && o.state !== 'waits') { const ax = x - o.person.at.x, az = z - o.person.at.z, a = Math.hypot(ax, az) || 1; if (a < .8 && m.state !== 'pinned' && m.state !== 'holds') { wx += ax / a * (.8 - a) * 3; wz += az / a * (.8 - a) * 3; } }
     const k = 1 - Math.exp(-dt * 6); m.vx += (wx - m.vx) * k; m.vz += (wz - m.vz) * k;
     const speed = Math.hypot(m.vx, m.vz);
-    if (speed > .25 && name === 'stand') name = pace > 2.2 ? clip(person, 'run', 'walk') : m.state === 'sneaks' ? clip(person, 'sneak_bold', 'walk') : 'walk';
-    person.moves = name === 'work' ? null : { vx: m.vx, vz: m.vz, face, clip: name, rate: speed > .25 ? speed / ({ run: 5.0, sneak_bold: 1.3 }[name] ?? 1.26) : name === 'walk' ? .6 : .8, fade: .25 };
+    if (speed > .25 && name === 'stand') name = pace > 2.2 ? clip(person, 'run', 'walk') : m.creeps && m.state === 'sneaks' ? clip(person, 'sneak_bold', 'walk') : 'walk';
+    person.moves = name === 'work' ? null : { vx: m.vx, vz: m.vz, face, clip: name, rate: speed > .25 ? speed / ({ run: 5.0, sneak_bold: RIDER.feet.sneak_bold }[name] ?? 1.26) : name === 'walk' ? .6 : .8, fade: .25 };
     if (name === 'work') person.does('work'); else if (person.doing === 'work') person.does('stand');
     if (m.sack && m.state === 'carries') { const e = person.bones.neck.matrixWorld.elements; f.set(Math.sin(person.turn), 0, Math.cos(person.turn)); m.sack.put(e[12] - f.x * .16, e[13] + .06, e[14] - f.z * .16, person.turn, .35, 1.45, .88, false); person.stoop = .42; l.set(f.z, 0, -f.x); person.holding = bears(m, e); m.rope.at.set(e[12] - f.x * .16 - l.x * .32, e[13] + .22, e[14] - f.z * .16 - l.z * .32); }
   }
