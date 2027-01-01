@@ -20,7 +20,8 @@ export const SCENES = [
   { id: 'war', chapter: 1, name: 'The war', way: 'Drums, very far away', place: 'gate', voice: 'Ask', scroll: 'war', silent: true, busy: true, built: true, points: { great: '' } },
   { id: 'dawn', chapter: 1, name: 'Dawn', way: 'Somewhere, a bird wakes up', place: 'hill', voice: 'Bow', last: 'last', silent: true, busy: true, built: true },
   { id: 'ashram', chapter: 2, name: 'The yard', way: 'Two days of walking, in the rain', place: 'ashram', voice: 'Bow', scroll: 'road', busy: true, built: true, points: { sweep: '', cow: 'the first day', yoke: 'the first day', cook: 'the first evening', second: 'the second day', flour: 'the second day', third: 'the third day', blind: 'the third day', night1: 'the first night', night2: 'the second night', night3: 'the third night', dawn: 'the last morning', water: 'the last morning', leaves: 'the last morning' }, last: 'flame' },
-  { id: 'village', chapter: 3, name: 'The harvest', way: 'He follows the river down', place: 'village', voice: 'Bow', scroll: 'harvest', busy: true, waits: true, points: { floor: 'the harvest', cook: 'the evening', meal: 'the evening' } },
+  { id: 'village', chapter: 3, name: 'The harvest', way: 'He follows the river down', place: 'village', voice: 'Bow', scroll: 'harvest', busy: true, waits: true, points: { floor: 'the harvest', cook: 'the evening', meal: 'the evening', games: 'the next morning', match: 'the next morning' } },
+  { id: 'visitors', chapter: 3, name: 'The night visitors', way: 'A night, and something in the millet', place: 'village', voice: 'Bow', silent: true, busy: true, waits: true, points: { riders: 'two nights later', field: 'two nights later' } },
 ];
 if (import.meta.env?.DEV && globalThis.__open) for (const s of SCENES) if (s.waits) { s.waits = false; s.built = true; } // for tests: as if everything were finished
 // Only for trying: they belong to no story.
@@ -113,7 +114,7 @@ export function finished(chapter) {
 export function rests() { if (!trial && !acted && now.reached.length) written(); }
 
 // Hidden deeds (GAMEPLAY.md, section 5). Saved quietly. Nothing on screen may ever mention them.
-export const DEEDS = ['parrotFed', 'elephantClean', 'monkeyKind', 'askedPond', 'thankedTree', 'spokeInRhyme', 'coalGiven', 'metBalu', 'metGopal', 'metTara', 'metBhima', 'metHari', 'metKamala', 'metSavitri', 'namesLearned'];
+export const DEEDS = ['parrotFed', 'elephantClean', 'monkeyKind', 'askedPond', 'thankedTree', 'spokeInRhyme', 'coalGiven', 'metBalu', 'metGopal', 'metTara', 'metBhima', 'metHari', 'metKamala', 'metSavitri', 'namesLearned', 'herdLed', 'grainGiven'];
 export const deeds = () => acted ?? now.deeds;
 export function doDeed(name) {
   if (!DEEDS.includes(name)) throw new Error('unknown deed ' + name);
@@ -123,7 +124,7 @@ export function doDeed(name) {
 }
 export const hasDone = name => !!deeds()[name];
 
-const SPEAKERS = { N: 'Storyteller', D: 'Dhruva', P: 'Parrot', K: 'King', Y: 'Yaksha', S: 'Soldier', G: 'Sage', DK: 'Demon King', SG: 'Sage', ND: 'Nandan', GS: 'Grumpy sage', CH: 'Small demon', GP: 'Gopal', TR: 'Tara', BH: 'Bhima', BL: 'Balu', HR: 'Hari', KM: 'Kamala', SV: 'Savitri', OW: 'Old woman' };
+const SPEAKERS = { N: 'Storyteller', D: 'Dhruva', P: 'Parrot', K: 'King', Y: 'Yaksha', S: 'Soldier', G: 'Sage', DK: 'Demon King', SG: 'Sage', ND: 'Nandan', GS: 'Grumpy sage', CH: 'Small demon', GP: 'Gopal', TR: 'Tara', BH: 'Bhima', BL: 'Balu', HR: 'Hari', KM: 'Kamala', SV: 'Savitri', OW: 'Old woman', BJ: 'Rider' };
 // Whoever has not told him his name yet has none in the subtitles either: the deed that changes it, and what stands there until then
 const STRANGERS = { GP: ['metGopal', 'Headman'], TR: ['metTara', 'Potter'], BH: ['metBhima', 'Thin man'], BL: ['metBalu', 'Boy'], HR: ['metHari', 'Cartman'], KM: ['metKamala', 'Weaver'], SV: ['metSavitri', 'Woman at the well'] };
 

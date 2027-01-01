@@ -116,7 +116,7 @@ export async function createWinnowing(ctx, { root, tex, touch, heap, clean, stan
     report('thrown');
     if (s.chaff <= LEAVES) { s.chaff = 0; later = .9; }
   }
-  let later = 0;
+  let later = 0, gone = false;
   function swing(dt) {
     s.watches = Math.abs(input.turnYaw) + Math.abs(input.turnPitch) > .004 && s.watches < 2.4 ? 0 : Math.max(0, s.watches - dt); // whoever looks around himself is left alone
     const action = ctx.tour?.drives ? ctx.tour.action : input.action, v = (player.toPitch - s.pitch) / Math.max(dt, .004);
@@ -136,6 +136,7 @@ export async function createWinnowing(ctx, { root, tex, touch, heap, clean, stan
     s.dip += ((s.swings ? 1 : 0) - s.dip) * quick(9);
     s.back *= Math.exp(-dt * 7);
     const m = Math.max(.02, s.left / LOADS), c = s.clean / LOADS;
+    if (gone) { mixed.holder.visible = golden.holder.visible = load.holder.visible = false; flat.hide(); hud.cue(''); return; }
     mixed.holder.visible = s.left > 0; mixed.seat.place(heap[0], y0 - .03, heap[1]); mixed.mesh.scale.set(.88 * m ** .4, .40 * m ** .55, .88 * m ** .4);
     golden.holder.visible = s.clean > 0; golden.seat.place(clean[0], y1 - .02, clean[1]); golden.mesh.scale.set(.80 * c ** .4, .42 * c ** .55, .80 * c ** .4);
     if (s.held) {
@@ -169,6 +170,8 @@ export async function createWinnowing(ctx, { root, tex, touch, heap, clean, stan
     get watches() { return s.watches > 0 && s.watches < 1.95 && s.chaff < 1; }, // his eyes come down again to the cloud
     get kneels() { return things.working === fill ? fill.kneel : things.working === pour || s.pours ? .35 : 0; },
     get goal() { return s.load <= 0 ? s.left > 0 ? fill : null : s.chaff <= LEAVES ? pour : null; },
+    away(yes) { gone = yes; if (yes) { s.held = false; s.load = s.left = 0; } shows(.016); }, // the work is done: nothing lies there any more
+    get gone() { return gone; },
     begin() { s = fresh(); s.pitch = player.toPitch; life.fill(0); for (let i = 0; i < ALL; i++) P[i * 3 + 1] = -50; at.needsUpdate = shown.needsUpdate = true; moving = later = 0; shows(.016); },
     update(dt) { swing(dt); shows(dt); fly(dt); props.update(dt); },
     // for test pictures: a throw in the best wind, so many seconds ago

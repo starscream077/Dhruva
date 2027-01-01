@@ -91,7 +91,7 @@ void main() {
   // the whole sky, then sunlight that the ground throws back
   float sky = pow(vBk.x, .72) * 1.12 * smoothstep(-.015, .075, vBk.x) * dark;
   vec3 c = uSkyC * sky * (front * mix(vBelow, vAbove, side) + through * .6 * mix(vAbove, vBelow, side)) * (1. + .7 * relief.y);
-  c += front * dark * (uSunC * vBk.y * 1.6 + LAMPC * (uLit.x * vBk.w * 1.6 + uLit.y * vLook.w));
+  c += front * dark * (uSunC * vBk.y * 1.6 + LAMPC * (uLit.x * vBk.w * 1.6 + uLit.y * vLook.w + lampsAt(vW, N * (2. * side - 1.))));
 
   // the sun, straight and through the leaf
   float into = max(0., dot(-V, uSunD)), h = dot(N, uSunD) * (2. * side - 1.) + dot(relief, uSunD);

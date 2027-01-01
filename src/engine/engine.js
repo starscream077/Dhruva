@@ -29,6 +29,7 @@ export function createEngine(canvas, { phone }) {
     // the shape of the place, explained in shaders.js
     uPath: { value: new THREE.Vector4() }, uPathIn: { value: new THREE.Vector2(0, 1) },
     uHaze: { value: new THREE.Vector4(0, 0, 1e4, 2e4) }, uClearing: { value: new THREE.Vector4(0, 0, 1, 0) },
+    uLampMap: { value: Object.assign(new THREE.DataTexture(new Uint8Array(4), 1, 1), { needsUpdate: true }) }, uLamps: { value: new THREE.Vector4() }, // many small flames, see engine/lamplight.js
     uRoom: { value: new THREE.Vector4() }, uIndoor: { value: new THREE.Vector4() },
     uCentre: { value: new THREE.Vector2() }, uLampEnd: { value: -1e4 }, uLampLid: { value: new THREE.Vector3(9, 8, 1) }, uLampFar: { value: 0 },
     uWater: { value: new THREE.Vector4() }, uFall: { value: new THREE.Vector4() }, uSpray: { value: new THREE.Vector4() }, uSkyC: { value: new THREE.Color(1, 1, 1) },
@@ -36,7 +37,7 @@ export function createEngine(canvas, { phone }) {
     uGale: { value: 1 }, // how hard the wind moves the leaves, 1 is a calm day
     uPuff: { value: new THREE.Vector4(0, 0, 0, .16) }, uPuffTo: { value: new THREE.Vector2(0, 1) }, // one gust that goes by: x, z, how strong, how narrow; and where it blows (src/wind.js)
     uAir: { value: .0095 }, uHigh: { value: new THREE.Vector2(1e4, 2e4) }, uWaterFrom: { value: new THREE.Vector2(-1e4, 1e4) }, // for places that are not a forest floor, see shaders.js
-    uWet: { value: 0 }, // rain on everything under the open sky, 0 dry to 1 soaked
+    uShore: { value: .22 }, uWet: { value: 0 }, // rain on everything under the open sky, 0 dry to 1 soaked
     uSky: { value: Array.from({ length: 9 }, () => new THREE.Vector3()) }, // light from all around, see SKYLIGHT in leaves.js
     uGloss: { value: null }, uGlossy: { value: 1 }, // the same as a picture, for what is wet or polished, and its strength
     // the backdrop: tint of the photographed forest, glow of the open sky above it, glow around the sun or moon

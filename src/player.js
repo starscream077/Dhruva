@@ -52,6 +52,7 @@ export class Player {
     this.shake = 0;           // something hit his head: the view jumps, 1 is a lot
     this.slipping = 0;        // seconds left of a slip
     this.tilt = 0;
+    this.roll = this.rolled = 0; // how far he lies on his side, in radians
     this.bowing = 0;          // seconds left of a bow
   }
 
@@ -146,6 +147,7 @@ export class Player {
     this.sunk += (this.low - this.sunk) * (1 - Math.exp(-dt * 4.5));
     const lean = this.slipping > 0 && !this.calm ? Math.sin((1 - this.slipping / SLIP) * Math.PI) * .07 * this.side : 0; // 4 degrees
     this.tilt += (lean - this.tilt) * (1 - Math.exp(-dt * 16));
+    this.rolled += (this.roll - this.rolled) * (1 - Math.exp(-dt * 7));
     const bob = this.calm || this.inAir ? 0 : Math.min(1, pace / 1.5 || 0);
     this.bob += (bob - this.bob) * ease;
     const swing = this.stride * Math.PI;
@@ -158,7 +160,7 @@ export class Player {
     this.camera.position.y -= bow * .26;
     this.shake *= Math.exp(-dt * 7);
     const jolt = this.calm ? 0 : this.shake;
-    this.camera.rotation.set(this.pitch - jolt * .10 - bow * Math.max(.35, .75 + this.pitch), this.yaw + jolt * .05, Math.cos(swing) * .0025 * this.bob + this.tilt + jolt * .08, 'YXZ');
+    this.camera.rotation.set(this.pitch - jolt * .10 - bow * Math.max(.35, .75 + this.pitch), this.yaw + jolt * .05, Math.cos(swing) * .0025 * this.bob + this.tilt + this.rolled + jolt * .08, 'YXZ');
   }
 
   step(place) { this.sound.step(place.surfaceAt(this.x, this.z), this.shoes); }

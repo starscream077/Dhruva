@@ -3,13 +3,14 @@
 // that are worked out from all the others, so that a slip of the finger is noticed. Five bits make one character.
 //
 // A code written today must still be understood in years: THESE LISTS MAY ONLY GROW AT THEIR ENDS, also when something is taken out of the game.
-const SCENES = ['scroll', 'camp', 'river', 'snare', 'storm', 'star', 'war', 'dawn', 'ashram', 'village'];
+const SCENES = ['scroll', 'camp', 'river', 'snare', 'storm', 'star', 'war', 'dawn', 'ashram', 'village', 'visitors'];
 const POINTS = {
   camp: ['fire', 'hut'], river: ['tree', 'pond'], storm: ['flame', 'tend'], star: ['seat'], war: ['great'],
   ashram: ['sweep', 'cow', 'yoke', 'cook', 'second', 'flour', 'third', 'blind', 'night1', 'night2', 'night3', 'dawn', 'water', 'leaves'],
-  village: ['floor', 'cook', 'meal'],
+  village: ['floor', 'cook', 'meal', 'games', 'match'],
+  visitors: ['riders', 'field'],
 };
-const DEEDS = ['parrotFed', 'elephantClean', 'monkeyKind', 'askedPond', 'thankedTree', 'spokeInRhyme', 'coalGiven', 'metBalu', 'metGopal', 'metTara', 'metBhima', 'metHari', 'metKamala', 'metSavitri', 'namesLearned'];
+const DEEDS = ['parrotFed', 'elephantClean', 'monkeyKind', 'askedPond', 'thankedTree', 'spokeInRhyme', 'coalGiven', 'metBalu', 'metGopal', 'metTara', 'metBhima', 'metHari', 'metKamala', 'metSavitri', 'namesLearned', 'herdLed', 'grainGiven'];
 export const NUMBERS = { SCENES, POINTS, DEEDS }; // a test checks that everything in story.js is in here
 
 const VERSION = 1, SIGNS = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'; // no I, L, O or U: they are too easy to misread

@@ -14,6 +14,8 @@
 //   hit(point, way, power) what happens then; power is 0 to 1
 //   sound     the clip of a hit
 // }
+// bow.spares: people whom no arrow may hit: { at: Vector3, where he stands; r, tall: metres; missed(seconds) }. Whoever aims at one of them misses, by a hand's breadth, every time;
+// `missed` is told how long it takes until the arrow has passed him. A target that somebody has on him, his sleeve for example, can still be hit.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { belong } from './lit.js';
@@ -109,7 +111,7 @@ export function bowShape() { const wood = makeWood(); wood.bend(0); return wood.
 // ---------- the bow ----------
 export async function createBow(ctx, { root, solid, things: stands = null }) {
   const { engine, player, input, sound, hud, things, settings, phone, calm } = ctx, { camera, U } = engine;
-  const help = phone ? HELP.phone : HELP.pc, targets = new Set();
+  const help = phone ? HELP.phone : HELP.pc, targets = new Set(), spares = new Set();
   const lit = (geometry, o, n) => {
     const material = new THREE.MeshStandardMaterial({ roughness: .5, metalness: 0, vertexColors: true, ...o });
     const mesh = n ? new THREE.InstancedMesh(geometry, material, n) : new THREE.Mesh(geometry, material);
@@ -287,6 +289,19 @@ export async function createBow(ctx, { root, solid, things: stands = null }) {
     }
     return false;
   }
+  function spare(speed) {
+    if (!spares.size) return;
+    next.copy(start).addScaledVector(aim, 50);
+    for (const target of targets) if (target.meets(start, next) >= 0) return;
+    for (const one of spares) {
+      const dx = one.at.x - start.x, dz = one.at.z - start.z, flat = Math.hypot(aim.x, aim.z) || 1, ax = aim.x / flat, az = aim.z / flat, far = dx * ax + dz * az, side_ = dx * az - dz * ax; // far: along the arrow's way; side_: how far he stands beside it
+      if (far < .4 || far > 40) continue;
+      const high = start.y + aim.y / flat * far - .5 * GRAVITY * (far / speed) ** 2, clear = one.r + .17;
+      if (high < one.at.y - .1 || high > one.at.y + one.tall + .1 || Math.abs(side_) > clear) continue;
+      aim.applyAxisAngle(UP, Math.atan2(clear - Math.abs(side_), far) * (side_ >= 0 ? -1 : 1));
+      one.missed?.(far / speed);
+    }
+  }
   function shoot(power) {
     const speed = SLOWEST + (FASTEST - SLOWEST) * power, a = arrows[oldest], i = oldest;
     oldest = (oldest + 1) % ARROWS;
@@ -309,6 +324,7 @@ export async function createBow(ctx, { root, solid, things: stands = null }) {
       }
       if (bend) aim.applyAxisAngle(side.crossVectors(aim, best).normalize(), bend);
     }
+    spare(speed);
     Object.assign(a, { live: true, stuck: false, since: 0, power, target: null, shake: 0, streak: 1 });
     fades(i, 1);
     a.tip.copy(start);
@@ -436,7 +452,7 @@ export async function createBow(ctx, { root, solid, things: stands = null }) {
   }
 
   const bow = {
-    targets, arrows, held, meshes: [flying, streak], onLand: null, onEmpty: null,
+    targets, spares, arrows, held, meshes: [flying, streak], onLand: null, onEmpty: null,
     word: null, // what his button says instead of "Draw"
     get state() { return s; },
     begin() { s = fresh(); s.yaw = player.yaw; s.pitch = player.pitch; clear(); },

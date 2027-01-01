@@ -124,15 +124,15 @@ export function makeOpenSky(engine, { low, high, cloud = .45 }) {
   const { uSunD, uDomeSun, uNoise, uLit } = engine.U;
   const sky = new THREE.Mesh(new THREE.SphereGeometry(70, 48, 24), new THREE.ShaderMaterial({
     name: 'open sky', side: THREE.BackSide, depthWrite: false, toneMapped: false,
-    uniforms: { uSunD, uDomeSun, uNoise, uLit, uLow: { value: new THREE.Color(...low) }, uHighC: { value: new THREE.Color(...high) }, uCloud: { value: cloud } },
+    uniforms: { uSunD, uDomeSun, uNoise, uLit, uLow: { value: new THREE.Color(...low) }, uHighC: { value: new THREE.Color(...high) }, uCloud: { value: cloud }, uCloudC: { value: 1 } }, // uCloudC: how bright the clouds are, much less at night
     vertexShader: 'varying vec3 vD; void main() { vD = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.); gl_Position = p.xyww; }',
-    fragmentShader: `varying vec3 vD; uniform vec3 uSunD, uDomeSun, uLow, uHighC; uniform sampler2D uNoise; uniform vec4 uLit; uniform float uCloud;
+    fragmentShader: `varying vec3 vD; uniform vec3 uSunD, uDomeSun, uLow, uHighC; uniform sampler2D uNoise; uniform vec4 uLit; uniform float uCloud, uCloudC;
       void main() {
         vec3 d = normalize(vD); float up = max(0., d.y), s = max(0., dot(d, uSunD)); vec3 c = mix(uLow, uHighC, 1. - exp(-up * 3.6));
         vec2 p = d.xz / (up + .16), w = vec2(uLit.z * .0011, 0.); // long bands, thin at their edges, brighter towards the sun
         float a = texture2D(uNoise, p * vec2(.045, .075) + w).r * .62 + texture2D(uNoise, p * vec2(.13, .21) + w * 1.7 + .3).g * .28 + texture2D(uNoise, p * .52 + w * 2.6).b * .13;
         float k = smoothstep(1. - uCloud * .62, 1.12 - uCloud * .42, a) * smoothstep(.02, .20, up);
-        c = mix(c, mix(vec3(.86, .84, .84), vec3(1.25, 1.10, .90), .35 + .65 * s) * .95, k * .72);
+        c = mix(c, mix(vec3(.86, .84, .84), vec3(1.25, 1.10, .90), .35 + .65 * s) * .95 * uCloudC, k * .72);
         c += uDomeSun * (pow(s, 7.) * .9 + pow(s, 90.) * 3.5 + smoothstep(.99955, .9998, s) * 26.);
         gl_FragColor = vec4(c, 1.);
       }`,

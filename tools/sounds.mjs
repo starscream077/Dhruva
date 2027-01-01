@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import { read, write, filter, tidy, cut, join, loudness, seconds, forSmallSpeakers } from './sound.mjs';
 
 // Loops: the recording already joins its own end. `src/audio.js` needs .2 s more on both sides, or the join clicks.
-const LOOPS = { stream: -27, night: -28, fire: -27, river: -26, fall_far: -25, fall: -24, scrub: -24, rain: -26, rain_roof: -26, breath: -27, wind: -28, brook: -27, battle: -26, chant: -27, broom: -24, slosh: -26, stew: -27, hooves: -24, teeth: -25, sages_hum: -27, night_drone: -27, spoons: -30, village: -30 };
+const LOOPS = { stream: -27, night: -28, fire: -27, river: -26, fall_far: -25, fall: -24, scrub: -24, rain: -26, rain_roof: -26, breath: -27, wind: -28, brook: -27, battle: -26, chant: -27, broom: -24, slosh: -26, stew: -27, hooves: -24, teeth: -25, sages_hum: -27, night_drone: -27, spoons: -30, village: -30, festival: -29, herd_drinks: -27, running: -27, locusts: -26 };
 // These do not join their own end: only these seconds are used, and the end is blended into the beginning
 const JOINS = { sages_hum: [.1, 9.0, 1.2], night_drone: [2, 50, 4] };
 // Clips: loudness; then, if needed: which part to keep in seconds, a filter, how much of the fading end stays
@@ -88,6 +88,17 @@ const CLIPS = {
   harvest: { level: -24, how: 'rubberband=pitch=.79370:formant=preserved', after: 1.5 }, // it came in F: four semitones down it is in C sharp, like the tanpura (for-claude/sound/key.mjs)
   hens: { level: -27 },
   salt: { level: -29 },
+  cheer: { level: -23, after: .5 },
+  rumble: { level: -22, after: .5, small: -6 },
+  trumpet_deep: { level: -21, after: .5 },
+  millet_cracks: { level: -22, after: .5 },
+  rope_snaps: { level: -22 },
+  net_drops: { level: -22 },
+  scuffle: { level: -23 },
+  anklets: { level: -27 },
+  great_gust: { level: -18, after: .8 },
+  kabaddi_drum: { level: -24, after: .6 },
+  dance: { level: -22, how: 'rubberband=pitch=1.05946', after: 1.5 }, // it came in C: one semitone up (for-claude/sound/key.mjs)
 };
 // Thunder is put together from two real recordings of the National Park Service (public domain): one strike that rolls for half a minute, and a long far storm.
 // Two of each kind, which are heard in turn (TWICE in src/audio.js).

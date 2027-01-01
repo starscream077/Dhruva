@@ -75,7 +75,7 @@ void main() {
   vec3 sum = uSkyC * (D * (1. - back) * 1.10 * skylight(N2 * 1.07) * sky + mirror * back * smoothstep(.02, .7, sky));
 
   // sunlight that the ground throws back, and light of the lamps that has bounced
-  sum += D * cav * (uSunC * bk.y * 1.6 + LAMPC * (uLit.x * bk.w * 1.6 + uLit.y * small));
+  sum += D * cav * (uSunC * bk.y * 1.6 + LAMPC * (uLit.x * bk.w * 1.6 + uLit.y * small + lampsAt(vW, N2)));
 
   float toSun = dot(N2, uSunD);
   #ifdef SLOW
@@ -147,7 +147,7 @@ export function brass(engine, [atX, , atZ] = engine.U.uLampP.value.toArray()) {
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(.30 + .3 * pb, .9, cr);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = 1. - cr * .9;')
       .replace('#include <lights_fragment_begin>', sunlight('0.'))
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + LIGHT_END.replace('smoothstep(.02, .7, sky)', '.42'));
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + LIGHT_END.replace('smoothstep(.02, .7, sky)', '.42').replace('lampsAt(vW, gN)', '0.'));
   };
   return m;
 }

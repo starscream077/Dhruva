@@ -34,7 +34,7 @@ export function createStarWall(engine) {
         float w = .30 + .62 * pow(abs(cos(t * 3.)), 2.6) * (.86 + .14 * sin(t * 2. + vSeed * 5.)), star = smoothstep(.05, -.05, r - w * min(1., vLit * 1.25) - e * .10) * step(.01, vLit); // six rays, painted with a finger
         float dot_ = smoothstep(.20, .11, r + e * .08) * .17 * step(vSeed, 6.5), a = max(star * (.86 + .5 * e), dot_);
         if (a < .01) discard; float po; vec4 b = bakeAt(vW.xz + vN.xz * 1.5, po); vec3 D = vec3(.94, .90, .80) * RECIPROCAL_PI;
-        gl_FragColor = vec4(D * (uSkyC * skylight(vN) * pow(b.x, .72) * .85 + uSunC * (sunSoft(vW, vN) * max(0., dot(vN, uSunD)) + b.y * 1.6) + LAMPC * uLit.x * b.w * 1.6), a * .96); }`,
+        gl_FragColor = vec4(D * (uSkyC * skylight(vN) * pow(b.x, .72) * .85 + uSunC * (sunSoft(vW, vN) * max(0., dot(vN, uSunD)) + b.y * 1.6) + LAMPC * (uLit.x * b.w * 1.6 + lampsAt(vW, vN))), a * .96); }`,
   }));
   mesh.renderOrder = 3.1;
   mesh.frustumCulled = false;

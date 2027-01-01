@@ -92,7 +92,7 @@ vec3 ripe(float what, float dice, float k) { // colours: dry leaves, stalks, ear
 vec3 inTheSun(vec3 p, vec3 n, vec3 colour, float open, float thin) { // open: how much sky it sees between the others
   float po; vec4 b = bakeAt(p.xz, po); vec3 V = normalize(cameraPosition - p); float h = dot(n, uSunD), into = pow(max(0., dot(-V, uSunD)), 5.);
   float sun = sunHard(p + uSunD * .06) * smoothstep(.12, .62, open); vec3 c = colour * RECIPROCAL_PI;
-  return c * (uSkyC * skylight(normalize(n + vec3(0., .5, 0.))) * pow(b.x, .72) * 1.12 * mix(.10, 1., open * open) + uSunC * (sun * (.32 + .68 * abs(h) + thin * (.35 + 2.6 * into)) + b.y * 1.2 * open) + LAMPC * uLit.x * b.w * 1.6 * open);
+  return c * (uSkyC * skylight(normalize(n + vec3(0., .5, 0.))) * pow(b.x, .72) * 1.12 * mix(.10, 1., open * open) + uSunC * (sun * (.32 + .68 * abs(h) + thin * (.35 + 2.6 * into)) + b.y * 1.2 * open) + LAMPC * (uLit.x * b.w * 1.6 + lampsAt(p, n)) * open);
 }`;
 
 // Where somebody walked through the field. Every cell keeps which way its plants were pushed, how far, and when; the shader works out the rest,

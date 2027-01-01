@@ -19,6 +19,7 @@ uniform vec3 uSkyC;     // colour and strength of the light that comes from the 
 uniform float uAir;     // the thin mist that is everywhere; less of it on a mountain
 uniform vec2 uHigh;     // between these two heights dead leaves give way to short grass, and the path to gravel
 uniform vec2 uWaterFrom; // the stream begins at the z in x, there is none further north; and y: only so far to both sides can anything be wet from it
+uniform float uShore;   // how dull wet sand is: .22 shines; where a wide flat bed lies dry it must be higher, or all of it turns white
 uniform float uWet;     // how wet the rain has made everything under the open sky, 0 to 1
 float overWater(vec3 p) { return p.y - uWater.x - uWater.y * p.x - uWater.z * p.z; }
 float pathAt(float z) { return uPath.x * sin((z - uPath.y) * uPath.z) * smoothstep(uPathIn.x, uPathIn.y, z); }
@@ -36,13 +37,21 @@ float sunSoft(vec3 p, vec3 n) { // a smooth 4x4 filter; the graphics chip blends
   vec3 c = (uShadowM * vec4(p + n * .035, 1.)).xyz; if (any(greaterThan(abs(c.xy - .5), vec2(.495)))) return .3; float z = c.z - .0007;
   vec2 t = c.xy * uSh - .5, i = floor(t) + .5, f = fract(t), wa = 2. - f, wb = 1. + f, a = (i - 1. + 1. / wa) / uSh, b = (i + 1. + f / wb) / uSh;
   return (wa.x * wa.y * texture(uShadow, vec3(a, z)) + wb.x * wa.y * texture(uShadow, vec3(b.x, a.y, z)) + wa.x * wb.y * texture(uShadow, vec3(a.x, b.y, z)) + wb.x * wb.y * texture(uShadow, vec3(b, z))) / 9.; }
+// The light of many small flames, torches and lamps, written into a picture of the ground (engine/lamplight.js). uLamps: its corner x, z, metres, and how strong; 0 where there are none
+uniform sampler2D uLampMap; uniform vec4 uLamps;
+float lampsAt(vec3 p, vec3 n) {
+  if (uLamps.w <= 0.) return 0.;
+  vec2 g = (p.xz - uLamps.xy) / uLamps.z; if (any(greaterThan(abs(g - .5), vec2(.49)))) return 0.;
+  float a = textureLod(uLampMap, g, 0.).r; if (a < .004) return 0.;
+  vec2 to = vec2(textureLod(uLampMap, g + vec2(.009, 0.), 0.).r, textureLod(uLampMap, g + vec2(0., .009), 0.).r) - a; // where it gets brighter, there the flame is
+  float up = max(0., p.y - 1.3); return a * a * 4. * uLamps.w * (.30 + .85 * max(0., dot(n, normalize(vec3(to.x, .012 + a * .05, to.y) + vec3(0., 1e-5, 0.))))) / (1. + .9 * up * up) * mix(1., smoothstep(.5, -.1, n.y), smoothstep(.2, .7, up)); } // and no light on top of the roofs
 // baked light on the ground: x open sky, y sun bounce, z sees the lamp, w lamp bounce ; second value: small lamps
 vec4 bakeAt(vec2 xz, out float po) { vec2 g = clamp((xz - uG.xy) / uG.z, .004, .996); vec3 a = texture2D(uBakeG, vec2(g.x, g.y * .5)).rgb, b = texture2D(uBakeG, vec2(g.x, g.y * .5 + .5)).rgb; po = b.y * b.y * 4.; return vec4(a.x * a.x * 2., a.y * a.y * .35, mix(a.z, 1., uRoams), b.x * b.x * 1.2 * (1. - uRoams)); }
 `;
 export const LIGHT_END = /* glsl */`
 { vec3 D = material.diffuseColor * RECIPROCAL_PI; float sky = pow(vBk.x, .72) * 1.12 * cav * smoothstep(-.015, .075, vBk.x);
   reflectedLight.indirectDiffuse *= sky * uSkyC; reflectedLight.indirectSpecular *= smoothstep(.02, .7, sky) * uSkyC;
-  reflectedLight.indirectDiffuse += D * cav * (uSunC * vBk.y * 1.6 + LAMPC * (uLit.x * vBk.w * 1.6 + uLit.y * vPo));
+  reflectedLight.indirectDiffuse += D * cav * (uSunC * vBk.y * 1.6 + LAMPC * (uLit.x * vBk.w * 1.6 + uLit.y * vPo + lampsAt(vW, gN)));
   vec3 L = uLampP - vW; float d2 = dot(L, L); vec3 l = L / sqrt(d2);
   IncidentLight q; q.color = LAMPC * uLit.x * vBk.z * (1. / max(d2, .10) + uLampFar / (d2 + 9.)); q.direction = (viewMatrix * vec4(l, 0.)).xyz; q.visible = true;
   RE_Direct(q, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
@@ -104,7 +113,7 @@ vec2 sx = dFdx(r) * 2.1, sy = dFdy(r) * 2.1; float over = overWater(vW);
 if (uWater.w > 0. && over < .40 && vW.z > uWaterFrom.x && abs(vW.x) < uWaterFrom.y) { // sand and fine gravel along the stream, dark where it is wet
   float bank = smoothstep(.27, .09, over + .22 * (q2.b - .5)), soak = smoothstep(.17, .03, over + .08 * (q2.r - .5));
   vec3 G = textureGrad(tMn, r * 2.1, sx, sy).xyz; float grain = clamp(q2.b * .5 + dot(textureGrad(tC, r * 2.1, sx, sy).rgb, vec3(.9)) * 1.1, 0., 1.); vec3 sand = mix(vec3(.075, .056, .036), vec3(.27, .22, .155), grain) * (.75 + .5 * q.g);
-  al = mix(al, sand, bank); N2 = normalize(mix(N2, normalize(N + vec3(G.x - .5, 0., .5 - G.y) * 1.6), bank)); cav = mix(cav, .7 + .4 * grain, bank); rgh = mix(rgh, .9, bank); al *= 1. - .55 * soak; rgh = mix(rgh, .22, soak); }
+  al = mix(al, sand, bank); N2 = normalize(mix(N2, normalize(N + vec3(G.x - .5, 0., .5 - G.y) * 1.6), bank)); cav = mix(cav, .7 + .4 * grain, bank); rgh = mix(rgh, .9, bank); al *= 1. - .55 * soak; rgh = mix(rgh, uShore, soak); if (uShore > .3) { float under = smoothstep(.06, -.16, over); rgh = mix(rgh, .95, under); al *= 1. - .62 * under; } }
 #ifdef YARD // trodden earth under the leaves of a yard. tYard: which way the broom went (red, green), how much still lies there (blue), how much of this is yard (alpha)
 { vec4 y = yd; al = mix(al, al * vec3(1.42, 1.02, .68), y.a); trodden = y.a * .75;
   float bare = y.a * smoothstep(.60, .30, y.b + .55 * (h - .30) + .30 * (q2.g - .5)), clean = bare * smoothstep(.35, .02, y.b); vec2 went = y.rg * 2. - 1.;
@@ -161,6 +170,7 @@ void main() {
       float po; vec4 b = bakeAt(p.xz, po); vec3 L = uLampP - p; float l2 = dot(L, L), up = (p.y - uLampP.y) / max(.6, length(L.xz)), vis = b.z * smoothstep(uLampLid.x, uLampLid.y, up) * step(uLampEnd, p.z);
       if (abs(p.x) < uRoom.x && p.z > uRoom.y && p.z < uRoom.z) vis = p.y < uRoom.w ? 1. : 0.; vis = mix(vis, 1., uRoams); Li += LAMPC * uLit.x * .062 * uLampLid.z * vis / (l2 + .35) + LAMPC * uLit.y * po * .020 * exp(-abs(p.y - 1.) * 1.1);
     }
+    if (uLamps.w > 0.) Li += LAMPC * lampsAt(p, vec3(0., 1., 0.)) * .035;
     float e = exp(-den * dt); S += T * Li * (1. - e) * 5.0; T *= e;
   }
   gl_FragColor = vec4(S, T);

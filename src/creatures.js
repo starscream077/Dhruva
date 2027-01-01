@@ -522,13 +522,15 @@ export function createLyingDeer(engine, { rest, cloth, shape }) {
 // Bent in the graphics chip like the deer. `shape` in metres, in the model's own space, looking along +z:
 //   mid, fore, hind, hip, belly, knee, swing, pace: as for the deer
 //   trunk: [x, y, z, length] where it leaves the face, hanging straight down      ear: how far from the middle the ears begin
+//   size: a grown one is the same shape, so many times as large; `shape` stays in the metres of the small one
 //   neck: z where the head begins to turn      mud: five points [x, y, z] on the skin with patches of mud
 const PATCH = .265; // radius of a patch of mud
-export function createElephant(engine, { stand, shape, sound }) {
+export function createElephant(engine, { stand, shape, sound, size = 1 }) {
   const f = n => n.toFixed(4), number = names => Object.fromEntries(names.map(n => [n, { value: 0 }]));
   const u = number(['uStep', 'uWalk', 'uLook', 'uLift', 'uSwing', 'uFlap', 'uTail', 'uBreath', 'uShift']);
   const uMud = { value: [1, 1, 1, 1, 1] }, uSoaked = { value: 0 }, uMudAt = { value: shape.mud.map(p => new THREE.Vector3(...p)) };
-  const seat = belong(stand, engine.U, { radius: .85 }), group = new THREE.Group(), [tx, ty, tz, long] = shape.trunk;
+  const seat = belong(stand, engine.U, { radius: .85 * size }), group = new THREE.Group(), [tx, ty, tz, long] = shape.trunk;
+  stand.scale.setScalar(size);
   group.add(stand, seat.shade);
   group.visible = false;
   stand.traverse(o => { o.frustumCulled = false; });
@@ -571,10 +573,15 @@ export function createElephant(engine, { stand, shape, sound }) {
     return { out, up, aside, points: near.filter(([, w]) => w.dot(out) > .25).map(([q, w]) => ({ a: q.dot(aside), b: q.dot(up), c: q.dot(out), n: w })) };
   });
   const at = new THREE.Vector3(), path = [], tip = new THREE.Vector3();
-  let time = 0, turn = 0, speed = 0, step = 0, look = 0, lift = 0, wantedLift = 0, spraying = -1, ear = 0, wantedEar = 0, tail = 0, done = null, busy = null, joy = 0, pace = .75;
-  const local = (x, y, z, out) => out.set(at.x + x * Math.cos(turn) + z * Math.sin(turn), at.y + y, at.z - x * Math.sin(turn) + z * Math.cos(turn));
-  return {
+  let time = 0, turn = 0, speed = 0, step = 0, look = 0, lift = 0, wantedLift = 0, spraying = -1, ear = 0, wantedEar = 0, tail = 0, done = null, busy = null, joy = 0, pace = .75, fear = 0, meal = Math.random() * 5;
+  const feeds = () => { const long = beast.mood === 'drinks' ? 5.2 : 3.9, k = ((time + meal) % long) / long; return k < .48 ? -.30 : k < .92 ? 2.75 : .4; }; // down, up to the mouth, and a pause
+  const local = (x, y, z, out) => out.set(at.x + (x * Math.cos(turn) + z * Math.sin(turn)) * size, at.y + y * size, at.z + (z * Math.cos(turn) - x * Math.sin(turn)) * size);
+  const beast = {
     group, at, mud: uMud.value, wet: uSoaked,
+    mood: '',                      // 'eats': her trunk goes to the ground and to her mouth; 'drinks': the same, more slowly
+    fears: 0,                      // 1: she spreads her ears
+    get speed() { return speed; },
+    halts() { path.length = 0; done = null; }, // stays where she is
     get turn() { return turn; },
     get spraying() { return spraying >= 0; },
     appear(x, y, z, facing) { at.set(x, y, z); turn = facing; speed = joy = 0; spraying = -1; path.length = 0; group.visible = true; },
@@ -610,7 +617,7 @@ export function createElephant(engine, { stand, shape, sound }) {
       const goal = path[0], towards = Math.atan2(eye.x - at.x, eye.z - at.z);
       if (goal) {
         const dx = goal[0] - at.x, dz = goal[1] - at.z, heading = Math.atan2(dx, dz), off = Math.abs(Math.atan2(Math.sin(heading - turn), Math.cos(heading - turn)));
-        turn = turnTo(turn, heading, dt * (1.1 + .5 * (pace - .75)));
+        turn = turnTo(turn, heading, dt * (1.1 + .5 * (pace - .75)) / Math.sqrt(size));
         wanted = off > .9 && pace < 2 ? .15 : pace;
         if (Math.hypot(dx, dz) < .25) { path.shift(); if (!path.length) { const then = done; done = null; then?.(); } }
       } else if (spraying >= 0) turn = turnTo(turn, towards, dt * .9);
@@ -618,11 +625,11 @@ export function createElephant(engine, { stand, shape, sound }) {
       at.x += Math.sin(turn) * speed * dt;
       at.z += Math.cos(turn) * speed * dt;
       at.y = floorAt(at.x, at.z);
-      step = (step + speed * dt / (shape.pace * (1 + .28 * Math.max(0, speed - .75)))) % 1; // longer steps when she runs
+      step = (step + speed * dt / (shape.pace * size * (1 + .28 * Math.max(0, speed - .75)))) % 1; // longer steps when she runs
       const side = Math.atan2(Math.sin(towards - turn), Math.cos(towards - turn));
       look += (clamp(goal ? 0 : side, -.62, .62) - look) * (1 - Math.exp(-dt * 2.2));
       joy = Math.max(0, joy - dt);
-      wantedLift = joy > 0 ? 1.1 + .9 * Math.sin(time * 5) : .22 + .16 * Math.sin(time * .7);
+      wantedLift = joy > 0 ? 1.1 + .9 * Math.sin(time * 5) : beast.mood && speed < .2 ? feeds() : .22 + .16 * Math.sin(time * .7);
       if (spraying >= 0) { // draws breath, throws the trunk up, and blows
         const before = spraying;
         spraying += dt;
@@ -634,20 +641,22 @@ export function createElephant(engine, { stand, shape, sound }) {
       if (Math.random() < dt * (joy > 0 ? 3 : .45)) wantedEar = 1;
       ear += (wantedEar - ear) * (1 - Math.exp(-dt * 10));
       if (ear > .9) wantedEar = 0;
+      fear += (beast.fears - fear) * (1 - Math.exp(-dt * 5));
       if (Math.random() < dt * .4) tail = 1;
       tail *= Math.exp(-dt * 1.4);
       u.uStep.value = step;
-      u.uWalk.value = Math.min(1, speed / .6);
+      u.uWalk.value = Math.min(1, speed / (.6 * Math.sqrt(size)));
       u.uLook.value = look;
       u.uLift.value = lift;
       u.uSwing.value = .22 * Math.sin(time * 1.1) * (1 - Math.min(1, Math.abs(lift - .2)));
-      u.uFlap.value = ear;
+      u.uFlap.value = Math.max(ear, fear);
       u.uTail.value = tail * Math.sin(time * 9);
       u.uBreath.value = .010 * Math.sin(time * 1.9);
       u.uShift.value = .018 * Math.sin(time * .55) * (1 - u.uWalk.value);
       seat.place(at.x, at.y, at.z, turn);
     },
   };
+  return beast;
 }
 
 // ---------- the cow ----------

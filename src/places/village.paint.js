@@ -74,7 +74,7 @@ export function makePaintings(engine) {
         ${LIB} ${SKYLIGHT}
         void main() { float a = texture2D(map, vU).a; a *= .55 + .45 * smoothstep(.30, .55, nz(vW.xz * .8 + vW.y * 1.3).r); vec2 off = vW.xz - uBare.xy; if (dot(off, off) < 1.4) a *= 1. - smoothstep(.05, -.04, abs(dot(off, uBare.zw)) - uBareTo.x) * smoothstep(-.04, .05, vW.y - uBareTo.y) * smoothstep(.05, -.04, vW.y - uBareTo.z); // one piece of one wall was left free
           if (a < .02) discard; float po; vec4 b = bakeAt(vW.xz + vN.xz * 1.5, po); vec3 D = vec3(.94, .90, .80) * RECIPROCAL_PI;
-          gl_FragColor = vec4(D * (uSkyC * skylight(vN) * pow(b.x, .72) * .85 + uSunC * (sunSoft(vW, vN) * max(0., dot(vN, uSunD)) + b.y * 1.6) + LAMPC * uLit.x * b.w * 1.6), a * .94); }`,
+          gl_FragColor = vec4(D * (uSkyC * skylight(vN) * pow(b.x, .72) * .85 + uSunC * (sunSoft(vW, vN) * max(0., dot(vN, uSunD)) + b.y * 1.6) + LAMPC * (uLit.x * b.w * 1.6 + lampsAt(vW, vN))), a * .94); }`,
     }));
     mesh.renderOrder = 3; mesh.frustumCulled = false;
     group.add(mesh);
