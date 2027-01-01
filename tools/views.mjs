@@ -76,6 +76,21 @@ export const VIEWS = {
     names: [1.0, 1.62, -7.0, 4.6, 1.0, -12.0],
     cook: [-12.96, 1.02, -10.64, -13.9, .55, -9.9, 'cook'],
     meal: [-12.13, .84, -11.25, -14.1, .62, -9.85, 'meal'],
+    games: [-8.6, 1.62, 8.6, -2, .9, 5.4, 'games'],
+    match: [0, 1.62, 9.9, 0, 1.0, 3, 'match'],
+  },
+  visitors: { // the village by night: elephants, and then riders
+    field: [2.0, 1.62, 11.4, 7, 1.3, 18, 'herd'],
+    torches: [-3.0, 1.62, 12.2, 6, 1.3, 11, 'herd'],
+    lane: [-.5, 1.62, 1.6, 0, 1.3, -9, 'riders'],
+    grain: [4.0, 1.62, 1.2, 9.5, 1.0, 5.2, 'riders'],
+  },
+  lamps: { // the darkest night of autumn, and the morning after it
+    path: [.9, 1.62, 18.5, 0, 1.5, 0],
+    circle: [0, 1.62, 9.4, 0, 1.3, 0],
+    lane: [.2, 1.62, -3.5, 0, 1.3, -14],
+    swarm: [0, 1.62, 8.6, 0, 2.6, -12, 'eats'],
+    leaves: [-11.3, 1.62, -8.3, -8.8, 1.35, -8.4, 'leaves'],
   },
   snare: { // the camp again, one day later
     grey: [-.1, 1.65, 13.2, -.2, 1.4, -4, 'grey'],

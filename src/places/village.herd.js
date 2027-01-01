@@ -157,8 +157,8 @@ export async function createHerd(ctx, { root, people, director, touch, names, mi
       const [z, far] = DRINKS[i], x = W.riverX(z) - W.riverHalf(z) * far - .15 * h.size, { at } = h.beast;
       later(.4 + i * 1.3, () => h.beast.walk([...at.z > z + 4 ? [[26.1, lerp(at.z, z, .35)]] : [], [x - .9, lerp(at.z, z, .82)], [x - .3, z], [x, z + .03]], () => { h.beast.mood = 'drinks'; h.there = true; sound.play('splash', .35, 0, undefined, undefined, side(x, z)); }, 1.55));
     });
-    later(13, () => { if (calf.there) { calf.beast.mood = ''; calf.beast.walk([[player.x + (calf.beast.at.x - player.x) * .35, player.z + (calf.beast.at.z - player.z) * .35]], () => calf.beast.rejoice(3), .8); } }); // she comes back to him once more
-    later(21, over);
+    later(15, () => { if (calf.there) { calf.beast.mood = ''; calf.beast.walk([[player.x + (calf.beast.at.x - player.x) * .35, player.z + (calf.beast.at.z - player.z) * .35]], () => calf.beast.rejoice(3), .8); } }); // she comes back to him once more
+    later(24, over);
   }
   function over() { go('over'); api.ended?.(); }
 

@@ -26,7 +26,7 @@ const AGAIN = 20;                                  // seconds until he says the 
 
 export function createNames(ctx, { people, director, touch, free, full }) {
   const { engine, player, hud } = ctx, { camera } = engine, { later } = director, head = new THREE.Vector3(), ahead = new THREE.Vector3(), v = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(), all = [...Object.keys(WHO), 'old_woman'];
-  const knows = name => !!WHO[name] && hasDone(WHO[name].deed);
+  const HER = { deed: 'metAnna', name: 'Anna' }, of = name => name === 'old_woman' ? HER : WHO[name], knows = name => !!of(name) && hasDone(of(name).deed);
   let talks = null, hands = 0, seen = null, glimpse = 0, said = {}, told = false, learned = null, asked = 0, wish = null, waits = 0;
 
   function find(far, straight) { // the one he looks at most directly
@@ -63,6 +63,7 @@ export function createNames(ctx, { people, director, touch, free, full }) {
     onLearned(run) { learned = run; },
     // somebody tells his name without having been asked
     tells(name, then) { people[name].greets(2.0); learn(name); said[name] = director.clock; later(.9, () => converse(name, WHO[name].gives ?? [], then)); },
+    knowsHer() { told = true; }, // on the last morning he asks in another way
     folds(seconds) { if (!full()) hands = seconds; }, // his own hands, if they are free
     // gives back whether there was somebody
     press() {
@@ -73,7 +74,7 @@ export function createNames(ctx, { people, director, touch, free, full }) {
       const person = people[name];
       if (name === 'old_woman') {
         api.folds(1.8);
-        if (told) { person.nod(); return true; }
+        if (told || knows(name)) { person.nod(); return true; }
         told = true; talks = name; turnsTo(name);
         converse(name, ['3c05', '3c06'], () => ends(name, 2.5));
         return true;
@@ -124,7 +125,7 @@ export function createNames(ctx, { people, director, touch, free, full }) {
       v.setFromMatrixPosition(people[seen].bones.head.matrixWorld);
       v.y += .34;
       v.project(camera);
-      if (v.z < 1) hud.name(WHO[seen].name, v.x, v.y, smooth(0, 1, glimpse)); else hud.name('');
+      if (v.z < 1) hud.name(of(seen).name, v.x, v.y, smooth(0, 1, glimpse)); else hud.name('');
     } else hud.name('');
   }
   // he folds his own hands

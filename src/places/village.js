@@ -17,6 +17,7 @@ import { createSolid } from '../solid.js';
 import { makeMillet, makeStraws } from '../engine/millet.js';
 import { makePaintings, makeCloths } from './village.paint.js';
 import { createDay, DAY_SOUNDS, DAY_MODELS } from './village.day.js';
+import { createFeast, FEAST_SOUNDS, FEAST_MODELS } from './village.feast.js';
 import { createNights, NIGHT_SOUNDS, NIGHT_MODELS } from './village.nights.js';
 import { BED } from './village.meal.js';
 
@@ -28,6 +29,7 @@ const TEXTURES = {
 const ALWAYS = ['forest', 'tanpura', 'steps', 'stream'], SCENES = {
   village: { create: createDay, sounds: [...ALWAYS, ...DAY_SOUNDS], models: DAY_MODELS },
   visitors: { create: createNights, sounds: [...ALWAYS, ...NIGHT_SOUNDS], models: NIGHT_MODELS, arrows: true }, // arrows: what they meet has to be known
+  lamps: { create: createFeast, sounds: [...ALWAYS, ...FEAST_SOUNDS], models: FEAST_MODELS },
 };
 const START_Z = 33;
 const SHADOWS = { middle: [-1, 0, -4], left: -31, right: 31, bottom: -19, top: 24, near: 1, far: 125, distance: 66 };
@@ -39,7 +41,8 @@ const DUSK = { sun: [1.5, .72, .42], sky: [.34, .35, .50], tint: [.20, .17, .21]
 const DAWN = { sun: [7.2, 5.3, 3.5], sky: [.70, .77, .92], tint: [.42, .40, .36], top: [.30, .48, .82], glow: [.50, .30, .15], mist: [.38, .39, .40], low: [.72, .55, .42], high: [.17, .32, .60], warmth: .34, exposure: .98 }; // the sun is hardly up, and it is cold
 const LATE = { sun: [13.0, 7.4, 3.3], sky: [.82, .76, .78], tint: [.46, .36, .26], top: [.30, .42, .70], glow: [.58, .28, .08], mist: [.42, .32, .22], low: [.70, .42, .21], high: [.15, .26, .52], warmth: .55, exposure: .94 }; // the long golden end of an afternoon
 const NIGHT = { sun: [.62, .88, 1.38], sky: [.150, .205, .330], tint: [.075, .105, .175], top: [.018, .032, .070], glow: [.022, .036, .060], mist: [.026, .038, .064], low: [.020, .031, .058], high: [.0050, .0095, .0250], warmth: .10, exposure: 1.55, stars: 1.7, clouds: .050 }; // a little moon
-const HOURS = { day: DAY, dusk: DUSK, dawn: DAWN, late: LATE, night: NIGHT }, TURNS = .30; // how quickly one becomes the other, when nobody has slept in between
+const FEAST = { sun: [.030, .040, .070], sky: [.095, .115, .200], tint: [.030, .042, .075], top: [.008, .014, .034], glow: [0, 0, 0], mist: [.015, .018, .032], low: [.0110, .0150, .0320], high: [.0024, .0044, .0135], warmth: .45, exposure: 1.95, stars: 6.0, clouds: .010 }; // no moon at all, only stars and lamps
+const HOURS = { day: DAY, dusk: DUSK, dawn: DAWN, late: LATE, night: NIGHT, feast: FEAST }, TURNS = .30; // how quickly one becomes the other, when nobody has slept in between
 
 let here = null; // everything that exists only while the player is in this place
 
@@ -189,7 +192,7 @@ export default {
   goal: () => here.day.goal(),
   get tale() { return here.day.tale; },
   where: () => here.day.where(),
-  fireflies: () => here.day.hour === 'night', // by day the wind shows the way
+  fireflies: () => ['night', 'feast'].includes(here.day.hour), // by day the wind shows the way
 
   light(ctx, time) {
     const { size, look } = ctx.pipeline, { U, sun } = ctx.engine, now = here.hour, to = HOURS[here.day.hour], k = here.cut ? 1 : 1 - Math.exp(-clamp(time - here.litAt, 0, .1) * TURNS);
@@ -206,7 +209,7 @@ export default {
     here.stars.shine.value = now.stars; here.stars.time.value = time; here.stars.turn.value = time * .002; here.stars.dots.visible = now.stars > .01;
     here.day.light(size.height);
     look.warmth.value = now.warmth;
-    look.exposure.value = now.exposure;
+    look.exposure.value = now.exposure * (here.day.dims ?? 1);
   },
 
   sift(all) { here.flocks.sift(all); here.day.sift(); },

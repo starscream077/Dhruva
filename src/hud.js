@@ -20,7 +20,7 @@ export function createHud({ settings, phone }) {
   const $ = id => document.getElementById(id);
   const action = $('action'), voice = $('voice'), ring = action.querySelector('.ring'), icon = action.querySelector('.icon path');
   const word = action.querySelector('.word'), voiceWord = voice.querySelector('.word');
-  const aimDot = $('aim'), heardBox = $('heard');
+  const aimDot = $('aim'), heardBox = $('heard'), stepBoxes = $('steps').children, stepped = [-1, -1];
   const cueBox = $('cue');
   let aimed = -1, cued = '';
   const hintBox = $('hint'), subtitleBox = $('subtitle'), nameBox = $('name');
@@ -196,13 +196,25 @@ export function createHud({ settings, phone }) {
       if (share >= 0) aimDot.style.setProperty('--open', (1 - share) ** 1.5);
     },
 
+    // steps to the left and to the right, in a dance: a ring for each that closes, from 0 to 1; -1 is none
+    steps(left, right) {
+      [left, right].forEach((share, i) => {
+        if (share === stepped[i]) return;
+        const box = stepBoxes[i];
+        if ((share < 0) !== (stepped[i] < 0)) box.classList.toggle('show', share >= 0);
+        box.classList.toggle('full', share > .90);
+        stepped[i] = share;
+        if (share >= 0) box.style.setProperty('--open', 1 - share);
+      });
+    },
+
     // he was struck: the edges of the picture grow dark and clear again
     hurt(much) { const edge = $('hurt'); edge.style.transition = 'none'; edge.style.opacity = much; void edge.offsetWidth; edge.style.transition = ''; edge.style.opacity = 0; },
 
     // a short buzz for a useful press
     buzz(ms = 12) { if (phone) navigator.vibrate?.(ms); },
 
-    clear() { lesson = null; hud.cue(''); hud.hideHint(); hud.hideSubtitle(); hud.setAction(null); hud.openVoice(false); hud.onlyAction(false); hud.aim(-1); hud.endAsking(); hud.name(''); },
+    clear() { lesson = null; hud.cue(''); hud.hideHint(); hud.hideSubtitle(); hud.setAction(null); hud.openVoice(false); hud.onlyAction(false); hud.aim(-1); hud.steps(-1, -1); hud.endAsking(); hud.name(''); },
   };
   function answer(i) {
     const then = choose;

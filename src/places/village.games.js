@@ -21,11 +21,29 @@ const SEEN = 8.2, TREE = [-10.0, 4.6];                                 // metres
 const BROOM = 1.88;
 const FREE = { sleeps: 'Somebody has put a shawl over me. It is not mine.', free: 'It is morning, and everybody is up already. Something heavy is being carried over there by the granary.', sack: 'Bhima is carrying a sack. It looks heavier than he is.', follows: 'Bhima wants to show me something on the threshing floor.', plays: 'We are playing kabaddi. One breath, touch a man, and home.', rests: 'I have played enough, and I can play once more. The big tree has shade.' };
 
-function makeSack() { // a full sack of grain, tied at the top, standing on its foot
-  const points = [[0, 0], [.17, .005], [.225, .06], [.245, .17], [.235, .32], [.20, .44], [.12, .52], [.055, .555], [.060, .575], [.11, .635], [.075, .645], [0, .60]].map(p => new THREE.Vector2(...p)), g = new THREE.LatheGeometry(points, 22), p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = Math.atan2(z, x), k = 1 + .035 * Math.sin(a * 3 + y * 7) + .05 * smooth(.38, .56, y) * Math.sin(a * 9) + .03 * noise(x * 7, y * 7, z * 7); p.setXYZ(i, x * k, y, z * k * .88); }
+let weave = null;
+function jute() { // coarse threads, a darker seam, and a stain or two
+  if (weave) return weave;
+  const canvas = document.createElement('canvas'), c = canvas.getContext('2d');
+  canvas.width = canvas.height = 128;
+  c.fillStyle = '#9c7a4c'; c.fillRect(0, 0, 128, 128);
+  for (let y = 0; y < 128; y += 4) for (let x = 0; x < 128; x += 4) { const k = ((x + y) / 4) % 2; c.fillStyle = `rgba(${k ? '60,38,16' : '235,205,150'},${.16 + .16 * Math.abs(Math.sin(x * 12.9 + y * 78.2))})`; c.fillRect(x, y, k ? 4 : 3, k ? 3 : 4); }
+  c.fillStyle = 'rgba(50,28,10,.45)'; c.fillRect(60, 0, 3, 128);
+  weave = new THREE.CanvasTexture(canvas);
+  weave.wrapS = weave.wrapT = THREE.RepeatWrapping; weave.repeat.set(5, 4); weave.colorSpace = THREE.SRGBColorSpace;
+  return weave;
+}
+function makeSack() { // a full sack of grain, standing on its foot, tied at the top with a cord
+  const points = [[0, 0], [.19, .004], [.235, .035], [.250, .11], [.246, .20], [.238, .30], [.215, .39], [.165, .455], [.095, .495], [.046, .515], [.042, .530], [.062, .560], [.098, .605], [.108, .640], [.085, .630], [0, .585]].map(p => new THREE.Vector2(...p)), g = new THREE.LatheGeometry(points, 30), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = Math.atan2(z, x), high = smooth(.34, .50, y), frill = smooth(.53, .62, y), low = smooth(.30, .05, y);
+    const k = 1 + .075 * Math.cos(a * 2 + .6) * (1 - high) + .035 * Math.sin(a * 5 + y * 9) * (1 - high) + .16 * high * (1 - frill) * Math.sin(a * 11) * smooth(.52, .40, y) + .22 * frill * Math.sin(a * 7 + 1) + .05 * noise(x * 9, y * 8, z * 9) + .05 * low * Math.cos(a * 4); // it leans on itself, and the cloth is gathered under the cord
+    p.setXYZ(i, x * k + .030 * smooth(.1, .5, y), y - .016 * (1 - high) * Math.sin(a * 3 + 1) * smooth(.02, .2, y), z * k * .84);
+  }
   g.computeVertexNormals();
-  return new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: new THREE.Color(.34, .235, .130), roughness: 1, metalness: 0 }));
+  const group = new THREE.Group(), cord = new THREE.TorusGeometry(.050, .0085, 6, 20).rotateX(Math.PI / 2).scale(1.05, 1.4, .92).translate(.030, .522, 0);
+  group.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: jute(), color: new THREE.Color(.62, .56, .48), roughness: 1, metalness: 0 })), new THREE.Mesh(cord, new THREE.MeshStandardMaterial({ color: new THREE.Color(.13, .075, .035), roughness: 1, metalness: 0 })));
+  return group;
 }
 export { makeSack };
 

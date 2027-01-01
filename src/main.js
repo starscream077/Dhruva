@@ -25,6 +25,7 @@ import * as LAST from './scroll.last.js';
 import * as ROAD from './scroll.road.js';
 import * as HARVEST from './scroll.harvest.js';
 import * as FLAME from './scroll.flame.js';
+import * as NORTH from './scroll.north.js';
 import { SCENES, sceneById, sceneAfter, askedScene, askedMode, trial, latest, target, describe, goOnWith, newJourney, playAgain, playing, reach, finished, rests, createSay } from './story.js';
 import { fillScreen, keepAwake, letSleep, toggleFullScreen, whenScreenShrinks, isPhone, isApple, isInstalled } from './screen.js';
 import ashram from './places/ashram.js';
@@ -78,8 +79,8 @@ async function start() {
   const tour = createStoryMode({ player, things, hud, input, camera, settings, phone, isOn: () => (STORY_READY || trial) && settings.mode === 'story' });
   const marker = makeMarker(engine);
   scene.add(marker.dot);
-  const tools = { engine, sound, hud, say, calm }, books = { first: createScroll(tools, FIRST), war: createScroll(tools, WAR), last: createScroll(tools, LAST), road: createScroll(tools, ROAD), harvest: createScroll(tools, HARVEST), flame: createScroll(tools, FLAME) };
-  const closing = scroll => scroll === books.last || scroll === books.flame; // the scrolls that end a chapter (`last` in story.js)
+  const tools = { engine, sound, hud, say, calm }, books = { first: createScroll(tools, FIRST), war: createScroll(tools, WAR), last: createScroll(tools, LAST), road: createScroll(tools, ROAD), harvest: createScroll(tools, HARVEST), flame: createScroll(tools, FLAME), north: createScroll(tools, NORTH) };
+  const ends = [books.last, books.flame, books.north], closing = scroll => ends.includes(scroll); // the scrolls that end a chapter (`last` in story.js)
   let scroll = books.first; // the one that is shown, or was shown last
   const ctx = { engine, pipeline, sound, player, things, hud, input, settings, say, phone, calm, progress, rest, goTo, film, wipe, finish, safe, tour, at: null, bits: 0 };
   const asked = askedScene();
@@ -295,7 +296,7 @@ async function start() {
     backToTitle();
     letSleep();
     page.add('ended');
-    $('end').querySelector('p').textContent = `End of the ${['first', 'second'][chapter - 1] ?? 'last'} scroll.`;
+    $('end').querySelector('p').textContent = `End of the ${['first', 'second', 'third'][chapter - 1] ?? 'last'} scroll.`;
     const on = !trial && wayOn(); // the next chapter, if it is open already
     $('next-chapter').hidden = !on;
     if (on) $('next-chapter').textContent = `Go on to Chapter ${on.scene.chapter}`;
@@ -406,7 +407,7 @@ async function start() {
       sound.only(scene.silent ? {} : { forest: .35 }, 2);
       sound.letsGo();
       place.leave(ctx);
-      if (!scene.last) { books.last.free(place.sounds); books.flame.free(place.sounds); }
+      if (!scene.last) ends.forEach(book => book.free(place.sounds));
       await open(next, scene);
       sound.forget(before.filter(name => !next.sounds.includes(name)));
       place.cameraJumped();
@@ -432,8 +433,7 @@ async function start() {
     sound.hush();
     sound.only(place.bed ?? BED, 2);
     if (paper) paintIsGone();
-    books.last.free(place.sounds);
-    books.flame.free(place.sounds);
+    ends.forEach(book => book.free(place.sounds));
     if (scroll !== books.first) { scroll.free(place.sounds); scroll = books.first; }
     paint = 0;
     mist = null;

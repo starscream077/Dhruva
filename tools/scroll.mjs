@@ -41,6 +41,8 @@ const PANELS = {
   // the road to the village
   c3a: { traveller: { box: [300, 180, 524, GROUND] } },
   c3b: { traveller: { box: [460, 180, 650, GROUND] }, people: { box: [856, 200, 1180, GROUND] } },
+  // and on from there
+  c3c: { traveller: { box: [288, 180, 534, GROUND] } },
 };
 const walls = (n, i) => n === 's0c' && i % W > 1150; // the spider hangs on a red wall, not on cloth
 const FLOW = ['s0g'];                          // panels where the picture itself, not cloth, lies behind the figure

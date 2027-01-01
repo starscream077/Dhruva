@@ -45,6 +45,7 @@ float lampsAt(vec3 p, vec3 n) {
   float a = textureLod(uLampMap, g, 0.).r; if (a < .004) return 0.;
   vec2 to = vec2(textureLod(uLampMap, g + vec2(.009, 0.), 0.).r, textureLod(uLampMap, g + vec2(0., .009), 0.).r) - a; // where it gets brighter, there the flame is
   float up = max(0., p.y - 1.3); return a * a * 4. * uLamps.w * (.30 + .85 * max(0., dot(n, normalize(vec3(to.x, .012 + a * .05, to.y) + vec3(0., 1e-5, 0.))))) / (1. + .9 * up * up) * mix(1., smoothstep(.5, -.1, n.y), smoothstep(.2, .7, up)); } // and no light on top of the roofs
+float lampGlow(vec3 p) { float a = textureLod(uLampMap, clamp((p.xz - uLamps.xy) / uLamps.z, .01, .99), 0.).r, up = max(0., p.y - 1.3); return a * a * 4. * uLamps.w / (1. + .9 * up * up); } // the same for the air, with one reading instead of three
 // baked light on the ground: x open sky, y sun bounce, z sees the lamp, w lamp bounce ; second value: small lamps
 vec4 bakeAt(vec2 xz, out float po) { vec2 g = clamp((xz - uG.xy) / uG.z, .004, .996); vec3 a = texture2D(uBakeG, vec2(g.x, g.y * .5)).rgb, b = texture2D(uBakeG, vec2(g.x, g.y * .5 + .5)).rgb; po = b.y * b.y * 4.; return vec4(a.x * a.x * 2., a.y * a.y * .35, mix(a.z, 1., uRoams), b.x * b.x * 1.2 * (1. - uRoams)); }
 `;
@@ -170,7 +171,7 @@ void main() {
       float po; vec4 b = bakeAt(p.xz, po); vec3 L = uLampP - p; float l2 = dot(L, L), up = (p.y - uLampP.y) / max(.6, length(L.xz)), vis = b.z * smoothstep(uLampLid.x, uLampLid.y, up) * step(uLampEnd, p.z);
       if (abs(p.x) < uRoom.x && p.z > uRoom.y && p.z < uRoom.z) vis = p.y < uRoom.w ? 1. : 0.; vis = mix(vis, 1., uRoams); Li += LAMPC * uLit.x * .062 * uLampLid.z * vis / (l2 + .35) + LAMPC * uLit.y * po * .020 * exp(-abs(p.y - 1.) * 1.1);
     }
-    if (uLamps.w > 0.) Li += LAMPC * lampsAt(p, vec3(0., 1., 0.)) * .035;
+    if (uLamps.w > 0.) Li += LAMPC * lampGlow(p) * .026;
     float e = exp(-den * dt); S += T * Li * (1. - e) * 5.0; T *= e;
   }
   gl_FragColor = vec4(S, T);

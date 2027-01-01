@@ -13,7 +13,7 @@ import { BULLOCK as PULLS } from './village.cart.js';
 // feet: how fast each walk was made for, measured after src/natural.js.   lids: read off with for-claude/look/eyes.mjs
 export const LOOKS = {
   old_woman: { name: 'old_woman', brow: true, raise: { stand: .030, walk: -.004, work: .037, sit: .066 }, tall: 1.5, feet: { walk: .78 }, stride: .66, bright: .86, lids: { at: [[-.0343, 1.3764, .078], [.031, 1.3764, .078]], wide: .0130, high: .0050, skin: [.190, .084, .046] }, cloth: [{ low: .22, high: .80, from: -.26, to: .26 }] },
-  headman: { name: 'headman', raise: { stand: .030, walk: -.018, work: -.026, sit: .073 }, tall: 1.7, feet: { walk: 1.26, carry: .16 }, bright: .80, lids: { at: [[-.0335, 1.538, .086], [.034, 1.538, .086]], wide: .0150, high: .0062, skin: [.120, .056, .034] }, cloth: [{ low: .32, high: .88, from: -.26, to: .26 }] },
+  headman: { name: 'headman', turban: { from: 1.575, middle: [1.560, -.012], round: [.082, .115, .100] }, raise: { stand: .030, walk: -.018, work: -.026, sit: .073 }, tall: 1.7, feet: { walk: 1.26, carry: .16 }, bright: .80, lids: { at: [[-.0335, 1.538, .086], [.034, 1.538, .086]], wide: .0150, high: .0062, skin: [.120, .056, .034] }, cloth: [{ low: .32, high: .88, from: -.26, to: .26 }] },
   wrestler: { name: 'wrestler', raise: { stand: .028, walk: -.013, work: -.053, sit: .077 }, tall: 1.75, feet: { walk: 1.30, run: 5.16, carry: .16 }, bright: .80, lids: { at: [[-.0334, 1.631, .081], [.033, 1.631, .081]], wide: .0140, high: .0066, skin: [.235, .135, .085] } },
   village_woman: { name: 'village_woman', raise: { stand: .027, walk: -.018, work: -.028, sit: .060 }, tall: 1.6, feet: { walk: 1.24, carry: .16 }, bright: .84, lids: { at: [[-.029, 1.480, .057], [.033, 1.480, .057]], wide: .0148, high: .0068, skin: [.190, .098, .060] }, cloth: [{ low: .30, high: .84, from: -.24, to: .24 }] },
   village_child: { name: 'village_child', raise: { stand: .015, walk: -.010, skip: -.018, work: -.038, sit: .050 }, tall: 1.15, feet: { walk: .82, run: 3.27, skip: .93 }, bright: .84, lids: { at: [[-.0159, 1.0222, .072], [.0373, 1.0222, .072]], wide: .0118, high: .0058, skin: [.180, .084, .042] }, trunk: [[.80, .104], [.50, .172]] },
@@ -146,9 +146,9 @@ export async function createPeople({ engine }, { root, blocks }) {
     },
     leave() { for (const name of names) people[name].leave(); PEOPLE_MODELS.forEach(unloadModel); weave.dispose(); },
     // Whoever is not in the picture costs the graphics chip nothing. To be called when the camera stands where the picture is taken from, or they appear too late.
-    sift() {
+    sift(simple = FAR[0], much = FAR[1]) {
       frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-      for (const name of names) { const person = people[name], { at, object } = person; ball.center.set(at.x, at.y + .9, at.z); if ((object.visible = frustum.intersectsSphere(ball))) { const far = Math.hypot(at.x - camera.position.x, at.z - camera.position.z); person.simple(far > FAR[1] ? 2 : far > FAR[0] ? 1 : 0); } }
+      for (const name of names) { const person = people[name], { at, object } = person; ball.center.set(at.x, at.y + .9, at.z); if ((object.visible = frustum.intersectsSphere(ball))) { const far = Math.hypot(at.x - camera.position.x, at.z - camera.position.z); person.simple(far > much ? 2 : far > simple ? 1 : 0); } }
     },
   });
 }

@@ -11,7 +11,7 @@ import { createTable, createEater } from '../eating.js';
 export const MEAL_SOUNDS = ['fire', 'hens', 'spoons', 'voice/3c08', 'voice/3c09', 'voice/3c10', 'voice/3c11'];
 export const BED = { forest: .38, tanpura: .16, village: .5 };  // what is heard by day
 export const MEAL_MODELS = ['parrot_sit', 'parrot_fly'];
-const PARROT = { parrot_sit: { turn: .65, foot: [-.045, .162, .050], size: 1.2, bright: 1, metal: 0 }, parrot_fly: { turn: -Math.PI / 2, foot: [.02, .10, 0], size: 1.2, bright: 1, metal: 0 } };
+export const PARROT = { parrot_sit: { turn: .65, foot: [-.045, .162, .050], size: 1.2, bright: 1, metal: 0 }, parrot_fly: { turn: -Math.PI / 2, foot: [.02, .10, 0], size: 1.2, bright: 1, metal: 0 } };
 
 const [hx, hz] = W.COURT;
 const AWAY = Math.atan2(.72, -.50);     // on which side of the fire he sits: he looks into what is left of the sunset

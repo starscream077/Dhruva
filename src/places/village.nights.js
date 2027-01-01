@@ -64,6 +64,7 @@ export async function createNights(ctx, { root, tex, millet, blocks, stands }) {
       arrange();
       s.began = 0;
       for (const name of ['village_child', 'headman', 'village_woman', 'wrestler']) names.learn(name); // whoever comes here by a test link knows them too
+      painter.begin();
       sound.mood({ forest: 0, village: 0, tanpura: .10, night: .55 }, 1);
       if (at === 'riders' || at === 'field') later(at);
       else { herd.begin(); wakes(LOW); }
@@ -76,7 +77,7 @@ export async function createNights(ctx, { root, tex, millet, blocks, stands }) {
     light(height) { herd.light(height); riders.light(height); },
     idle(dt) { people.update(dt, eye); shawl.update(); herd.idle(dt); torches.update(dt); shines(); },
     sift() { people.sift(); riders.sift(); },
-    pretend(name) { night.begin(name); for (let i = 0; i < 40; i++) { s.up = 1; if (riders.on) riders.update(.05); else herd.update(.05); people.update(.05, eye); torches.update(.05); } player.low = 0; shawl.update(); shines(); },
+    pretend(name) { night.begin(name === 'riders' ? 'riders' : null); for (let i = 0; i < 40; i++) { s.up = 1; if (riders.on) riders.update(.05); else herd.update(.05); people.update(.05, eye); torches.update(.05); } player.low = 0; shawl.update(); shines(); },
     update(dt) {
       s.began += dt;
       director.update(dt);

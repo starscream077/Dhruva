@@ -33,7 +33,7 @@ Add a line here for every file that enters the game: what it is, where it came f
 | `broom`, `chew`, `empty`, `milk`, `moo`, `slosh`, `snort`, `stew`, all `.mp3` | ElevenLabs Sound Effects v2 through fal.ai, 26 December 2026 | The same |
 | `boar_grunt`, `boar_flees`, `hooves`, `whispers`, `teeth`, `slap`, `sages_hum`, `laundry`, `ghee`, `small_feet`, all `.mp3` | ElevenLabs Sound Effects v2 through fal.ai, 27 December 2026 | The same |
 | `harvest.mp3`, `kabaddi_drum.mp3`, `dance.mp3` | Lyria 3 Pro (Google) through fal.ai, 1 January 2027 | The same |
-| `hens`, `spoons`, `salt`, `village`, `cheer`, `festival`, `rumble`, `trumpet_deep`, `millet_cracks`, `herd_drinks`, `rope_snaps`, `net_drops`, `running`, `scuffle`, `anklets`, `locusts`, `great_gust`, all `.mp3` | ElevenLabs Sound Effects v2 through fal.ai, 1 January 2027 | The same |
+| `hens`, `spoons`, `salt`, `village`, `cheer`, `laughs`, `festival`, `rumble`, `trumpet_deep`, `millet_cracks`, `herd_drinks`, `rope_snaps`, `net_drops`, `running`, `scuffle`, `anklets`, `locusts`, `great_gust`, all `.mp3` | ElevenLabs Sound Effects v2 through fal.ai, 1 January 2027 | The same |
 | `squawk2`, `monkey2`, `trumpet2`, `moo2`, all `.mp3` | ElevenLabs Sound Effects v2 through fal.ai, 27 December 2026 | The same |
 | `laugh_grumpy.mp3` | ElevenLabs Eleven v4 through fal.ai, voice Roger | The same |
 | `war_burst_1.mp3` to `war_burst_4.mp3` | Cut from a piece by ElevenLabs Music through fal.ai | The same |

@@ -89,6 +89,7 @@ const CLIPS = {
   hens: { level: -27 },
   salt: { level: -29 },
   cheer: { level: -23, after: .5 },
+  laughs: { level: -25, after: .5 },
   rumble: { level: -22, after: .5, small: -6 },
   trumpet_deep: { level: -21, after: .5 },
   millet_cracks: { level: -22, after: .5 },

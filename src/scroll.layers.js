@@ -60,5 +60,8 @@ export const LAYERS = {
   c3b: [
   { name: "traveller", x: 478, y: 198, w: 146, h: 329 },
   { name: "people", x: 869, y: 215, w: 289, h: 312 }
+ ],
+  c3c: [
+  { name: "traveller", x: 302, y: 193, w: 213, h: 334 }
  ]
 };
