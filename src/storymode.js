@@ -31,14 +31,14 @@ const OWN = 5;                      // seconds after the player has let go of th
 const LOW = -.58;                   // he does not look steeper down than this at things on the ground, in radians
 const BREATH = .8;                  // seconds between looking at something and using it
 const REACH = [.70, 1.25];          // metres from the edge of a thing that is a good place to use it
-const STUCK = 3.5, TRIES = 3;       // seconds without getting anywhere, and how often he looks for another way before he is simply put there
+const STUCK = 3.5, MEETS = .7, TRIES = 3; // seconds without getting anywhere, and how often he looks for another way before he is simply put there
 
 const YOURS = { ask: ['Press Ask', 'Press Q to ask'], bow: ['Press Bow', 'Press Q to bow'], greet: ['Press Greet', 'Press Q to greet'] }; // on a phone and on a PC
 
 export function createStoryMode({ player, things, hud, input, camera, settings, phone, isOn }) {
   const act = { down: false, pressed: false, lost: false }, guide = { vx: 0, vz: 0, yaw: 0, pitch: 0, pull: 5 }, page = document.body.classList;
   let place = null, ways = null, step = null, phase = 'go', time = 0, way = null, search = null, corner = 0, taps = 0, tries = 0, closer = 0;
-  let own = 0, free = 0, back = 1, drives = false, speed = 0, yaw = 0, pitch = 0, turns = 0, tilts = 0, far = 0, lastFar = 0, still = 0, asked = false, told = false;
+  let own = 0, free = 0, back = 1, drives = false, speed = 0, yaw = 0, pitch = 0, turns = 0, tilts = 0, far = 0, lastFar = 0, still = 0, round = false, asked = false, told = false;
   let goalX = 0, goalZ = 0;         // where the way leads that he is on
   let listens = false;              // he holds the Listen button
   let dirX = 0, dirZ = 0, wasWalking = 0; // which way he went last, so that he does not stop short between two pieces of a way
@@ -107,8 +107,13 @@ export function createStoryMode({ player, things, hud, input, camera, settings, 
     if (left > 2.4 || (!step.face && !step.thing)) { let i = corner, more = d; while (i < way.length - 1 && more < 2.4) { i++; more += Math.hypot(way[i][0] - way[i - 1][0], way[i][1] - way[i - 1][1]); } looks(way[i][0], player.y - .22 * Math.min(3, more), way[i][1]); } else looksThere();
     // does he get anywhere?
     far = left;
-    if (Math.abs(far - lastFar) > .25) { lastFar = far; still = 0; } else if ((still += dt) > STUCK) fails();
+    if (Math.abs(far - lastFar) > .25) { lastFar = far; still = 0; round = false; }
+    else if ((still += dt) > STUCK) fails();
+    else if (still > MEETS && !round && inFront()) { round = true; way = search = null; } // somebody has come towards him: he looks for a way round, before both of them wait for each other
     return false;
+  }
+  function inFront() { // does something stand right before him, where he wants to go?
+    return place.blocks.some(([x, z, r]) => { const ox = x - player.x, oz = z - player.z, along = ox * dirX + oz * dirZ; return along > 0 && along < r + .6 && Math.abs(ox * dirZ - oz * dirX) < r + .25; });
   }
   function fails(why = 'gets nowhere') {
     way = search = null;
@@ -154,6 +159,7 @@ export function createStoryMode({ player, things, hud, input, camera, settings, 
       }, true);
       return;
     }
+    if (step.yours && step.at && from(...step.at) > (step.near ?? .3) + .6) { phase = 'go'; time = 0; return; } // whoever he wants to greet has walked on: after him
     if (step.yours) { if (time > 3) { time = -14; hud.hint(YOURS[step.yours][phone ? 0 : 1], 8, true); } return; }
     if (step.does) { step.does(dt, hands, time); return; }
     if (step.voice) { if (time > .1) { input.onVoice(); step.done?.(); } return; }

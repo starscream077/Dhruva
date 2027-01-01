@@ -4,7 +4,6 @@
 //   state.part: comes | fight | speaks | quiet | lies        a man: waits | sneaks | hides | comes | holds | net | sheaf | pinned | dark | takes | carries | flees
 import * as THREE from 'three';
 import * as W from './village.world.js';
-import { LOOKS } from './village.people.js';
 import { createTraps, TROUGHS } from './village.traps.js';
 import { makeSack } from './village.games.js';
 import { createBow, meetsBall, BOW_SOUNDS } from '../bow.js';
@@ -18,7 +17,7 @@ import { clamp, lerp, smooth } from '../world.js';
 
 // What they look like
 const RIDER = { name: 'dacoit', raise: { stand: .034, walk: -.016, work: -.078, sit: .071 }, tall: 1.75, feet: { walk: 1.27, run: 4.99, sneak_bold: .48 }, bright: .80, lids: { at: [[-.0345, 1.5645, .095], [.0305, 1.5645, .095]], wide: .0150, high: .0062, skin: [.200, .098, .060] }, cloth: [{ low: .66, high: 1.02, from: -.26, to: .26 }] };
-const LEADER = { ...LOOKS.village_woman, bright: .70, dye: [{ of: 'green', like: .070, to: [[0, 1.45, [.030, .040, .120]]] }, { of: 'white', like: .55, to: [[.9, 1.45, [.10, .09, .12]]] }] };
+const LEADER = { name: 'bijli', raise: { stand: .033, walk: -.008, work: -.065, sit: .062 }, tall: 1.7, feet: { walk: 1.42 }, bright: .84, lids: { at: [[-.0310, 1.5415, .090], [.0375, 1.5405, .090]], wide: .0145, high: .0062, skin: [.235, .125, .078] }, cloth: [{ low: .46, high: .86, from: -.24, to: .24 }] };
 export const RIDER_MODELS = [...new Set(['bow_hand', 'draw_hand', RIDER.name, LEADER.name])];
 export const RIDER_LINES = ['3d04', '3d05', '3d06', '3d07', '3d08', '3d09', '3d21'];
 export const RIDER_SOUNDS = [...new Set([...BOW_SOUNDS, 'rope_snaps', 'net_drops', 'scuffle', 'hiss', 'splash', 'slap', 'lay', 'rustle', 'slosh', 'tear', 'fill', 'sigh', 'running', 'wind', ...voicesOf(RIDER_LINES)])];
