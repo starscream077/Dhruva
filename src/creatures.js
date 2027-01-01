@@ -653,17 +653,18 @@ export function createElephant(engine, { stand, shape, sound }) {
 // ---------- the cow ----------
 // She has a skeleton and bought movements (see docs/MODELS.md): idle with her head low, idle2 with it up, toss, stamp.
 // Her neck is turned on top of them, so that she can look at somebody. She walks in code: the bought walk tore her skin at the flank.
+// A bullock has the same bones and movements, so he is made here too: createCow(engine, await loadModel('bullock'), { tint: [1, 1, 1] })
 // Each leg: its bones from the top down, and when in the step it swings, from 0 to 1 (hind left, front left, hind right, front right)
 const COW_LEGS = [[['LeftUpLeg', 'LeftLeg', 'LeftHindFoot'], 0, -1], [['LeftArm', 'LeftForeArm', 'LeftFrontFoot'], .25, 1], [['RightUpLeg', 'RightLeg', 'RightHindFoot'], .5, -1], [['RightArm', 'RightForeArm', 'RightFrontFoot'], .75, 1]];
 const COW_STRIDE = .92, COW_SWINGS = .30; // metres for a whole step of all four; how far a leg swings, in radians
-export function createCow(engine, model, { bright = .80 } = {}) {
+export function createCow(engine, model, { bright = .80, tint = [1.13, .93, .97] } = {}) {
   const { object, mixer, clips } = model, group = new THREE.Group(), seat = belong(object, engine.U, { radius: 1.05 }), bones = {};
   object.traverse(o => {
     if (o.isBone) bones[o.name] = o;
     if (!o.isMesh) return;
     o.frustumCulled = false;
     o.material.metalness = 0;
-    o.material.color.multiply(new THREE.Color(1.13 * bright, .93 * bright, .97 * bright));
+    o.material.color.multiply(new THREE.Color(...tint).multiplyScalar(bright));
   });
   group.add(object, seat.shade);
   for (const name in clips) clips[name].tracks = clips[name].tracks.filter(track => !/Tail\d/.test(track.name)); // the bought movements bend the root of her tail into a lump: it swings in code
@@ -736,7 +737,7 @@ export function createCow(engine, model, { bright = .80 } = {}) {
     bone.updateMatrixWorld(true);
   }
   return {
-    group, at,
+    group, object, at,
     get turn() { return turn; },
     get look() { return look; }, // how far her head is turned, for tests
     get busy() { return left > 0; }, // she stamps or tosses her head

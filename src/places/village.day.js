@@ -1,4 +1,4 @@
-// What happens in the village by day. Until now: he comes through the millet, on the threshing floor there is a heap of grain and a basket, and five people do their work (village.people.js).
+// What happens in the village by day. Until now: he comes through the millet, on the threshing floor there is a heap of grain and a basket, and five people do their work (village.people.js). Before the granary stand a cart and its bullock (village.cart.js).
 //   "?scene=village&at=floor" begins on the threshing floor
 import * as W from './village.world.js';
 import { clamp } from '../world.js';
@@ -8,9 +8,10 @@ import { createWinnowing } from '../winnowing.js';
 import { createDirector } from '../director.js';
 import { gustAt, makeSheaf } from '../engine/millet.js';
 import { createPeople, PEOPLE_MODELS } from './village.people.js';
+import { createCart, CART_MODELS } from './village.cart.js';
 
 export const DAY_SOUNDS = ['rustle', 'lay', 'broom', 'stick', 'gust', 'wind', 'koel', 'bulbul', 'robin', 'flute_ashram'];
-export const DAY_MODELS = [WORKING_HAND, ...PEOPLE_MODELS];
+export const DAY_MODELS = [WORKING_HAND, ...PEOPLE_MODELS, ...CART_MODELS];
 
 export async function createDay(ctx, { root, tex, flocks, millet, blocks }) {
   const { engine, player, things, sound, hud, say, phone } = ctx, { camera, U } = engine, eye = camera.position;
@@ -23,7 +24,7 @@ export async function createDay(ctx, { root, tex, flocks, millet, blocks }) {
 
   const work = await createWinnowing(ctx, { root, tex, touch, heap: W.GRAIN, clean: W.CLEAN, stands: W.WINNOWS, basket: W.makeBasket(), groundH: W.groundH, gust, wind: W.WIND });
   blocks.push([...W.GRAIN, .55], [...W.CLEAN, .50]);
-  const people = await createPeople(ctx, { root, blocks });
+  const people = await createPeople(ctx, { root, blocks }), cart = await createCart(ctx, { root, blocks });
 
   let s;
   const fresh = () => ({ began: -1, hinted: new Set(), nextCall: 6, blew: false, step: 'way' });
@@ -33,7 +34,7 @@ export async function createDay(ctx, { root, tex, flocks, millet, blocks }) {
     if (what === 'thrown' && work.state.throws === 2 && !work.state.good) hud.hint('Watch the field: the tall plants bend before the wind reaches you', 8);
     if (what === 'clean') once('pour', 'It is clean', 4);
   };
-  function arrange() { s = fresh(); director.restart(); touch.hide(); work.begin(); people.begin(); player.burden = false; }
+  function arrange() { s = fresh(); director.restart(); touch.hide(); work.begin(); people.begin(); cart.begin(); player.burden = false; }
   const calls = { yaw: 0, pitch: 0, pull: 0 }, was = { x: 0, z: 0, way: 0 };
   function listen(dt) {
     const g = gust(player.x, player.z), d = Math.abs(player.x - W.riverX(player.z));
@@ -52,7 +53,7 @@ export async function createDay(ctx, { root, tex, flocks, millet, blocks }) {
   }
   arrange();
   const day = {
-    work, director, touch, gust, millet, people, get state() { return s; },
+    work, director, touch, gust, millet, people, cart, get state() { return s; },
     begin() { arrange(); s.began = 0; },
     reset: arrange,
     command() { player.bow(); },
@@ -61,10 +62,11 @@ export async function createDay(ctx, { root, tex, flocks, millet, blocks }) {
     tale: null,
     where: () => '',
     light(height) { work.pixels.value = height; },
-    idle(dt) { work.update(dt); people.update(dt, eye); },
+    idle(dt) { work.update(dt); people.update(dt, eye); cart.update(dt, eye); },
+    sift() { people.sift(); cart.sift(); },
     pretend(name) {
       arrange();
-      for (let i = 0; i < 20; i++) people.update(.05, eye);
+      for (let i = 0; i < 20; i++) { people.update(.05, eye); cart.update(.05, eye); }
       millet.trail.forget();
       if (name === 'trail') for (let i = 0; i <= 60; i++) millet.trail.walks(2 + 8 * i / 60, 24.5 - i / 12 + 1.2 * Math.sin(i / 10), U.uLit.value.z); // somebody has just walked through the field
       if (/^throw/.test(name ?? '')) { player.x = eye.x; player.z = eye.z; player.yaw = camera.rotation.y; player.toPitch = camera.rotation.x; camera.updateMatrixWorld(); work.pose({ throw: .55, throw2: 1.1 }[name] ?? .5); for (let i = 0; i < 20; i++) touch.update(.05); } },
@@ -77,10 +79,11 @@ export async function createDay(ctx, { root, tex, flocks, millet, blocks }) {
       camera.updateMatrixWorld();
       work.update(dt);
       people.update(dt, eye);
+      cart.update(dt, eye);
       touch.update(dt);
       listen(dt);
     },
-    leave() { touch.leave(); people.leave(); },
+    leave() { touch.leave(); people.leave(); cart.leave(); },
   };
   return day;
 }

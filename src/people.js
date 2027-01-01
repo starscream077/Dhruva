@@ -26,10 +26,11 @@ const NOD = 1.35;                                    // seconds for two nods
 
 // The same body with about a quarter of the triangles, for somebody far away: corners that lie within a few centimetres of each other become one. Only the list of triangles is new.
 const COARSE = .034; // metres
-function farShape(geometry, tall) {
-  if (geometry.userData.far) return geometry.userData.far; // one file, several children
+export function farShape(geometry, tall, coarse = COARSE) { // coarse: metres
+  const known = geometry.userData.far ??= {};
+  if (known[coarse]) return known[coarse]; // one file, several children
   geometry.computeBoundingBox();
-  const { min, max } = geometry.boundingBox, cell = COARSE * (max.y - min.y) / tall, { position: p, uv } = geometry.attributes, old = geometry.index, places = new Map(), first = new Map(), place = new Uint32Array(p.count), to = new Uint32Array(p.count), index = [];
+  const { min, max } = geometry.boundingBox, cell = coarse * (max.y - min.y) / tall, { position: p, uv } = geometry.attributes, old = geometry.index, places = new Map(), first = new Map(), place = new Uint32Array(p.count), to = new Uint32Array(p.count), index = [];
   for (let i = 0; i < p.count; i++) {
     const where = `${Math.round(p.getX(i) / cell)} ${Math.round(p.getY(i) / cell)} ${Math.round(p.getZ(i) / cell)}`, key = uv ? `${where} ${Math.round(uv.getX(i) * 5)} ${Math.round(uv.getY(i) * 5)}` : where; // corners from different parts of the picture stay apart, or colours would smear across
     if (!places.has(where)) places.set(where, i);
@@ -38,7 +39,7 @@ function farShape(geometry, tall) {
     to[i] = first.get(key);
   }
   for (let i = 0; i < old.count; i += 3) { const a = old.getX(i), b = old.getX(i + 1), c = old.getX(i + 2); if (place[a] !== place[b] && place[b] !== place[c] && place[c] !== place[a]) index.push(to[a], to[b], to[c]); }
-  const far = geometry.userData.far = new THREE.BufferGeometry();
+  const far = known[coarse] = new THREE.BufferGeometry();
   for (const [name, from] of Object.entries(geometry.attributes)) {
     if (!['position', 'skinIndex', 'skinWeight'].includes(name)) { far.setAttribute(name, from); continue; }
     const n = from.itemSize, all = name === 'skinIndex' ? new Uint16Array(p.count * n) : new Float32Array(p.count * n); // but they stand in exactly the same spot and move together, or there would be cracks
