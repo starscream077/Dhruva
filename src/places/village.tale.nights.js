@@ -1,7 +1,7 @@
 // Story mode in the two nights (src/storymode.js): what Dhruva does by himself, worked out anew from what has happened so far.
 import * as W from './village.world.js';
 
-export function createNightTale({ state, player, people, herd, riders, names, quiet }) {
+export function createNightTale({ state, player, people, herd, riders, quiet }) {
   const up = name => { const p = people[name], e = p.bones.head.matrixWorld.elements; return [e[12], e[13], e[14]]; };
   const near = ([x, z]) => Math.hypot(x - player.x, z - player.z);
   const beast = i => { const { at } = herd.herd[i].beast; return [at.x, at.y + 1.2, at.z]; };
@@ -12,7 +12,6 @@ export function createNightTale({ state, player, people, herd, riders, names, qu
     hands.walk((x - player.x) / d * 1.15, (z - player.z) / d * 1.15);
     hands.look(x, W.floorAt(x, z) + 1.2, z);
   };
-  void names;
   return function next() {
     const s = state();
     if (s.up < 1) return null;

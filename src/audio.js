@@ -9,7 +9,7 @@
 //   voices ─────────────────────────────────────────┴─ out
 // seconds in each loop; the files are .4 s longer so the join cannot be heard
 const LOOPS = { forest: 32, tanpura: 19.2, stream: 20, night: 22, fire: 15, river: 20, fall_far: 20, fall: 20, scrub: 3.5, rain: 20, rain_roof: 20, breath: 8, wind: 20, brook: 20, war_march: 24, hooves: 4, teeth: 5, sages_hum: 7.7, night_drone: 44, battle: 20, chant: 15, broom: 8, slosh: 5, stew: 7, spoons: 13.6, village: 20, festival: 14.36, herd_drinks: 8.36, running: 4.40, locusts: 12.36 };
-const MUSIC = ['tanpura', 'flute', 'flute_river', 'flute_hill', 'flute_dawn', 'flute_ashram', 'war_drums', 'war_march', 'night_drone', 'rhyme', 'harvest', 'kabaddi_drum', 'dance'];
+const MUSIC = ['tanpura', 'flute', 'flute_river', 'flute_hill', 'flute_dawn', 'flute_ashram', 'war_drums', 'war_march', 'night_drone', 'rhyme', 'harvest', 'harvest_slow', 'kabaddi_drum', 'dance'];
 const DRUMS = ['war_drums', 'war_march'];    // these do not step back for anything
 const LOUD = .6, BEHIND_A_SOUND = .5;        // from this loudness on a sound makes the quiet instruments step back, so far
 const LOUDEST = .85, BEHIND_A_VOICE = .42;   // 7.5 decibels down

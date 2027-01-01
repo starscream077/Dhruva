@@ -21,7 +21,6 @@ import { createLampLight } from '../engine/lamplight.js';
 import { createWind, FIREFLIES, LEAVES } from '../wind.js';
 import { createHelp } from '../help.js';
 import { loadShape, unloadModel } from '../models.js';
-import { clamp, smooth } from '../world.js';
 import { AREA } from './village.nights.js';
 
 export const FEAST_SOUNDS = [...new Set(['rustle', 'lay', 'wind', 'squawk', 'wings', 'voice/3e01', ...NAME_SOUNDS, ...DANCE_SOUNDS, ...SWARM_SOUNDS, ...LEAVE_SOUNDS])];
@@ -29,8 +28,8 @@ export const FEAST_MODELS = [...new Set([WORKING_HAND, 'cauldron', ...PEOPLE_MOD
 const START = 20.5, PERCH = [2.3, 9.9];                // where he comes from; where the parrot watches the dance
 const WHERE = { walks: 'Every lamp in the village is lit. I can hear a drum.', joins: 'They are dancing on the threshing floor, and there is a gap in the circle.', dances: 'I am dancing. I think.', sky: 'The stars are going out, along one edge of the sky.', listen: 'That is no cloud. I should listen to it.', basket: 'The old woman is bringing me the winnowing basket.', throws: 'The swarm is eating the light of the lamps, row by row. Breathe in, and throw it up, and let the wind decide.', turned: 'The wind has taken them.', lit: 'The lamps are burning again.' };
 
-export async function createFeast(ctx, { root, tex, millet, blocks }) {
-  const { engine, player, things, sound, hud, say, phone, input, pipeline } = ctx, { camera } = engine, eye = camera.position, director = createDirector({ say }), { later } = director, ground = (x, z) => W.floorAt(x, z) + W.rimAt(x, z);
+export async function createFeast(ctx, { root, tex, blocks }) {
+  const { engine, player, things, sound, hud, say, phone, input } = ctx, { camera } = engine, eye = camera.position, director = createDirector({ say }), { later } = director, ground = (x, z) => W.floorAt(x, z) + W.rimAt(x, z);
   const touch = await createTouch(engine, root), people = await createPeople(ctx, { root, blocks }), light = createLampLight(engine, AREA), lamps = createLamps(ctx, { root, light }), wall = createStarWall(engine), shawl = createShawl(engine, root, people.headman), pot = await createPot(ctx, { root, tex }), sash = createSash(engine);
   root.add(wall.mesh, sash.group);
   const birds = await Promise.all(Object.entries(PARROT).map(([name, how]) => loadShape(name, how))), parrot = createParrot(engine, { sit: birds[0], fly: birds[1], sound });
@@ -39,7 +38,7 @@ export async function createFeast(ctx, { root, tex, millet, blocks }) {
   const names = createNames(ctx, { people, director, touch, free: () => s.part === 'walks' || (leaves.on && !leaves.talks), full: () => !!swarm?.carries }), painter = createPainter({ people, wall, names: Object.keys(WHO), knows: names.knows, free: () => false });
   const dance = await createDance(ctx, { root, people, director, touch });
   swarm = await createSwarm(ctx, { root, tex, people, director, touch, lamps, dance, parrot });
-  leaves = createLeaves(ctx, { root, people, director, touch, lamps, pot, wall, sash, names });
+  leaves = createLeaves(ctx, { root, people, director, touch, lamps, pot, wall, sash });
   const hearth = [pot.at[0], pot.at[2], 0];
   blocks.push(hearth);
 
@@ -128,17 +127,17 @@ export async function createFeast(ctx, { root, tex, millet, blocks }) {
       if (!leaves.on) sound.near('festival', dance.state.plays ? .42 / (1 + (d / 9) ** 1.7) : dance.shown && !swarm.on ? .16 : 0, 0);
       sound.near('stream', .34 / (1 + (Math.max(0, river - 3) / 5) ** 1.6), .5 * Math.cos(player.yaw));
     },
-    leave() { names.hide(); touch.leave(); swarm.leave(); dance.leave(); lamps.hide(); light.leave(); shawl.leave(); sash.leave(); people.leave(); MEAL_MODELS.forEach(unloadModel); unloadModel('cauldron'); player.roll = 0; removeEventListener('keydown', keys); canvas.removeEventListener('pointerdown', taps); },
+    leave() { names.hide(); touch.leave(); swarm.leave(); dance.leave(); lamps.hide(); light.leave(); shawl.leave(); sash.leave(); people.leave(); MEAL_MODELS.forEach(unloadModel); unloadModel('cauldron'); player.roll = 0; removeEventListener('keydown', keys); removeEventListener('pointerdown', taps, true); },
   };
   const led = { yaw: 0, pitch: 0, pull: 1 }, stays = { yaw: 0, pitch: 0, pull: 1, vx: 0, vz: 0 };
   // left and right in the dance: the two halves of the screen, or A and D
-  const canvas = engine.renderer.domElement, side = { KeyA: 1, ArrowLeft: 1, KeyD: -1, ArrowRight: -1 };
+  const side = { KeyA: 1, ArrowLeft: 1, KeyD: -1, ArrowRight: -1 };
   const keys = e => { if (!e.repeat && side[e.code] && dance.on && input.on) dance.press(side[e.code]); };
-  const taps = e => { if (!dance.on || !input.on) return; if (phone || e.pointerType === 'touch') dance.press(e.clientX < innerWidth / 2 ? 1 : -1); else if (e.button === 0) dance.press(1); else if (e.button === 2) dance.press(-1); };
+  const taps = e => { if (!dance.on || !input.on || e.target.closest?.('#pause')) return; // wherever his thumbs are, also on a button
+     if (phone || e.pointerType === 'touch') dance.press(e.clientX < innerWidth / 2 ? 1 : -1); else if (e.button === 0) dance.press(1); else if (e.button === 2) dance.press(-1); };
   addEventListener('keydown', keys);
-  canvas.addEventListener('pointerdown', taps);
+  addEventListener('pointerdown', taps, true);
   const tale = createFeastTale({ state: () => s, player, dance, swarm, leaves, join, people });
   arrange();
-  void clamp; void smooth; void pipeline; void millet;
   return feast;
 }

@@ -5,10 +5,10 @@ import * as THREE from 'three';
 import * as W from './village.world.js';
 import { createProps } from '../props.js';
 import { doDeed } from '../story.js';
-import { clamp, lerp, smooth } from '../world.js';
+import { lerp, smooth } from '../world.js';
 
 export const LEAVE_LINES = ['3f01', '3f02', '3f03', '3f04', '3f05', '3f06', '3f07', '3f08'];
-export const LEAVE_SOUNDS = ['rustle', 'lay', 'fire', 'hens', 'koel', 'bulbul', 'robin', 'harvest', 'glow', 'inhale', ...LEAVE_LINES.map(id => 'voice/' + id)];
+export const LEAVE_SOUNDS = ['rustle', 'lay', 'fire', 'hens', 'koel', 'bulbul', 'robin', 'harvest_slow', 'glow', 'inhale', ...LEAVE_LINES.map(id => 'voice/' + id)];
 const [hx, hz] = W.COURT, STANDS = [-11.3, -8.3], SHE = [-12.35, -11.45], MEN = { headman: [-9.15, -7.5], wrestler: [-9.0, -9.05] };
 const FAREWELL = { headman: [10.2, -9.9], wrestler: [10.0, -6.9], village_woman: [12.4, -6.5], cartman: [13.6, -10.0], weaver: [15.4, -6.3], water_woman: [16.2, -9.6], village_child: [13.5, -7.2] }, RUNS = [[17.4, -6.6], [21.2, -6.3]]; // where they wait for him; how far the boy goes with him
 const WAY = [[-7, -8.6], [0, -8.4], [8, -8.3], [16, -8.0], [21.4, -7.2], [23.6, -11.5]], BEND = [24.4, -16.4], LAMP = [26.95, -18.0];
@@ -23,9 +23,9 @@ function makeBundle() { // food in a knotted cloth
   return group;
 }
 
-export function createLeaves(ctx, { root, people, director, touch, lamps, pot, wall, sash, names }) {
+export function createLeaves(ctx, { root, people, director, touch, lamps, pot, wall, sash }) {
   const { engine, player, things, sound, hud } = ctx, { camera } = engine, eye = camera.position, { later } = director, { old_woman: she, headman, wrestler: bhima, village_child: boy } = people, { body, ...props } = createProps({ engine, root }), bundle = body(makeBundle(), .15), ground = (x, z) => W.floorAt(x, z) + W.rimAt(x, z);
-  const v = new THREE.Vector3(), f = new THREE.Vector3(), l = new THREE.Vector3(), grip = { right: { at: new THREE.Vector3(), along: new THREE.Vector3(), palm: new THREE.Vector3() }, left: { at: new THREE.Vector3(), along: new THREE.Vector3(), palm: new THREE.Vector3() } };
+  const f = new THREE.Vector3(), l = new THREE.Vector3(), grip = { right: { at: new THREE.Vector3(), along: new THREE.Vector3(), palm: new THREE.Vector3() }, left: { at: new THREE.Vector3(), along: new THREE.Vector3(), palm: new THREE.Vector3() } };
   let s;
   const fresh = () => ({ part: '', time: 0, holds: false, has: 0, met: new Set(), ran: false, tuneAt: 6, bird: 3, flare: 0, dims: 1, tale: {}, star: false });
   s = fresh();
@@ -71,7 +71,7 @@ export function createLeaves(ctx, { root, people, director, touch, lamps, pot, w
   function sees() { // the flame grows, and everything else grows dark
     go('vision');
     hud.onlyAction(true);
-    sound.play('glow', .6); sound.fadeOut('harvest', 2); sound.mood({ stream: .05, forest: .05, village: 0, tanpura: .22 }, 3);
+    sound.play('glow', .6); sound.fadeOut('harvest_slow', 2); sound.mood({ stream: .05, forest: .05, village: 0, tanpura: .22 }, 3);
     later(3.4, () => { const long = says(null, '3f08'); later(long + 1.9, () => { hud.onlyAction(false); ctx.finish(); }); });
   }
   const look = { yaw: 0, pitch: 0, pull: 2.4 };
@@ -112,11 +112,10 @@ export function createLeaves(ctx, { root, people, director, touch, lamps, pot, w
       if (s.waves) { boy.dances = { much: 1, sway: .8 * Math.sin(s.time * 5), up: 1 }; if (!boy.busy) boy.face(player.x, player.z); }
       s.flare += ((s.part === 'vision' ? 1 : 0) - s.flare) * (1 - Math.exp(-dt * .8)); s.dims += ((s.part === 'vision' ? .16 : 1) - s.dims) * (1 - Math.exp(-dt * .9));
       lamps.flares(0, s.flare);
-      if (s.part !== 'vision' && (s.tuneAt -= dt) < 0) { s.tuneAt = 150; sound.play('harvest', .17); } // the tune of the harvest once more, very quietly
+      if (s.part !== 'vision' && (s.tuneAt -= dt) < 0) { s.tuneAt = 150; sound.play('harvest_slow', .22); } // the tune of the harvest once more, very quietly
       if ((s.bird -= dt) < 0) { s.bird = 5 + 9 * Math.random(); sound.play(['koel', 'bulbul', 'robin', 'hens'][Math.random() * 4 | 0], .12 + .08 * Math.random(), 0, undefined, undefined, Math.random() * 1.4 - .7); }
     },
   };
-  void clamp; void v; void names;
   api.hide();
   return api;
 }

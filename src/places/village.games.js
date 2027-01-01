@@ -53,7 +53,7 @@ export async function createGames(ctx, { root, tex, people, director, touch, nam
   const straw = dress(engine, 'leaf', { map: tex.grass, loose: true, straw: true }), pole = dress(engine, 'bark', { a: tex.bark0, n: tex.bark0_n, tile: [1, 1], tint: [1.6, 1.25, .9], dry: 1 }), [stick] = copies(makeHandle(), pole, 1, 2), [brush] = copies(makeBrush(), straw, 1, 3);
   const sack = body(makeSack(), .34), packet = createGrip(shawl.folded);
   let s;
-  const fresh = () => ({ part: '', time: 0, up: 0, holds: false, gave: false, swept: 0, way: 0, sway: 0, carried: null, takes: 0, seen: false, bows: 0, bowed: false, drum: 0, tale: {}, matches: 0, hinted: new Set() });
+  const fresh = () => ({ part: '', time: 0, up: 0, holds: false, gave: false, swept: 0, way: 0, sway: 0, carried: null, bears: -1, takes: 0, seen: false, bows: 0, bowed: false, drum: 0, tale: {}, matches: 0, hinted: new Set() });
   s = fresh();
   const go = part => { s.part = part; s.time = 0; }, once = (id, text, seconds = 6) => { if (s.hinted.has(id)) return; s.hinted.add(id); hud.hint(text, seconds); };
   const near = ([x, z]) => Math.hypot(x - player.x, z - player.z), towards = (x, y, z) => { camera.getWorldDirection(v); return v.dot(w.set(x - eye.x, y - eye.y, z - eye.z).normalize()); };
@@ -62,7 +62,7 @@ export async function createGames(ctx, { root, tex, people, director, touch, nam
   // ---------- the shawl ----------
   const bed = [BED[0] + Math.sin(FEET) * 1.3, BED[1] + Math.cos(FEET) * 1.3];
   const rise = things.add({ at: [0, 0, 0], size: 0, mark: null, word: 'Get up', icon: 'hand', first: () => true, ready() { const d = things.looking; rise.at[0] = eye.x + d.x; rise.at[1] = eye.y + d.y; rise.at[2] = eye.z + d.z; return s.part === 'sleeps' && s.time > 2.6; }, use() { wakes(); } });
-  const take = things.add({ at: [bed[0], W.floorAt(...bed) + .15, bed[1]], size: .5, mark: null, low: true, word: 'Fold it', icon: 'hand', hold: 1.3, kneel: .6, ready: () => s.part !== 'sleeps' && s.up >= 1 && !s.holds && !s.gave && !game.on, use() { s.holds = true; shawl.uncovers(); const p = props.beforeEyes(0, -.34, -.5); shawl.folded.put(p.x, p.y, p.z, player.yaw); sound.play('rustle', .4); } });
+  const take = things.add({ at: [bed[0], W.floorAt(...bed) + .15, bed[1]], size: .5, mark: null, low: true, word: 'Fold it', icon: 'hand', hold: 1.3, kneel: .6, ready: () => s.part !== 'sleeps' && s.up >= 1 && !s.holds && !s.gave && !game.on, use() { s.holds = true; shawl.uncovers(); const p = props.beforeEyes(0, -.30, -.54); shawl.folded.put(p.x, p.y, p.z, player.yaw); sound.play('rustle', .4); } });
   const give = things.add({ at: [0, 0, 0], size: .35, mark: null, word: 'Give it back', icon: 'hand', first: () => s.holds, ready() { const { x, y, z } = headman.at; give.at[0] = x; give.at[1] = y + 1.2; give.at[2] = z; return s.holds && headman.up; }, use() { gives(); } });
   function wakes() {
     go('free');
@@ -123,7 +123,8 @@ export async function createGames(ctx, { root, tex, people, director, touch, nam
     person.holding = bears;
   }
   function carries(dt) {
-    if (!s.carried) return;
+    if (!s.carried || s.carried === 'lies') return;
+    if (s.bears >= 0) s.bears += dt;
     const k = s.takes, one = back(hari, -.30, .235), ax = one.x, ay = one.y, az = one.z;
     if (s.carried === 'hari') { sack.put(ax, ay - .05, az, hari.turn, .74, 0, .92, false); bearing(hari, ax, ay + .30, az, 1); return; }
     if (s.carried === 'goes') s.takes = Math.min(1, k + dt / 1.0);
@@ -156,14 +157,14 @@ export async function createGames(ctx, { root, tex, people, director, touch, nam
       s.carried = 'goes';
       sound.play('rustle', .4);
       later(.35, () => { hari.holding = null; hari.stoop = .25; });
-      later(1.1, () => { bhima.stoop = .44; hari.stoop = 0; hari.face(...SETS); hari.walk([[10.75, 5.25]], () => hari.face(bhima.at.x, bhima.at.z), { fast: .7 }); bhima.walk([[11.3, 3.1], SETS], sets, { fast: .62 }); });
+      later(1.1, () => { bhima.stoop = .44; hari.stoop = 0; s.bears = 0; hari.face(...SETS); hari.walk([[10.75, 5.25]], () => hari.face(bhima.at.x, bhima.at.z), { fast: .7 }); bhima.walk([[11.3, 3.1], SETS], sets, { fast: .62 }); });
     });
   }
   // he sees that somebody is looking
   function caught() {
-    if (s.seen || s.carried !== 'goes' || s.takes < 1) return;
+    if (s.seen || s.carried !== 'goes' || s.bears < 1.7) return; // first one has to see what he does
     const { x, y, z } = bhima.at;
-    if (s.time < 9 && (near([x, z]) > SEEN + 2 || towards(x, y + 1, z) < .90)) return;
+    if (s.bears < 5 && (near([x, z]) > SEEN + 2 || towards(x, y + 1, z) < .90)) return;
     sets();
   }
   function sets() {
@@ -248,7 +249,7 @@ export async function createGames(ctx, { root, tex, people, director, touch, nam
       if (s.part === 'sleeps') shawl.covers(...BED, FEET, 1);
       else if (s.up < 1) { s.up = Math.min(1, s.up + dt / 1.1); shawl.covers(...BED, FEET, 1 - smooth(0, 1, s.up)); }
       if (s.holds) { // on both his hands, before him
-        const p = props.beforeEyes(0, -.33 + .05 * player.pitch, -.47), k = 1 - Math.exp(-dt * 16), [x, y, z] = shawl.folded.at;
+        const p = props.beforeEyes(0, -.235 + .05 * player.pitch, -.56), k = 1 - Math.exp(-dt * 16), [x, y, z] = shawl.folded.at;
         shawl.folded.put(x + (p.x - x) * k, y + (p.y - y) * k, z + (p.z - z) * k, player.yaw, .06);
         packet.holds(touch.right, [.135, -.036, .05], [.25, -1, 0], [-.35, .1, -1], .18); packet.holds(touch.left, [-.135, -.036, .05], [-.25, -1, 0], [.35, .1, -1], .18);
       }

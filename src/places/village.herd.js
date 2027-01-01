@@ -35,7 +35,7 @@ export async function createHerd(ctx, { root, people, director, touch, names, mi
   const herd = HERD.map((h, i) => ({ ...h, i, beast: createElephant(engine, { stand: shapes[i], shape: (i ? GROWN : SMALL).shape, sound, size: h.size }), block: [0, -99, 0], goes: 0, feet: 0 })), [calf, mother] = herd, jet = makeJet(engine);
   for (const h of herd) { root.add(h.beast.group); blocks.push(h.block); }
   root.add(jet.dots);
-  const v = new THREE.Vector3(), { headman } = people;
+  const { headman } = people;
   let s;
   const fresh = () => ({ part: '', time: 0, has: false, still: 0, scares: 0, scared: 0, crumbs: [], length: 0, lowered: 0, looked: false, asked: false, wet: 0, breaks: 2, rumbles: 7, told: new Set(), tale: {}, waits: 0, clean: false });
   s = fresh();
@@ -127,7 +127,7 @@ export async function createHerd(ctx, { root, people, director, touch, names, mi
     const clean = s.clean;
     later(clean ? 2.0 : 2.3, () => {
       if (clean) calf.beast.spray(() => {
-        const p = calf.beast.trunkTip(jet.from); void p; jet.to.set(eye.x, eye.y - .05, eye.z);
+        calf.beast.trunkTip(jet.from); jet.to.set(eye.x, eye.y - .05, eye.z);
         jet.start({ seconds: .8, air: .42, arc: .35, spread: .2, size: 1.3 });
         later(.38, () => { s.wet = 1; sound.play('splash', .5); hud.buzz(20); player.shake = Math.max(player.shake, .5); });
       }); else { calf.beast.flap(); calf.beast.walk([[5.0, 16.4], [7.6, 20.4]], null, 1.2); } // behind her mother
@@ -219,6 +219,5 @@ export async function createHerd(ctx, { root, people, director, touch, names, mi
     light(height) { jet.pixels.value = height; },
     leave() { drops.value = 0; for (const name of HERD_MODELS) unloadModel(name); },
   };
-  void v;
   return api;
 }

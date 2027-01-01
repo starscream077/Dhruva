@@ -86,6 +86,7 @@ const CLIPS = {
   rhyme: { level: -24, after: 1.5 },
   chew: { level: -23 },
   harvest: { level: -24, how: 'rubberband=pitch=.79370:formant=preserved', after: 1.5 }, // it came in F: four semitones down it is in C sharp, like the tanpura (for-claude/sound/key.mjs)
+  harvest_slow: { of: 'harvest', level: -26, how: 'rubberband=pitch=.79370:tempo=.78:formant=preserved', after: 2.5 }, // for a farewell
   hens: { level: -27 },
   salt: { level: -29 },
   cheer: { level: -23, after: .5 },
@@ -156,10 +157,10 @@ for (const [name, { of, from, lasts, fades, low, slower = 1, crack, level, small
   write(`${OUT}${name}.mp3`, y, 80);
   say(name, y);
 }
-for (const [name, { level, part, how, small, after = .25 }] of Object.entries(CLIPS)) {
+for (const [name, { of = name, level, part, how, small, after = .25 }] of Object.entries(CLIPS)) {
   if (ONLY.length && !ONLY.includes(name)) continue;
-  if (!existsSync(`${RAW}${name}.mp3`)) { console.log(`! ${name} has no recording`); continue; }
-  let x = read(`${RAW}${name}.mp3`);
+  if (!existsSync(`${RAW}${of}.mp3`)) { console.log(`! ${name} has no recording`); continue; }
+  let x = read(`${RAW}${of}.mp3`);
   if (part) x = cut(x, ...part);
   if (how) x = filter(x, how);
   if (small) x = forSmallSpeakers(x, small); // too deep for a phone: see sound.mjs

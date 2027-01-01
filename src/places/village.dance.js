@@ -16,7 +16,7 @@ const AROUND = { village_child: .62, headman: 1.30, village_woman: 1.98, weaver:
 const DRUMMER = [1.25, 3.35], GRANDMA = [-4.9, 9.4];
 // what comes, one after the other: left, right, both. The first ones are slow
 const STEPS = 'LRLRLRLLRRLRBLRBLLRBRRLBLRLRBB', SLOW = 8, LONG = 4, SHORT = 2, LEAD = 1.15; // steps with LONG beats between them; beats; seconds before which a ring begins to close
-const HITS = .24, TOGETHER = .16, ENOUGH = 18;         // seconds beside the beat that still count; both feet; so many good ones, and it is over
+const HITS = .24, TOGETHER = .22, ENOUGH = 18;         // seconds beside the beat that still count; both feet; so many good ones, and it is over
 const CROWD = 40;
 
 export async function createDance(ctx, { root, people, director, touch }) {
@@ -53,7 +53,7 @@ export async function createDance(ctx, { root, people, director, touch }) {
   const seat = belong(drum, engine.U, { radius: .01 }), held = new THREE.Group();
   held.add(drum); root.add(held);
   const f = new THREE.Vector3(), l = new THREE.Vector3(), v = new THREE.Vector3(), beats = { right: { at: new THREE.Vector3(), along: new THREE.Vector3(), palm: new THREE.Vector3() }, left: { at: new THREE.Vector3(), along: new THREE.Vector3(), palm: new THREE.Vector3() } };
-  function drums(dt) { // one hand for every beat
+  function drums() { // one hand for every beat
     const hari = people.cartman, e = hari.bones.hips.matrixWorld.elements, t = s.music / BEAT, on = s.plays ? 1 : 0;
     drum.visible = s.part !== '' && hari.group.visible;
     if (!drum.visible) return;
@@ -63,7 +63,6 @@ export async function createDance(ctx, { root, people, director, touch }) {
     for (const [name, k, off] of [['right', -1, 0], ['left', 1, 1]]) { const hit = on * Math.max(0, Math.cos((t + off) * Math.PI)) ** 6, h = beats[name]; h.at.set(x, y + .05, z).addScaledVector(l, k * (.39 + .10 * (1 - hit) * on)).addScaledVector(f, -.05); h.along.copy(f).multiplyScalar(.9).addScaledVector(l, -k * .25); h.along.y = .15; h.palm.copy(l).multiplyScalar(-k); }
     hari.holding = beats;
     hari.stoop = .05 + .05 * on * Math.cos(t * Math.PI);
-    void dt;
   }
 
   // ---------- the steps ----------
@@ -133,7 +132,7 @@ export async function createDance(ctx, { root, people, director, touch }) {
         p.moves = { vx: (hx - p.at.x) * 4, vz: (hz - p.at.z) * 4, face: laugh ? [player.x, player.z] : CENTRE, clip: 'steps', rate: (p.clips.steps?.duration ?? 1) / (BEAT * 2), fade: .2 };
       }
       const she = people.old_woman; she.claps = s.plays ? .9 : 0;
-      drums(dt);
+      drums();
       if (s.part !== 'dances') return;
       if (s.time > 2 && !s.told) { s.told = true; hud.hint(phone ? 'Tap left or right as the ring closes. Or both' : 'A and D as the ring closes. Or both', 7); }
       for (const q of s.steps) if (!q.done && s.music > q.at + HITS) wrong(q);

@@ -49,7 +49,7 @@ function makeSkin() { // a water skin: an empty bag of leather with a stopper an
   for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), up = smooth(.02, .15, y); p.setXYZ(i, x * lerp(1, .30, up) + .012 * Math.sin(y * 40 + z * 20), y * 1.35, z * .36 * lerp(1, .6, up) + .014 * Math.sin(x * 38 + y * 23)); }
   g.computeVertexNormals();
   const leather = new THREE.MeshStandardMaterial({ color: new THREE.Color(.155, .082, .042), roughness: .85, metalness: 0 }), group = new THREE.Group();
-  group.add(new THREE.Mesh(g, leather), new THREE.Mesh(new THREE.CylinderGeometry(.016, .022, .07, 10).translate(0, .235, 0), new THREE.MeshStandardMaterial({ color: new THREE.Color(.30, .21, .12), roughness: .8 })), new THREE.Mesh(new THREE.TorusGeometry(.17, .008, 6, 24, 3.6).rotateZ(-.25).translate(0, .13, 0), leather));
+  group.add(new THREE.Mesh(g, leather), new THREE.Mesh(new THREE.CylinderGeometry(.016, .022, .07, 10).translate(0, .235, 0), new THREE.MeshStandardMaterial({ color: new THREE.Color(.30, .21, .12), roughness: .8 })), new THREE.Mesh(new THREE.TorusGeometry(.125, .0055, 6, 22, 3.9).rotateZ(-.38).scale(1, 1.25, 1).translate(0, .12, 0), leather));
   return group;
 }
 
@@ -117,7 +117,6 @@ export async function createRiders(ctx, { root, tex, people, director, touch, to
     }
     if (many) { at('scuffle', .7, trap.at.x, trap.at.z); hud.buzz(24); }
   };
-  const hand = { left: { at: new THREE.Vector3(), along: new THREE.Vector3(0, 1, 0), palm: new THREE.Vector3() } };
   function goes(m, dt) {
     const { person } = m, { x, z } = person.at, d = near(x, z);
     m.time += dt; m.flinch = Math.max(0, m.flinch - dt);
@@ -272,8 +271,8 @@ export async function createRiders(ctx, { root, tex, people, director, touch, to
   }
   function holdsThings(dt) { // the sack in both arms, or the empty skin before his eyes
     const k = 1 - Math.exp(-dt * 14), glide = (prop, p, turn, lean, roll, size) => { const [x, y, z] = prop.at, far = Math.hypot(p.x - x, p.y - y, p.z - z) > 2; prop.put(far ? p.x : lerp(x, p.x, k), far ? p.y : lerp(y, p.y, k), far ? p.z : lerp(z, p.z, k), turn, lean, roll, size, false); };
-    if (s.sack === 'has') { player.burden = true; glide(load, props.beforeEyes(0, -.86, -.56), player.yaw, -.14, 0, .92); loadGrip.holds(touch.right, [.235, .25, .02], [1, 0, .1], [-.1, .2, -1], .45); loadGrip.holds(touch.left, [-.235, .25, .02], [-1, 0, .1], [.1, .2, -1], .45); }
-    else if (s.skin === 'looks' || (s.skin === 'has' && things.working && fills.includes(things.working))) { const low = s.skin === 'has'; glide(skin, props.beforeEyes(0, low ? -.38 : -.17, low ? -.60 : -.46), player.yaw, .1, .12 * Math.sin(s.time), 1); skinGrip.holds(touch.right, [.125, .02, .01], [1, 0, .2], [-.1, .7, -1], .8); skinGrip.holds(touch.left, [-.125, .02, .01], [-1, 0, .2], [.1, .7, -1], .8); }
+    if (s.sack === 'has') { player.burden = true; glide(load, v.set(eye.x - Math.sin(player.yaw) * .58, eye.y - .79, eye.z - Math.cos(player.yaw) * .58), player.yaw, -.14, 0, .92); loadGrip.holds(touch.right, [.235, .25, .02], [1, 0, .1], [-.1, .2, -1], .45); loadGrip.holds(touch.left, [-.235, .25, .02], [-1, 0, .1], [.1, .2, -1], .45); }
+    else if (s.skin === 'looks' || (s.skin === 'has' && things.working && fills.includes(things.working))) { const low = s.skin === 'has'; glide(skin, props.beforeEyes(0, low ? -.28 : -.20, low ? -.66 : -.64), player.yaw, .1, .12 * Math.sin(s.time), 1); skinGrip.holds(touch.right, [.125, .02, .01], [1, 0, .2], [-.1, .7, -1], .8); skinGrip.holds(touch.left, [-.125, .02, .01], [-1, 0, .2], [.1, .7, -1], .8); }
     else if (s.skin === 'has') skin.hide();
     sound.during('fill', .6, !!things.working && fills.includes(things.working));
   }
@@ -299,7 +298,7 @@ export async function createRiders(ctx, { root, tex, people, director, touch, to
     get state() { return s; }, get on() { return !!s.part; },
     get talks() { return s.part !== 'quiet' && !!s.part; }, get words() { return !!s.part; },
     get low() { return s.trough ? .95 : s.hold ? .02 : things.working?.kneel ?? 0; }, get still() { return !!s.hold || s.trough > 0 || s.part === 'lies' || !!things.working?.kneel; }, get roll() { return s.hold ? .05 * Math.sin(s.hold.time / BEAT * Math.PI) : 0; },
-    guide() { if (!s.hold) return s.skin === 'looks' ? null : null; const p = s.hold.m.person, e = p.bones.head.matrixWorld.elements; look.yaw = Math.atan2(eye.x - e[12], eye.z - e[14]); look.pitch = Math.atan2(e[13] - .10 - eye.y, Math.hypot(e[12] - eye.x, e[14] - eye.z)); look.pull = 5; return look; },
+    guide() { if (!s.hold) return null; const p = s.hold.m.person, e = p.bones.head.matrixWorld.elements; look.yaw = Math.atan2(eye.x - e[12], eye.z - e[14]); look.pitch = Math.atan2(e[13] - .10 - eye.y, Math.hypot(e[12] - eye.x, e[14] - eye.z)); look.pull = 5; return look; },
     get goal() { return s.part === 'quiet' ? s.skin === 'lies' ? pick : s.skin === 'looks' ? null : shade : null; },
     where: () => WHERE[s.part] ?? '', mutter: () => null,
     begin(where) {
@@ -368,7 +367,7 @@ export async function createRiders(ctx, { root, tex, people, director, touch, to
         hud.aim(clamp(past / BEAT, 0, .999)); push.done = past / BEAT;
         if (now !== n) sound.play('steps', .5, .03, .4);
         if (now >= 1 && past > GOOD && past - dt <= GOOD && h.tapped !== now) { h.tapped = now; miss(); }
-        if (s.hold) { const p = h.m.person; for (const [touchHand, name, k] of [[touch.right, 'leftarm', 1], [touch.left, 'rightarm', -1]]) { v.setFromMatrixPosition(p.bones[name].matrixWorld); const dx = eye.x - v.x, dz = eye.z - v.z, d = Math.hypot(dx, dz) || 1; touchHand.reach(v.x + dx / d * .10, v.y - .04, v.z + dz / d * .10, [dx / d, .2, dz / d], [-dx / d * .4, .85, -dz / d * .4], .5); void k; } p.stoop += (.16 - p.stoop) * (1 - Math.exp(-dt * 3)); }
+        if (s.hold) { const p = h.m.person; for (const [touchHand, name] of [[touch.right, 'leftarm'], [touch.left, 'rightarm']]) { v.setFromMatrixPosition(p.bones[name].matrixWorld); const dx = eye.x - v.x, dz = eye.z - v.z, d = Math.hypot(dx, dz) || 1; touchHand.reach(v.x + dx / d * .10, v.y - .04, v.z + dz / d * .10, [dx / d, .2, dz / d], [-dx / d * .4, .85, -dz / d * .4], .5); } p.stoop += (.16 - p.stoop) * (1 - Math.exp(-dt * 3)); }
       }
       holdsThings(dt);
       bow.update(dt);
@@ -381,7 +380,6 @@ export async function createRiders(ctx, { root, tex, people, director, touch, to
     leave() { drops.value = 0; traps.leave(); bow.leave(); for (const p of [leader, ...persons]) p.leave(); RIDER_MODELS.forEach(unloadModel); },
   };
   const look = { yaw: 0, pitch: 0, pull: 5 };
-  void hand;
   api.hide();
   return api;
 }
