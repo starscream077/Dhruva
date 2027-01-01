@@ -168,6 +168,13 @@ function buildFloor(m, wood) { // a low rim of mud around the threshing floor, o
   for (const [a0, a1] of [[.30, 2.75], [3.55, 5.98]]) m.patch(44, 5, (u, v) => { const a = lerp(a0, a1, u), end = smooth(0, .06, u) * smooth(1, .94, u), h = Math.PI * v, r = ROUND + .02 - Math.cos(h) * .20 * (1 + .1 * noise(a * 3, 2)); return [x + Math.sin(a) * r, y - .03 + Math.sin(h) * .15 * end * (1 + .2 * noise(a * 4, 5)), z + Math.cos(a) * r]; }, (u, v) => [u * 30, v], 0, true);
   tube(wood, [[x + .1, y - .1, z - 1.9, .085], [x + .12, y + .8, z - 1.9, .078], [x + .10, y + 1.42, z - 1.9, .060], [x + .10, y + 1.45, z - 1.9, .01]], 10, 1);
 }
+// how high that rim is at a point, 0 where there is none: for the feet of those who step over it
+export function rimAt(x, z) {
+  const dx = x - FLOOR[0], dz = z - FLOOR[1], off = (Math.hypot(dx, dz) - ROUND - .02) / .20;
+  if (Math.abs(off) >= 1) return 0;
+  const a = (Math.atan2(dx, dz) + 6.2832) % 6.2832, along = ([a0, a1]) => smooth(0, .06, (a - a0) / (a1 - a0)) * smooth(1, .94, (a - a0) / (a1 - a0));
+  return Math.max(0, .14 * Math.sqrt(1 - off * off) * Math.max(along([.30, 2.75]), along([3.55, 5.98])) - .03);
+}
 const ROCKS = [[16.8, 2.6, .55, .4], [-21.6, -11.5, .6, .5], [21.5, -3.4, .7, .5], [-4.6, -20.4, .5, .4]];
 function buildRocks() {
   const m = new Mesh(), R = rng(58);

@@ -68,6 +68,8 @@ export const VIEWS = {
     west: [-20.5, 1.7, 3, -40, .4, 12],
     trail: [1.2, 1.62, 25, 8, .3, 21, 'trail'],
     above: [22, 17, 32, -3, 0, -5],
+    people: [-3.4, 1.62, 11.6, .9, 1.0, 5.0],
+    potter: [3.1, 1.62, 1.6, 5.3, .6, -.9],
   },
   snare: { // the camp again, one day later
     grey: [-.1, 1.65, 13.2, -.2, 1.4, -4, 'grey'],

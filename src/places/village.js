@@ -182,7 +182,7 @@ export default {
     look.exposure.value = .86;
   },
 
-  sift(all) { here.flocks.sift(all); },
+  sift(all) { here.flocks.sift(all); here.day.people.sift(); },
   cameraJumped() { here?.flocks.forget(); },
   lean(yes) { if (!here) return; here.flocks.lean(yes); here.motes.thin(yes); },
   reset() { here.millet.trail.forget(); here.day.reset(); },

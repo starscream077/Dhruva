@@ -15,7 +15,7 @@ const ARMS = ['leftshoulder', 'leftarm', 'leftforearm', 'lefthand', 'rightshould
 // what is left of a movement, 1 is all of it. Only the way it strays from its own middle gets smaller
 const CALM = {
   walk: { hips: .55, back: .55, head: .4, arms: .72, legs: .88 }, stand: { back: .7, head: .6, arms: .6 }, listen: { back: .6, head: .5, arms: .55 }, talk: { back: .6, head: .5, arms: .8 },
-  open: { back: .6, head: .5, arms: .8 }, scold: { back: .7, head: .6, arms: .85 }, refuse: { back: .6, head: .6, arms: .9 }, work: { back: .85, head: .7, arms: .62 },
+  open: { back: .6, head: .5, arms: .8 }, scold: { back: .7, head: .6, arms: .85 }, refuse: { back: .6, head: .6, arms: .9 }, work: { back: .85, head: .7, arms: .62 }, skip: { arms: .7 },
 };
 const QUIET = { clip: 'bow', at: 1.3 }; // the moment when somebody stands best: upright, his feet a hand apart
 const DOWN = [.40, 1.62], UP = [3.30, 4.85]; // the two halves of `pick`, in seconds
@@ -52,7 +52,8 @@ function cut(clip, name, [from, to]) {
 }
 
 // gives back new clips; the ones in the file stay as they are
-export function natural(object, bought) {
+// stride: how long his steps are, 1 is as they were bought
+export function natural(object, bought, { stride = 1 } = {}) {
   let skin = null;
   object.traverse(o => { if (o.isSkinnedMesh) skin ??= o; });
   const rest = {}, clips = Object.fromEntries(Object.entries(bought).map(([name, clip]) => [name, clip.clone()]));
@@ -73,7 +74,7 @@ export function natural(object, bought) {
   for (const [name, much] of Object.entries(CALM)) {
     const clip = clips[name];
     if (!clip) continue;
-    calm(clip, ['hips'], much.hips); calm(clip, BACK, much.back); calm(clip, HEAD, much.head); calm(clip, ARMS, much.arms); calm(clip, LEGS.slice(1), much.legs);
+    calm(clip, ['hips'], much.hips); calm(clip, BACK, much.back); calm(clip, HEAD, much.head); calm(clip, ARMS, much.arms); calm(clip, LEGS.slice(1), name === 'walk' ? much.legs * stride : much.legs);
   }
 
   // one pair of quiet legs for all that he does standing

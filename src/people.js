@@ -24,12 +24,59 @@ const NECK = .92, LIFT = .40;                       // how far he turns his head
 const MOST = 1.22;                                   // 70 degrees from straight ahead: no head goes further, whatever a movement does as well
 const NOD = 1.35;                                    // seconds for two nods
 
+// The same body with about a quarter of the triangles, for somebody far away: corners that lie within a few centimetres of each other become one. Only the list of triangles is new.
+const COARSE = .034; // metres
+function farShape(geometry, tall) {
+  if (geometry.userData.far) return geometry.userData.far; // one file, several children
+  geometry.computeBoundingBox();
+  const { min, max } = geometry.boundingBox, cell = COARSE * (max.y - min.y) / tall, { position: p, uv } = geometry.attributes, old = geometry.index, places = new Map(), first = new Map(), place = new Uint32Array(p.count), to = new Uint32Array(p.count), index = [];
+  for (let i = 0; i < p.count; i++) {
+    const where = `${Math.round(p.getX(i) / cell)} ${Math.round(p.getY(i) / cell)} ${Math.round(p.getZ(i) / cell)}`, key = uv ? `${where} ${Math.round(uv.getX(i) * 5)} ${Math.round(uv.getY(i) * 5)}` : where; // corners from different parts of the picture stay apart, or colours would smear across
+    if (!places.has(where)) places.set(where, i);
+    if (!first.has(key)) first.set(key, i);
+    place[i] = places.get(where);
+    to[i] = first.get(key);
+  }
+  for (let i = 0; i < old.count; i += 3) { const a = old.getX(i), b = old.getX(i + 1), c = old.getX(i + 2); if (place[a] !== place[b] && place[b] !== place[c] && place[c] !== place[a]) index.push(to[a], to[b], to[c]); }
+  const far = geometry.userData.far = new THREE.BufferGeometry();
+  for (const [name, from] of Object.entries(geometry.attributes)) {
+    if (!['position', 'skinIndex', 'skinWeight'].includes(name)) { far.setAttribute(name, from); continue; }
+    const n = from.itemSize, all = name === 'skinIndex' ? new Uint16Array(p.count * n) : new Float32Array(p.count * n); // but they stand in exactly the same spot and move together, or there would be cracks
+    for (let i = 0; i < p.count; i++) for (let k = 0; k < n; k++) all[i * n + k] = from.getComponent(place[i], k);
+    far.setAttribute(name, new THREE.BufferAttribute(all, n));
+  }
+  far.setIndex(index);
+  return far;
+}
+
+// The rigging tool ties the sides of a loose shirt to the arms as well, so raised arms would pull it up like a tent. Here that is undone, softly towards the armpits.
+function freeTrunk(mesh, tall, [[top, wide], [low, wider]]) {
+  const g = mesh.geometry;
+  if (g.userData.freed) return; // one file, several children
+  g.userData.freed = true;
+  g.computeBoundingBox();
+  const { min, max } = g.boundingBox, k = (max.y - min.y) / tall, { position: p, skinIndex: bone, skinWeight: weight } = g.attributes, names = mesh.skeleton.bones.map(b => b.name.toLowerCase());
+  const arm = names.map(n => /arm|hand/.test(n)), back = Math.max(0, names.findIndex(n => /spine02$/.test(n))), w = [0, 0, 0, 0], b = [0, 0, 0, 0];
+  const fixed = new Float32Array(p.count * 4);
+  for (let i = 0; i < p.count; i++) {
+    const y = (p.getY(i) - min.y) / k, edge = wide + (wider - wide) * (top - y) / (top - low), free = smooth(top, top - .06, y) * smooth(edge + .008, edge - .008, Math.abs(p.getX(i) / k));
+    let rest = 0;
+    for (let j = 0; j < 4; j++) { b[j] = bone.getComponent(i, j); w[j] = weight.getComponent(i, j) * (arm[b[j]] ? 1 - free : 1); rest += w[j]; }
+    if (rest < .02) { bone.setComponent(i, 0, back); w[0] = rest = 1; w[1] = w[2] = w[3] = 0; }
+    for (let j = 0; j < 4; j++) fixed[i * 4 + j] = w[j] / rest;
+  }
+  g.setAttribute('skinWeight', new THREE.BufferAttribute(fixed, 4));
+}
+
 // name: the model.   feet: metres a second that `walk` and `carry` are made for, or their feet would slide
 // cloth: [{ low, high, from, to }] in metres on the model at rest: what hangs loose between two heights, and between two x; its lower end moves most when a gust goes by (src/wind.js)
 // moss: true for somebody who can be covered with it (person.moss from 1 to 0); then he looks like a root as long as he sits still
+// trunk: [[y, x], [y, x]] in metres on the model at rest: the line between body and hanging arm, from the armpit down. Cloth inside it no longer follows his arms. For wide sleeveless shirts
+// stride: below 1 he takes shorter steps, for old people; `feet` is then slower too (for-claude/look/pace.mjs measures it)
+// raise: { stand, walk, work, sit } metres by which he is lifted while he does it, so that feet, knees or cloth lie on the ground (for-claude/look/on-ground.mjs); a movement that is not named takes the one of `stand`
 // tall: his height in metres.   lids: { at: [[x, y, z], [x, y, z]], wide, high, skin } his eyes in metres on the model at rest, so that he can blink; without it he does not
-export async function createPerson(engine, { name, tall = 1.7, feet = {}, lids = null, hand: how = null, bright = .82, cloth = null, moss = false }) {
-  const { U } = engine, model = await loadModel(name), { object, mixer } = model, clips = natural(object, model.clips), group = new THREE.Group(), seat = belong(object, U, { radius: .48 });
+export async function createPerson(engine, { name, tall = 1.7, feet = {}, lids = null, hand: how = null, bright = .82, cloth = null, moss = false, trunk = null, stride = 1, raise = null }) {
+  const { U } = engine, model = await loadModel(name), { object, mixer } = model, clips = natural(object, model.clips, { stride }), group = new THREE.Group(), seat = belong(object, U, { radius: .48 });
   const bones = {}, uLids = { value: 0 }, uMoss = { value: 0 }, uEyes = { value: [new THREE.Vector3(), new THREE.Vector3()] }, uSize = { value: new THREE.Vector3() }, uSkin = { value: new THREE.Color(...(lids?.skin ?? [.235, .118, .066])) };
   object.traverse(o => {
     if (o.isBone) bones[o.name.replace(/^.*[:|]/, '').toLowerCase()] = o;
@@ -48,6 +95,7 @@ export async function createPerson(engine, { name, tall = 1.7, feet = {}, lids =
       for (let i = 0; i < a.count; i++) { const x = a.getX(i) / k, y = (a.getY(i) - min.y) / k; for (const c of cloth) if (x > c.from && x < c.to && y > c.low - .015) loose[i] = Math.max(loose[i], smooth(c.high, c.low, y) * smooth(c.from, c.from + .03, x) * smooth(c.to, c.to - .03, x)); }
       o.geometry.setAttribute('loose', new THREE.BufferAttribute(loose, 1));
     }
+    if (trunk && o.isSkinnedMesh) freeTrunk(o, tall, trunk);
     const m = o.material, before = m.onBeforeCompile;
     m.metalness = 0;
     m.color.multiply(new THREE.Color(1.10 * bright, .97 * bright, .86 * bright)); // the forest throws green light on everybody
@@ -74,6 +122,8 @@ export async function createPerson(engine, { name, tall = 1.7, feet = {}, lids =
         .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor *= 1. - .85 * inEye; material.specularF90 *= 1. - .85 * inEye;'); // the sky would make his eyes grey
     };
   });
+  const shapes = [];
+  object.traverse(o => { if (o.isSkinnedMesh) shapes.push({ mesh: o, near: o.geometry }); });
   const hand = how && createHand(object, bones, how, tall);
   group.add(object, seat.shade);
   group.visible = false;
@@ -91,7 +141,7 @@ export async function createPerson(engine, { name, tall = 1.7, feet = {}, lids =
     const a = 2 * Math.atan2(way.y, way.w);
     return Math.atan2(Math.sin(a), Math.cos(a));
   };
-  let low = false, moving = null, fresh = false, turning = false, turn = 0, speed = 0, pace = 1, playing = null, doing = 'stand', done = null, facing = null, look = 0, lift = 0, nodding = -1, talking = 0, shut = 0, nextBlink = 2, watch = true, time = Math.random() * 9, shows = null;
+  let low = false, moving = null, fresh = false, turning = false, turn = 0, speed = 0, pace = 1, playing = null, doing = 'stand', done = null, facing = null, look = 0, lift = 0, nodding = -1, talking = 0, shut = 0, nextBlink = 2, watch = true, time = Math.random() * 9, shows = null, raised = null;
   // low: he is on the ground.   moving: { name, left } while he gets down or up; nothing else happens then
   function play(clip, fade = .35, rate = 1, from = 0) {
     const a = mixer.clipAction(clips[clip] ?? clips.stand);
@@ -108,7 +158,7 @@ export async function createPerson(engine, { name, tall = 1.7, feet = {}, lids =
   function getUp() { play('rises', .6, .78); moving = { name: 'rises', left: clips.rises.duration / .78 }; }
   const settle = fade => play(doing, fade, RATE[doing] ?? 1, doing === 'work' ? BENT : 0);
   const person = {
-    group, at, bones, clips, hand,
+    group, object, at, bones, clips, hand,
     laughs: 0,                     // 0 to 1: his shoulders and his head shake, and he cannot stop
     sleeps: false,                 // his eyes stay shut
     get moss() { return uMoss.value; }, set moss(k) { uMoss.value = k; },
@@ -117,8 +167,10 @@ export async function createPerson(engine, { name, tall = 1.7, feet = {}, lids =
     get busy() { return path.length > 0 || talking > 0; },
     get doing() { return path.length ? 'walk' : doing; },
     get up() { return !low && !moving; },
+    simple(yes) { for (const shape of shapes) shape.mesh.geometry = yes ? shape.far ??= farShape(shape.near, tall) : shape.near; }, // from about 14 metres on nobody sees the difference
+    leave() { for (const { near: fine, far } of shapes) { fine.dispose(); far?.dispose(); } }, // engine.clear only knows the shape he has on
     stops() { path.length = 0; done = null; }, // he stays where he is
-    appear(x, y, z, way = 0) { at.set(x, y, z); turn = way; path.length = 0; speed = talking = 0; facing = done = null; group.visible = true; mixer.stopAllAction(); playing = null; doing = 'stand'; low = turning = false; moving = null; fresh = true; play('stand', 0); mixer.update(Math.random() * 2); shows = null; hand?.drop(); },
+    appear(x, y, z, way = 0) { at.set(x, y, z); turn = way; path.length = 0; speed = talking = 0; facing = done = null; group.visible = true; mixer.stopAllAction(); playing = null; doing = 'stand'; low = turning = false; moving = null; fresh = true; play('stand', 0); mixer.update(Math.random() * 2); shows = raised = null; hand?.drop(); },
     vanish() { group.visible = false; path.length = 0; done = null; },
     // walks along these [x, z] points; `then` runs at the last one. how: 'walk' or 'carry'
     walk(points, then, { fast = 1.15, how = 'walk' } = {}) { path.push(...points); done = then ?? null; pace = fast; person.how = how; facing = null; },
@@ -180,7 +232,8 @@ export async function createPerson(engine, { name, tall = 1.7, feet = {}, lids =
       for (const b of turned) b.bone.quaternion.copy(b.was);
       mixer.update(dt);
       for (const b of turned) b.was.copy(b.bone.quaternion);
-      seat.place(at.x, at.y, at.z, turn);
+      if (raise) { const up = raise[low || moving?.name === 'sinks' ? doing : speed > .15 ? person.how : 'stand'] ?? raise.stand; raised = raised === null ? up : raised + (up - raised) * (1 - Math.exp(-dt * 5)); }
+      seat.place(at.x, at.y + (raised ?? 0), at.z, turn);
 
       // his head: he looks at whoever is near, nods, and moves it a little while he speaks
       const { head, neck } = bones;
