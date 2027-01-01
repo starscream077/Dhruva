@@ -196,4 +196,8 @@ export const LINES = {
   '2c16': { who: 'D', text: 'I know. I wouldn\'t come either.', voice: 2.8 },
   '2c17': { who: 'D', text: 'I should have done that the first time.', voice: 2.3 },
   '2c19': { who: 'D', text: 'That is silk! That is... never mind.', voice: 3 },
+  '3c08': { who: 'TR', text: 'Is there any more?', voice: 1.8 },
+  '3c09': { who: 'D', text: '...More?', voice: 0.8 },
+  '3c10': { who: 'P', text: 'Any more! Any more!', voice: 1.9 },
+  '3c11': { who: 'N', text: 'He went behind the granary for a moment. There was something in his eye.', voice: 5 },
 };

@@ -72,6 +72,7 @@ export const VIEWS = {
     potter: [3.1, 1.62, 1.6, 5.3, .6, -.9],
     cart: [7.6, 1.62, 5.0, 12.4, .8, 1.7],
     granary: [1.5, 1.62, 5.4, 12, 1.0, 2.6],
+    meal: [-12.13, .84, -11.25, -14.1, .62, -9.85, 'meal'],
   },
   snare: { // the camp again, one day later
     grey: [-.1, 1.65, 13.2, -.2, 1.4, -4, 'grey'],

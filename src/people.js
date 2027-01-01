@@ -142,7 +142,7 @@ export async function createPerson(engine, { name, tall = 1.7, feet = {}, lids =
     const a = 2 * Math.atan2(way.y, way.w);
     return Math.atan2(Math.sin(a), Math.cos(a));
   };
-  let low = false, moving = null, fresh = false, turning = false, turn = 0, speed = 0, pace = 1, playing = null, doing = 'stand', done = null, facing = null, look = 0, lift = 0, nodding = -1, talking = 0, shut = 0, nextBlink = 2, watch = true, time = Math.random() * 9, shows = null, raised = null;
+  let low = false, moving = null, fresh = false, turning = false, turn = 0, speed = 0, pace = 1, playing = null, doing = 'stand', done = null, facing = null, look = 0, lift = 0, nodding = -1, talking = 0, shut = 0, nextBlink = 2, watch = true, time = Math.random() * 9, shows = null, raised = null, bow = 0;
   // low: he is on the ground.   moving: { name, left } while he gets down or up; nothing else happens then
   function play(clip, fade = .35, rate = 1, from = 0) {
     const a = mixer.clipAction(clips[clip] ?? clips.stand);
@@ -162,6 +162,7 @@ export async function createPerson(engine, { name, tall = 1.7, feet = {}, lids =
     group, object, at, bones, clips, hand,
     laughs: 0,                     // 0 to 1: his shoulders and his head shake, and he cannot stop
     sleeps: false,                 // his eyes stay shut
+    down: 0,                       // radians: how far his head is bent, over his food for example
     get moss() { return uMoss.value; }, set moss(k) { uMoss.value = k; },
     get neck() { return twist(); }, // for tests
     get turn() { return turn; },
@@ -247,7 +248,8 @@ export async function createPerson(engine, { name, tall = 1.7, feet = {}, lids =
         const wantedLift = there === null && sees && Math.abs(yaw) < 2.0 && !bends ? clamp(Math.atan2(eye.y - v.y - .06, Math.max(.6, near)), -LIFT, LIFT) : 0;
         look += (wantedLook * (bends ? .5 : 1) - look) * (1 - Math.exp(-dt * (shows ? 3.6 : 2.6)));
         lift += (wantedLift - lift) * (1 - Math.exp(-dt * 2.6));
-        let bend = -lift;
+        bow += (person.down - bow) * (1 - Math.exp(-dt * 4));
+        let bend = bow - lift;
         if (nodding >= 0) { nodding += dt; bend += .16 * Math.sin(Math.min(1, nodding / NOD) * Math.PI * 2 - Math.PI / 2 + Math.PI / 2) ** 2; if (nodding > NOD) nodding = -1; }
         if (person.laughs > .01) { const k = person.laughs, fit = .55 + .45 * Math.sin(time * 1.1); bend += k * (-.16 + .30 * Math.max(0, Math.sin(time * .9)) + .055 * fit * Math.sin(time * 23)); if (chest) { chest.rotation.x += k * .035 * fit * Math.sin(time * 23 + 1); chest.updateMatrixWorld(true); } }
         const speaks = smooth(0, .3, talking);

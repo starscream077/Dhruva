@@ -123,7 +123,7 @@ export function doDeed(name) {
 }
 export const hasDone = name => !!deeds()[name];
 
-const SPEAKERS = { N: 'Storyteller', D: 'Dhruva', P: 'Parrot', K: 'King', Y: 'Yaksha', S: 'Soldier', G: 'Sage', DK: 'Demon King', SG: 'Sage', ND: 'Nandan', GS: 'Grumpy sage', CH: 'Small demon' };
+const SPEAKERS = { N: 'Storyteller', D: 'Dhruva', P: 'Parrot', K: 'King', Y: 'Yaksha', S: 'Soldier', G: 'Sage', DK: 'Demon King', SG: 'Sage', ND: 'Nandan', GS: 'Grumpy sage', CH: 'Small demon', GP: 'Gopal', TR: 'Tara', BH: 'Bhima', BL: 'Balu', HR: 'Hari', KM: 'Kamala', SV: 'Savitri', OW: 'Old woman' };
 
 // say('s1a') shows the subtitle and plays the voice, if it has been recorded. Gives back how long the line takes, in seconds.
 // `as` is the name of another recording of the same line, for example 's1a_frog'; the usual one is played if that is missing.

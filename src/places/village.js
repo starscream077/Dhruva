@@ -16,6 +16,7 @@ import { makeWater } from '../engine/water.js';
 import { makeMillet, makeStraws } from '../engine/millet.js';
 import { makePaintings, makeCloths } from './village.paint.js';
 import { createDay, DAY_SOUNDS, DAY_MODELS } from './village.day.js';
+import { BED } from './village.meal.js';
 
 const TEXTURES = {
   stone: 'color', stone_n: 'data', litter: 'color', litter_n: 'data', moss: 'color', moss_n: 'data',
@@ -26,7 +27,8 @@ const START_Z = 33;
 const SHADOWS = { middle: [-1, 0, -4], left: -31, right: 31, bottom: -19, top: 24, near: 1, far: 125, distance: 66 };
 const MAP = [-34, -38, 76], DOTS = 290;            // the picture that says where the ground is trodden, and where millet stands over it: a corner, metres, dots
 const MUD = [[2.05, 1.32, .78], [1.95, 1.02, .66], [2.30, 1.80, 1.28]]; // ochre, red and pale clay
-const DAY = { sun: [14.5, 10.4, 5.9], sky: [1.08, 1.08, 1.10], tint: [.50, .44, .33], top: [.40, .62, .95], glow: [.46, .27, .10], mist: [.42, .37, .29] }; // late morning light with much gold in it
+const DAY = { sun: [14.5, 10.4, 5.9], sky: [1.08, 1.08, 1.10], tint: [.50, .44, .33], top: [.40, .62, .95], glow: [.46, .27, .10], mist: [.42, .37, .29], low: [.60, .47, .31], high: [.15, .33, .68], warmth: .42, exposure: .86 }; // late morning light with much gold in it
+const DUSK = { sun: [1.5, .72, .42], sky: [.34, .35, .50], tint: [.20, .17, .21], top: [.08, .11, .22], glow: [.34, .15, .07], mist: [.105, .095, .130], low: [.46, .22, .13], high: [.040, .065, .170], warmth: .30, exposure: 1.28 }; // the sun has just gone down; the fire gives the light
 
 let here = null; // everything that exists only while the player is in this place
 
@@ -79,7 +81,7 @@ function plantEdges(root, material) {
 export default {
   id: 'village',
   sounds: SOUNDS,
-  bed: { forest: .45, tanpura: .16 },
+  bed: BED,
   files: () => [...['village_static.png', 'village_ground.webp'].map(name => './tex/' + name), ...DAY_MODELS.map(name => `models/${name}.glb`), ...SOUNDS.map(name => name.startsWith('voice/') ? `./${name}.mp3` : `./snd/${name}.mp3`)],
 
   async build(ctx) {
@@ -94,7 +96,8 @@ export default {
     engine.setSun(W.SUN, new THREE.Color(...DAY.sun));
     describe(U);
     const skyLight = lightFromPhoto(engine, tex.env, 2.7);
-    root.add(makeOpenSky(engine, { low: [.60, .47, .31], high: [.15, .33, .68], cloud: .50 }));
+    const sky = makeOpenSky(engine, { low: DAY.low, high: DAY.high, cloud: .50 });
+    root.add(sky);
     progress(.64, 'Ripening the millet');
     await rest();
 
@@ -130,7 +133,7 @@ export default {
     const motes = makeMotes(engine, engine.slow ? 220 : engine.phone ? 380 : 620, { x: 0, half: 13, height: 4, z: -8, length: 34 });
     root.add(motes.dots);
 
-    here = { root, flocks, millet, water, motes, skyLight, shown: 0, shared: tex, textures: [baked.stones, baked.ground, water.ripples, map, millet.trail.map, ...paintings.pictures] };
+    here = { root, flocks, millet, water, motes, skyLight, sky: sky.material.uniforms, shown: 0, shared: tex, textures: [baked.stones, baked.ground, water.ripples, map, millet.trail.map, ...paintings.pictures] };
     this.blocks = [[...W.WELL, 1.18], [...W.GRANARY, 1.75], [W.FLOOR[0] + .1, W.FLOOR[1] - 1.9, .22], ...W.LINE.map(p => [...p, .16]), ...W.STRIPS.map(([x, z]) => [x, z, .13]), ...W.SHEAVES.map(([x, z]) => [x, z, .26]), ...world.trunks.map(([x, z, r]) => [x, z, r > 1 ? .95 : r > .4 ? .55 : .2])];
     here.day = await createDay(ctx, { root, tex, flocks, millet, blocks: this.blocks });
     progress(.93, 'Waiting for the wind');
@@ -157,7 +160,7 @@ export default {
     const [x, z, ax, az] = at === 'floor' ? [W.WINNOWS[0], W.WINNOWS[1], -5, 11] : [W.pathX(START_Z), START_Z, W.pathX(START_Z - 5), START_Z - 5], floor = W.floorAt(x, z), a = aimAt({ x, y: floor + 1.62, z }, ax, floor + 1.35, az);
     player.stand(x, z, floor, a.yaw, a.pitch);
     here.millet.trail.forget();
-    here.day.begin();
+    here.day.begin(at);
   },
 
   guide: () => here.day.guide(),
@@ -174,12 +177,14 @@ export default {
   fireflies: () => false, // it is day: the wind shows the way
 
   light(ctx, time) {
-    const { size, look } = ctx.pipeline;
-    ctx.engine.U.uLit.value.z = time; // the wind and everything that moves in it
+    const { size, look } = ctx.pipeline, { U, sun } = ctx.engine, now = here.day.dusk ? DUSK : DAY;
+    U.uLit.value.set(here.day.dusk * 8 * here.day.flicker(time), 0, time, 1); // the cooking fire, and the clock for the wind and everything that moves in it
+    for (const [color, name] of [[U.uSunC, 'sun'], [U.uSkyC, 'sky'], [U.uDomeTint, 'tint'], [U.uDomeTop, 'top'], [U.uDomeSun, 'glow'], [U.uAmb, 'mist'], [here.sky.uLow, 'low'], [here.sky.uHighC, 'high']]) color.value.setRGB ? color.value.setRGB(...now[name]) : color.value.set(...now[name]);
+    sun.color.copy(U.uSunC.value);
     here.motes.pixels.value = size.height;
     here.day.light(size.height);
-    look.warmth.value = .42;
-    look.exposure.value = .86;
+    look.warmth.value = now.warmth;
+    look.exposure.value = now.exposure;
   },
 
   sift(all) { here.flocks.sift(all); here.day.sift(); },

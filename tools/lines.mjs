@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 
 const STORY = 'docs/STORY.md', CHAPTERS = readdirSync('docs/chapters').sort().map(file => 'docs/chapters/' + file), // of these only what has been recorded goes into the game
    BUILT = 2, // lines of later chapters go into src/lines.later.js, which the game does not load
-   SPARE = ['0a08', '0a12'], // spare lines that a finished chapter uses
+   SPARE = ['0a08', '0a12', '3c08', '3c09', '3c10', '3c11'], // spare lines that a finished chapter uses, and what is spoken in a scene that is being built
    VOICE = 'public/voice/', SPOKEN = 'tools/spoken.json';
 
 // { s0a: { who: 'N', text: 'In Anandarajya, ...' }, ... } in the order of the story
