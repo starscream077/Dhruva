@@ -34,8 +34,9 @@ export function createMorning(ctx, { people, director, names }) {
       later(.5, () => goes([[boy, '3b10', 1.6], [null, '3b11', .6]], over));
     });
   }
-  function over() { part = 'over'; people.holds('village_child', false); people.holds('headman', false); }
+  function over() { part = 'over'; ctx.safe('floor'); people.holds('village_child', false); people.holds('headman', false); }
   const api = {
+    way: { mark: [GOPAL[0], W.floorAt(...GOPAL) + 1.7, GOPAL[1]], near: 6 }, // where the village begins, for the wind that shows the way
     get part() { return part; }, get on() { return part !== 'over'; },
     begin() {
       part = 'way'; since = walks = 0;

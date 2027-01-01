@@ -178,7 +178,7 @@ export default {
 
   light(ctx, time) {
     const { size, look } = ctx.pipeline, { U, sun } = ctx.engine, now = here.day.dusk ? DUSK : DAY;
-    U.uLit.value.set(here.day.dusk * 8 * here.day.flicker(time), 0, time, 1); // the cooking fire, and the clock for the wind and everything that moves in it
+    U.uLit.value.set((here.day.dusk * 7 + 1) * here.day.fire * here.day.flicker(time), 0, time, 1); // the cooking fire, and the clock for the wind and everything that moves in it
     for (const [color, name] of [[U.uSunC, 'sun'], [U.uSkyC, 'sky'], [U.uDomeTint, 'tint'], [U.uDomeTop, 'top'], [U.uDomeSun, 'glow'], [U.uAmb, 'mist'], [here.sky.uLow, 'low'], [here.sky.uHighC, 'high']]) color.value.setRGB ? color.value.setRGB(...now[name]) : color.value.set(...now[name]);
     sun.color.copy(U.uSunC.value);
     here.motes.pixels.value = size.height;

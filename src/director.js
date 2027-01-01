@@ -19,7 +19,7 @@ export function createDirector({ say }) {
     restart() { director.clock = director.busy = 0; jobs.length = waiting.length = 0; },
     update(dt) {
       const now = director.clock += dt;
-      for (let i = 0; i < jobs.length; i++) if (now >= jobs[i].at) jobs.splice(i--, 1)[0].run();
+      for (let i = 0; i < jobs.length; i++) if (now >= jobs[i].at) { jobs.splice(i--, 1)[0].run(); if (director.clock !== now) return; } // it has begun anew: what was planned since then counts from there
       if (now < director.busy) return;
       for (let i = 0; i < waiting.length; i++) if (now >= waiting[i].from) { director.sayNow(waiting.splice(i, 1)[0].id); return; }
     },

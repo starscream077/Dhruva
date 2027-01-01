@@ -20,7 +20,7 @@ const GROUND = 526;                            // the line that everybody stands
 //   dark   take only the darkest paint: the spider, not its web
 //   green  a box below the ground line from which only green paint and its dark outline are taken: a tail that hangs down
 //   pivot  the point it turns about, if that is not the middle of its feet
-// The first letter of a name is its scroll: s the first one, c2 the road to the ashram. Bare cloth is only borrowed within one scroll.
+// The first letter of a name is its scroll: s the first one, c2 the road to the ashram. c3 the one before the village. Bare cloth is only borrowed from older panels with the same first letter, so that what is finished stays as it is.
 const PANELS = {
   s0a: { queen: { box: [190, 120, 440, GROUND] }, king: { box: [580, 90, 930, GROUND] } },
   s0b: { prince: { box: [225, 100, 545, GROUND] }, boy: { box: [740, 270, 1127, GROUND] } },
@@ -38,6 +38,9 @@ const PANELS = {
   c2a: { traveller: { box: [100, 90, 640, GROUND] } },
   c2b: { traveller: { box: [330, 180, 620, GROUND], flip: true, at: 640 } },
   c2c: { traveller: { box: [260, 190, 700, GROUND - 3] }, parrot: { box: [820, 90, 1512, GROUND - 3], pivot: [1165, 520], green: [1300, GROUND - 1, 1512, 598] } },
+  // the road to the village
+  c3a: { traveller: { box: [300, 180, 524, GROUND] } },
+  c3b: { traveller: { box: [460, 180, 650, GROUND] }, people: { box: [856, 200, 1180, GROUND] } },
 };
 const walls = (n, i) => n === 's0c' && i % W > 1150; // the spider hangs on a red wall, not on cloth
 const FLOW = ['s0g'];                          // panels where the picture itself, not cloth, lies behind the figure
@@ -149,7 +152,7 @@ const bare = Object.fromEntries(names.map(n => {
 }));
 function clothBehind(n, i, out) {
   let r = 0, g = 0, b = 0, k = 0;
-  for (const m of names) if (m !== n && m[0] === n[0] && bare[m][i]) { r += images[m][i * 3]; g += images[m][i * 3 + 1]; b += images[m][i * 3 + 2]; k++; }
+  for (const m of names) if (m !== n && m[0] === n[0] && !(m[0] === 'c' && m[1] > n[1]) && bare[m][i]) { r += images[m][i * 3]; g += images[m][i * 3 + 1]; b += images[m][i * 3 + 2]; k++; }
   if (!k) return false;
   out[0] = r / k; out[1] = g / k; out[2] = b / k;
   return true;

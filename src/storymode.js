@@ -12,7 +12,7 @@
 //   alike       other things that would do just as well, if his hand is on one of them
 //   beat(n)     seconds before his tap number n, if it has to be tapped in a rhythm
 //   voice       true: he presses the Voice button
-//   yours       'ask' or 'bow': this moment belongs to the player, who presses that button (YOURS). He stands there and waits, however long it takes
+//   yours       'ask', 'bow' or 'greet': this moment belongs to the player, who presses that button (YOURS). He stands there and waits, however long it takes
 //   does(dt, hands, time)   for skills: called in every frame while he is at it. hands: hold(yes), tap(), look(x, y, z), walk(vx, vz), listen(yes), stir and quick (1 is usual)
 //   stay        seconds that he stands and looks
 //   choice      two answers, for the player: [text, text]; `chosen(i)` gets the number
@@ -33,7 +33,7 @@ const BREATH = .8;                  // seconds between looking at something and 
 const REACH = [.70, 1.25];          // metres from the edge of a thing that is a good place to use it
 const STUCK = 3.5, TRIES = 3;       // seconds without getting anywhere, and how often he looks for another way before he is simply put there
 
-const YOURS = { ask: ['Press Ask', 'Press Q to ask'], bow: ['Press Bow', 'Press Q to bow'] }; // on a phone and on a PC
+const YOURS = { ask: ['Press Ask', 'Press Q to ask'], bow: ['Press Bow', 'Press Q to bow'], greet: ['Press Greet', 'Press Q to greet'] }; // on a phone and on a PC
 
 export function createStoryMode({ player, things, hud, input, camera, settings, phone, isOn }) {
   const act = { down: false, pressed: false, lost: false }, guide = { vx: 0, vz: 0, yaw: 0, pitch: 0, pull: 5 }, page = document.body.classList;

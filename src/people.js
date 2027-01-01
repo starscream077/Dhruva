@@ -84,9 +84,9 @@ function freeTrunk(mesh, tall, [[top, wide], [low, wider]]) {
 // dye: other cloth and hair on the same model, so that one model can be two people: [{ of: 'white' | 'green' | 'hair', like: how bright it is now, to: [[from, up to, [r, g, b]], ...] }], heights in metres on the model at rest
 //      (for-claude/look/cloth-colours.mjs shows what colours a model has; skin is never touched)
 // tall: his height in metres.   lids: { at: [[x, y, z], [x, y, z]], wide, high, skin } his eyes in metres on the model at rest, so that he can blink; without it he does not
-export async function createPerson(engine, { name, tall = 1.7, feet = {}, lids = null, hand: how = null, bright = .82, cloth = null, moss = false, trunk = null, stride = 1, raise = null, arms: led = false, dye = null }) {
+export async function createPerson(engine, { name, tall = 1.7, feet = {}, lids = null, hand: how = null, bright = .82, cloth = null, moss = false, trunk = null, stride = 1, raise = null, arms: led = false, dye = null, brow = false }) {
   const { U } = engine, model = await loadModel(name), { object, mixer } = model, clips = natural(object, model.clips, { stride }), group = new THREE.Group(), seat = belong(object, U, { radius: .48 });
-  const bones = {}, uLids = { value: 0 }, uMoss = { value: 0 }, uEyes = { value: [new THREE.Vector3(), new THREE.Vector3()] }, uSize = { value: new THREE.Vector3() }, uSkin = { value: new THREE.Color(...(lids?.skin ?? [.235, .118, .066])) };
+  const bones = {}, uLids = { value: 0 }, uBrow = { value: 0 }, uMoss = { value: 0 }, uEyes = { value: [new THREE.Vector3(), new THREE.Vector3()] }, uSize = { value: new THREE.Vector3() }, uSkin = { value: new THREE.Color(...(lids?.skin ?? [.235, .118, .066])) };
   object.traverse(o => {
     if (o.isBone) bones[o.name.replace(/^.*[:|]/, '').toLowerCase()] = o;
     if (!o.isMesh) return;
@@ -114,11 +114,13 @@ export async function createPerson(engine, { name, tall = 1.7, feet = {}, lids =
     const m = o.material, before = m.onBeforeCompile;
     m.metalness = 0;
     m.color.multiply(new THREE.Color(1.10 * bright, .97 * bright, .86 * bright)); // the forest throws green light on everybody
-    m.customProgramCacheKey = () => 'belong-person' + (cloth ? '-cloth' : '') + (moss ? '-moss' : '') + dyes;
+    m.customProgramCacheKey = () => 'belong-person' + (cloth ? '-cloth' : '') + (moss ? '-moss' : '') + (brow ? '-brow' : '') + dyes;
     m.onBeforeCompile = s => {
       before(s);
-      Object.assign(s.uniforms, { uLids, uEyes, uSize, uSkin, uMoss });
+      Object.assign(s.uniforms, { uLids, uEyes, uSize, uSkin, uMoss, uBrow });
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = position;');
+      if (brow) s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uEyes[2], uSize; uniform float uBrow;') // the skin over one eye goes up by less than a centimetre
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n{ vec2 d = (position.xy - uEyes[1].xy - vec2(0., uSize.x * 1.15)) / (uSize.x * vec2(1.5, .62)); transformed.y += uBrow * exp(-dot(d, d)) * step(abs(position.z - uEyes[1].z), uSize.z * 1.4) * uSize.x * .95; }');
       if (cloth) s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float loose; uniform vec4 uPuff; uniform vec2 uPuffTo; uniform vec4 uLit;')
         .replace('#include <skinning_vertex>', `#include <skinning_vertex>
           if (uPuff.z > 0. && loose > 0.) { mat3 M = mat3(modelMatrix); vec3 at = (modelMatrix * vec4(transformed, 1.)).xyz; vec2 d = at.xz - uPuff.xy;
@@ -157,7 +159,7 @@ export async function createPerson(engine, { name, tall = 1.7, feet = {}, lids =
     const a = 2 * Math.atan2(way.y, way.w);
     return Math.atan2(Math.sin(a), Math.cos(a));
   };
-  let low = false, moving = null, fresh = false, turning = false, turn = 0, speed = 0, pace = 1, playing = null, doing = 'stand', done = null, facing = null, look = 0, lift = 0, nodding = -1, talking = 0, shut = 0, nextBlink = 2, watch = true, time = Math.random() * 9, shows = null, raised = null, bow = 0, folded = 0, folds = 0, wall = null, stretch = 0;
+  let low = false, moving = null, fresh = false, turning = false, turn = 0, speed = 0, pace = 1, playing = null, doing = 'stand', done = null, facing = null, look = 0, lift = 0, nodding = -1, talking = 0, shut = 0, nextBlink = 2, watch = true, time = Math.random() * 9, shows = null, raised = null, bow = 0, folded = 0, folds = 0, tips = 0, wall = null, stretch = 0;
   const target = new THREE.Vector3(), wrist = new THREE.Vector3(), along = new THREE.Vector3(), palm = new THREE.Vector3(), pole = new THREE.Vector3(), hold = new THREE.Quaternion(), f = new THREE.Vector3(), l = new THREE.Vector3(), middle = new THREE.Vector3();
   // low: he is on the ground.   moving: { name, left } while he gets down or up; nothing else happens then
   function play(clip, fade = .35, rate = 1, from = 0) {
@@ -203,6 +205,8 @@ export async function createPerson(engine, { name, tall = 1.7, feet = {}, lids =
     group, object, at, bones, clips, hand, arms,
     laughs: 0,                     // 0 to 1: his shoulders and his head shake, and he cannot stop
     sleeps: false,                 // his eyes stay shut
+    brow: 0,                       // 1: one eyebrow goes up; only with `brow` in his description
+    tilt: 0,                       // radians: his head to one side
     down: 0,                       // radians: how far his head is bent, over his food for example
     get moss() { return uMoss.value; }, set moss(k) { uMoss.value = k; },
     get neck() { return twist(); }, // for tests
@@ -296,6 +300,7 @@ export async function createPerson(engine, { name, tall = 1.7, feet = {}, lids =
         look += (wantedLook * (bends ? .5 : 1) - look) * (1 - Math.exp(-dt * (shows ? 3.6 : 2.6)));
         lift += (wantedLift - lift) * (1 - Math.exp(-dt * 2.6));
         bow += (person.down + .17 * folds - bow) * (1 - Math.exp(-dt * 4));
+        tips += (person.tilt - tips) * (1 - Math.exp(-dt * 5));
         let bend = bow - lift;
         if (nodding >= 0) { nodding += dt; bend += .16 * Math.sin(Math.min(1, nodding / NOD) * Math.PI * 2 - Math.PI / 2 + Math.PI / 2) ** 2; if (nodding > NOD) nodding = -1; }
         if (person.laughs > .01) { const k = person.laughs, fit = .55 + .45 * Math.sin(time * 1.1); bend += k * (-.16 + .30 * Math.max(0, Math.sin(time * .9)) + .055 * fit * Math.sin(time * 23)); if (chest) { chest.rotation.x += k * .035 * fit * Math.sin(time * 23 + 1); chest.updateMatrixWorld(true); } }
@@ -306,7 +311,7 @@ export async function createPerson(engine, { name, tall = 1.7, feet = {}, lids =
           if (!bone) continue;
           bone.parent.getWorldQuaternion(parent);
           q.setFromEuler(e.set(0, turn, 0));
-          own.setFromEuler(e.set(bend * share, aside * share, 0));
+          own.setFromEuler(e.set(bend * share, aside * share, tips * share));
           q.multiply(own).multiply(own.setFromEuler(e.set(0, turn, 0)).invert());
           bone.quaternion.premultiply(parent.clone().invert().multiply(q).multiply(parent));
           bone.updateMatrixWorld(true);
@@ -323,6 +328,7 @@ export async function createPerson(engine, { name, tall = 1.7, feet = {}, lids =
       if (shows) { if ((shows.left -= dt) > 0) hand?.point(shows.x, shows.y, shows.z); else { shows = null; hand?.rest(); } }
       hand?.update(dt, turn);
       if (arms) leads(dt);
+      uBrow.value += ((brow ? person.brow : 0) - uBrow.value) * (1 - Math.exp(-dt * 11));
       if ((nextBlink -= dt) < 0) { nextBlink = 1.6 + Math.random() * 3.8; shut = .17; }
       shut = Math.max(0, shut - dt);
       uLids.value = lids && person.sleeps ? 1 : lids && shut > 0 ? Math.sin(shut / .17 * Math.PI) : 0;

@@ -7,7 +7,7 @@ const SCENES = ['scroll', 'camp', 'river', 'snare', 'storm', 'star', 'war', 'daw
 const POINTS = {
   camp: ['fire', 'hut'], river: ['tree', 'pond'], storm: ['flame', 'tend'], star: ['seat'], war: ['great'],
   ashram: ['sweep', 'cow', 'yoke', 'cook', 'second', 'flour', 'third', 'blind', 'night1', 'night2', 'night3', 'dawn', 'water', 'leaves'],
-  village: [],
+  village: ['floor', 'cook', 'meal'],
 };
 const DEEDS = ['parrotFed', 'elephantClean', 'monkeyKind', 'askedPond', 'thankedTree', 'spokeInRhyme', 'coalGiven', 'metBalu', 'metGopal', 'metTara', 'metBhima', 'metHari', 'metKamala', 'metSavitri', 'namesLearned'];
 export const NUMBERS = { SCENES, POINTS, DEEDS }; // a test checks that everything in story.js is in here

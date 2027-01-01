@@ -61,6 +61,8 @@ export function createNames(ctx, { people, director, touch, free, full }) {
     knows, learn, find: () => find(NEAR, AHEAD),
     get talks() { return talks; }, get count() { return Object.keys(WHO).filter(knows).length; }, get shows() { return glimpse > .5 ? seen : null; },
     onLearned(run) { learned = run; },
+    // somebody tells his name without having been asked
+    tells(name, then) { people[name].greets(2.0); learn(name); said[name] = director.clock; later(.9, () => converse(name, WHO[name].gives ?? [], then)); },
     folds(seconds) { if (!full()) hands = seconds; }, // his own hands, if they are free
     // gives back whether there was somebody
     press() {

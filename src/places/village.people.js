@@ -12,7 +12,7 @@ import { BULLOCK as PULLS } from './village.cart.js';
 
 // feet: how fast each walk was made for, measured after src/natural.js.   lids: read off with for-claude/look/eyes.mjs
 export const LOOKS = {
-  old_woman: { name: 'old_woman', raise: { stand: .030, walk: -.004, work: .037, sit: .066 }, tall: 1.5, feet: { walk: .78 }, stride: .66, bright: .86, lids: { at: [[-.0343, 1.3764, .078], [.031, 1.3764, .078]], wide: .0130, high: .0050, skin: [.190, .084, .046] }, cloth: [{ low: .22, high: .80, from: -.26, to: .26 }] },
+  old_woman: { name: 'old_woman', brow: true, raise: { stand: .030, walk: -.004, work: .037, sit: .066 }, tall: 1.5, feet: { walk: .78 }, stride: .66, bright: .86, lids: { at: [[-.0343, 1.3764, .078], [.031, 1.3764, .078]], wide: .0130, high: .0050, skin: [.190, .084, .046] }, cloth: [{ low: .22, high: .80, from: -.26, to: .26 }] },
   headman: { name: 'headman', raise: { stand: .030, walk: -.018, work: -.026, sit: .073 }, tall: 1.7, feet: { walk: 1.26, carry: .16 }, bright: .80, lids: { at: [[-.0335, 1.538, .086], [.034, 1.538, .086]], wide: .0150, high: .0062, skin: [.120, .056, .034] }, cloth: [{ low: .32, high: .88, from: -.26, to: .26 }] },
   wrestler: { name: 'wrestler', raise: { stand: .028, walk: -.013, work: -.053, sit: .077 }, tall: 1.75, feet: { walk: 1.30, run: 5.16, carry: .16 }, bright: .80, lids: { at: [[-.0334, 1.631, .081], [.033, 1.631, .081]], wide: .0140, high: .0066, skin: [.235, .135, .085] } },
   village_woman: { name: 'village_woman', raise: { stand: .027, walk: -.018, work: -.028, sit: .060 }, tall: 1.6, feet: { walk: 1.24, carry: .16 }, bright: .84, lids: { at: [[-.029, 1.480, .057], [.033, 1.480, .057]], wide: .0148, high: .0068, skin: [.190, .098, .060] }, cloth: [{ low: .30, high: .84, from: -.24, to: .24 }] },
@@ -135,12 +135,13 @@ export async function createPeople({ engine }, { root, blocks }) {
     holds(name, yes) { const r = round[name]; r.held = yes; if (yes) people[name].stops(); else if (r.left === Infinity) goesOn(name); },
     goesOn(name) { round[name].held = false; goesOn(name); }, // on to the next stay, from wherever he is
     AROUND,
-    update(dt, eye) {
+    // slim: in story mode he squeezes past them, or he would wait behind somebody who waits for him
+    update(dt, eye, slim = false) {
       for (const name of names) {
         const person = people[name], r = round[name];
         if (!r.held && (r.left -= dt) <= 0) goesOn(name);
         person.update(dt, eye, ground);
-        r.block[0] = person.at.x; r.block[1] = person.at.z;
+        r.block[0] = person.at.x; r.block[1] = person.at.z; r.block[2] = slim ? .12 : name === 'village_child' ? .30 : .40;
       }
     },
     leave() { for (const name of names) people[name].leave(); PEOPLE_MODELS.forEach(unloadModel); weave.dispose(); },
