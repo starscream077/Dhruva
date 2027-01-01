@@ -68,7 +68,7 @@ export function createCooking(ctx, { root, people, director, touch, pot, then })
       player.stand(x, z, y, Math.atan2(x - hx, z - hz) - .22, -.44);
       grains.visible = true;
       hud.onlyAction(true);
-      sound.mood({ forest: .10, tanpura: .10, wind: 0, stream: 0, fire: .55, spoons: 0 }, .6);
+      sound.mood({ forest: .10, village: .12, tanpura: .10, wind: 0, stream: 0, fire: .55, spoons: 0 }, .6);
       later(2.0, () => once('salt', phone ? 'Hold to add salt, let go when it is enough' : 'Hold E to add salt, let go when it is enough'));
     },
     hide() { if (part) hud.onlyAction(false); part = ''; grains.visible = false; she.brow = she.tilt = 0; boy.watch(true); },

@@ -196,6 +196,8 @@ export const LINES = {
   '2c16': { who: 'D', text: 'I know. I wouldn\'t come either.', voice: 2.8 },
   '2c17': { who: 'D', text: 'I should have done that the first time.', voice: 2.3 },
   '2c19': { who: 'D', text: 'That is silk! That is... never mind.', voice: 3 },
+  '3a01': { who: 'N', text: 'The rains stopped, and the river went down. It went down further than it should have.', voice: 6.8 },
+  '3a02': { who: 'N', text: 'He followed it to a village. They took one look at his hands.', voice: 4.6 },
   '3b01': { who: 'GP', text: 'Can you plough?', voice: 1.1 },
   '3b02': { who: 'D', text: 'No.', voice: 0.7 },
   '3b03': { who: 'GP', text: 'Thresh? Build? Dig?', voice: 2.7 },

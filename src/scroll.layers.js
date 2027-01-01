@@ -53,5 +53,12 @@ export const LAYERS = {
   { name: "traveller", x: 428, y: 238, w: 106, h: 286 },
   { name: "parrot", x: 838, y: 114, w: 671, h: 467, pivot: [ 1165, 520
    ] }
+ ],
+  c3a: [
+  { name: "traveller", x: 322, y: 193, w: 185, h: 334 }
+ ],
+  c3b: [
+  { name: "traveller", x: 478, y: 198, w: 146, h: 329 },
+  { name: "people", x: 869, y: 215, w: 289, h: 312 }
  ]
 };

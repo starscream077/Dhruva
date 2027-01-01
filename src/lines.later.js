@@ -18,8 +18,6 @@ export const LATER = {
   '0b04': { who: 'N', text: 'He tried again.', voice: 1.5 },
   '0b05': { who: 'N', text: 'He went on.', voice: 1.2 },
   '0b06': { who: 'N', text: 'And so he did.', voice: 1.8 },
-  '3a01': { who: 'N', text: 'The rains stopped, and the river went down. It went down further than it should have.', voice: 6.8 },
-  '3a02': { who: 'N', text: 'He followed it to a village. They took one look at his hands.', voice: 4.6 },
   '3d01': { who: 'GP', text: 'Elephants! Get the torches!', voice: 2 },
   '3d02': { who: 'D', text: 'Wait. I know that one.', voice: 2.1 },
   '3d03': { who: 'D', text: 'They\'re not stealing. They\'re thirsty. The river has gone too low for them.', voice: 4.6 },

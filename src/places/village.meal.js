@@ -9,7 +9,7 @@ import { createParrot } from '../creatures.js';
 import { createTable, createEater } from '../eating.js';
 
 export const MEAL_SOUNDS = ['fire', 'hens', 'spoons', 'voice/3c08', 'voice/3c09', 'voice/3c10', 'voice/3c11'];
-export const BED = { forest: .45, tanpura: .16 };  // what is heard by day
+export const BED = { forest: .38, tanpura: .16, village: .5 };  // what is heard by day
 export const MEAL_MODELS = ['parrot_sit', 'parrot_fly'];
 const PARROT = { parrot_sit: { turn: .65, foot: [-.045, .162, .050], size: 1.2, bright: 1, metal: 0 }, parrot_fly: { turn: -Math.PI / 2, foot: [.02, .10, 0], size: 1.2, bright: 1, metal: 0 } };
 
@@ -65,7 +65,7 @@ export async function createMeal(ctx, { root, people, director, pot, names }) {
     s = { part: 'gathers', clock: 0 };
     seats();
     table.show(false);
-    sound.mood({ forest: 0, tanpura: .10, wind: 0, stream: 0, fire: .55, spoons: 0 }, .1);
+    sound.mood({ forest: 0, village: 0, tanpura: .10, wind: 0, stream: 0, fire: .55, spoons: 0 }, .1);
     everybody(person => person.watch(true));
     const next = list => { const [name, ...rest] = list; if (!name) { director.later(1.4, then); return; } s.speaks = name; const [x, , z] = people[name].at.toArray(); player.toYaw = player.yaw + Math.atan2(Math.sin(Math.atan2(player.x - x, player.z - z) - player.yaw), Math.cos(Math.atan2(player.x - x, player.z - z) - player.yaw)); names.tells(name, () => director.later(.7, () => next(rest))); };
     director.later(1.6, () => next(who));
@@ -75,7 +75,7 @@ export async function createMeal(ctx, { root, people, director, pot, names }) {
     s = fresh();
     seats();
     EATS.forEach((name, i) => eaters[name].begin([.1, .9, .35, 1.3][i]));
-    sound.mood({ forest: 0, tanpura: 0, wind: 0, stream: 0, stew: 0, fire: .55, spoons: 0 }, .1);
+    sound.mood({ forest: 0, village: 0, tanpura: 0, wind: 0, stream: 0, stew: 0, fire: .55, spoons: 0 }, .1);
     director.later(.5, () => sound.mood({ spoons: .85 }, 1.2));
     director.later(.9, () => sound.play('hens', .42, 0, undefined, undefined, .5));
     director.later(SILENCE.looks - 1.4, () => { tara.eats = false; });

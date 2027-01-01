@@ -20,7 +20,7 @@ export const SCENES = [
   { id: 'war', chapter: 1, name: 'The war', way: 'Drums, very far away', place: 'gate', voice: 'Ask', scroll: 'war', silent: true, busy: true, built: true, points: { great: '' } },
   { id: 'dawn', chapter: 1, name: 'Dawn', way: 'Somewhere, a bird wakes up', place: 'hill', voice: 'Bow', last: 'last', silent: true, busy: true, built: true },
   { id: 'ashram', chapter: 2, name: 'The yard', way: 'Two days of walking, in the rain', place: 'ashram', voice: 'Bow', scroll: 'road', busy: true, built: true, points: { sweep: '', cow: 'the first day', yoke: 'the first day', cook: 'the first evening', second: 'the second day', flour: 'the second day', third: 'the third day', blind: 'the third day', night1: 'the first night', night2: 'the second night', night3: 'the third night', dawn: 'the last morning', water: 'the last morning', leaves: 'the last morning' }, last: 'flame' },
-  { id: 'village', chapter: 3, name: 'The harvest', way: 'He follows the river down', place: 'village', voice: 'Bow', busy: true, waits: true, points: { floor: 'the harvest', cook: 'the evening', meal: 'the evening' } },
+  { id: 'village', chapter: 3, name: 'The harvest', way: 'He follows the river down', place: 'village', voice: 'Bow', scroll: 'harvest', busy: true, waits: true, points: { floor: 'the harvest', cook: 'the evening', meal: 'the evening' } },
 ];
 if (import.meta.env?.DEV && globalThis.__open) for (const s of SCENES) if (s.waits) { s.waits = false; s.built = true; } // for tests: as if everything were finished
 // Only for trying: they belong to no story.

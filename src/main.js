@@ -23,6 +23,7 @@ import * as FIRST from './scroll.score.js';
 import * as WAR from './scroll.war.js';
 import * as LAST from './scroll.last.js';
 import * as ROAD from './scroll.road.js';
+import * as HARVEST from './scroll.harvest.js';
 import * as FLAME from './scroll.flame.js';
 import { SCENES, sceneById, sceneAfter, askedScene, askedMode, trial, latest, target, describe, goOnWith, newJourney, playAgain, playing, reach, finished, rests, createSay } from './story.js';
 import { fillScreen, keepAwake, letSleep, toggleFullScreen, whenScreenShrinks, isPhone, isApple, isInstalled } from './screen.js';
@@ -77,7 +78,7 @@ async function start() {
   const tour = createStoryMode({ player, things, hud, input, camera, settings, phone, isOn: () => (STORY_READY || trial) && settings.mode === 'story' });
   const marker = makeMarker(engine);
   scene.add(marker.dot);
-  const tools = { engine, sound, hud, say, calm }, books = { first: createScroll(tools, FIRST), war: createScroll(tools, WAR), last: createScroll(tools, LAST), road: createScroll(tools, ROAD), flame: createScroll(tools, FLAME) };
+  const tools = { engine, sound, hud, say, calm }, books = { first: createScroll(tools, FIRST), war: createScroll(tools, WAR), last: createScroll(tools, LAST), road: createScroll(tools, ROAD), harvest: createScroll(tools, HARVEST), flame: createScroll(tools, FLAME) };
   const closing = scroll => scroll === books.last || scroll === books.flame; // the scrolls that end a chapter (`last` in story.js)
   let scroll = books.first; // the one that is shown, or was shown last
   const ctx = { engine, pipeline, sound, player, things, hud, input, settings, say, phone, calm, progress, rest, goTo, film, wipe, finish, safe, tour, at: null, bits: 0 };

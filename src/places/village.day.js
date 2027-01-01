@@ -21,12 +21,13 @@ import { createMorning, MORNING_SOUNDS } from './village.morning.js';
 import { createPainter, createStarWall } from './village.wall.js';
 import { unloadModel } from '../models.js';
 
-export const DAY_SOUNDS = ['rustle', 'lay', 'broom', 'stick', 'gust', 'wind', 'koel', 'bulbul', 'robin', 'flute_ashram', 'squawk', 'wings', 'voice/3c04', 'voice/3c20', 'voice/3c21', 'voice/3c23', ...MORNING_SOUNDS, ...NAME_SOUNDS, ...COOK_SOUNDS, ...MEAL_SOUNDS];
+export const DAY_SOUNDS = ['rustle', 'lay', 'broom', 'stick', 'gust', 'wind', 'koel', 'bulbul', 'robin', 'harvest', 'squawk', 'wings', 'voice/3c04', 'voice/3c20', 'voice/3c21', 'voice/3c23', ...MORNING_SOUNDS, ...NAME_SOUNDS, ...COOK_SOUNDS, ...MEAL_SOUNDS];
 export const DAY_MODELS = [WORKING_HAND, ...PEOPLE_MODELS, ...CART_MODELS, 'cauldron', ...MEAL_MODELS];
 
 // What he mutters when he does not know how to go on, and what the pause screen says he was doing: a line he mutters, or a sentence of its own
 const MUTTERS = { field: '3c20', throws: '3c21', names: '3c23' };
 const WHERE = { way: 'There is a village behind the millet. I am walking there.', talks: 'They are looking at my hands.', greet: 'A boy has asked me my name. I have never asked anybody for theirs.', pours: 'The basket is clean. I am pouring it out.', harvest: 'I am winnowing. Most of it is waiting for the wind.', fire: 'The harvest is in. The old woman has lit a fire in the courtyard.', cook: 'I am cooking beside the old woman. I watch the pot, and her eyebrow.', meal: 'They are eating what I cooked. Nobody has said anything yet.' };
+const TUNE = { first: 5, pause: 80, gain: .34 };       // the harvest tune: seconds after the morning, seconds of quiet between, how loud
 const POST = [W.FLOOR[0] + .10, W.groundH(W.FLOOR[0], W.FLOOR[1]) + 1.46, W.FLOOR[1] - 1.9]; // where the parrot sits by day
 
 export async function createDay(ctx, { root, tex, flocks, millet, blocks }) {
@@ -67,7 +68,7 @@ export async function createDay(ctx, { root, tex, flocks, millet, blocks }) {
   }
 
   let s;
-  const fresh = () => ({ said: new Set(), stands: 0, throws: 0, taught: false, harvested: false, tale: {}, began: -1, hinted: new Set(), nextCall: 6, blew: false, step: 'way' });
+  const fresh = () => ({ tuneAt: TUNE.first, said: new Set(), stands: 0, throws: 0, taught: false, harvested: false, tale: {}, began: -1, hinted: new Set(), nextCall: 6, blew: false, step: 'way' });
   const once = (id, text, seconds = 6) => { if (s.hinted.has(id)) return; s.hinted.add(id); hud.hint(text, seconds); };
   work.done = what => {
     if (what === 'filled') later(.7, () => once('throw', phone ? 'Hold, swing up, and let go when the wind comes' : 'Hold E, look up quickly, and let go when the wind comes', 8));
@@ -78,8 +79,9 @@ export async function createDay(ctx, { root, tex, flocks, millet, blocks }) {
   const TO_THE_FIRE = [[1.6, 1.6], [0, -3.4], [-3.4, -7.9]], [hx, hy, hz] = pot.at;
   const begins = things.add({ at: [hx, hy + .45, hz], size: .5, mark: [hx, hy + 1.0, hz], low: true, word: 'Cook', icon: 'pot', ready: () => s.harvested && !names.talks && !meal.on && !cook.on, use() { ctx.wipe(() => evening()); } });
   blocks.push([hx, hz, .42]);
-  function evening() { ctx.safe('cook'); painter.begin(); names.hide(); director.restart(); cook.begin(); }
+  function evening() { ctx.safe('cook'); sound.fadeOut('harvest', 1.5); painter.begin(); names.hide(); director.restart(); cook.begin(); }
   function eats() {
+    sound.fadeOut('harvest', .5);
     ctx.safe('meal');
     director.restart();
     const unknown = ['headman', 'village_woman', 'wrestler'].filter(name => !names.knows(name));
@@ -133,6 +135,7 @@ export async function createDay(ctx, { root, tex, flocks, millet, blocks }) {
       arrange();
       s.began = 0;
       // test links into the middle of the day: the morning is over, and by the evening four of them have told him their names
+      if (at === 'way') at = null; // a test link: the morning without the scroll before it
       if (at) names.learn('village_child');
       if (at === 'cook') evening();
       if (at === 'meal') { for (const name of ['headman', 'village_woman', 'wrestler']) names.learn(name); meal.begin(); }
@@ -176,6 +179,7 @@ export async function createDay(ctx, { root, tex, flocks, millet, blocks }) {
       if (morning.on) { const now = morning.part === 'greet'; hud.setVoice(now ? 'Greet' : 'Bow'); hud.openVoice(now); }
       painter.update(dt);
       parrot.update(dt, eye);
+      if (!morning.on && !cook.on && !meal.on && (s.tuneAt -= dt) < 0 && director.quiet) { s.tuneAt = 58 + TUNE.pause; sound.play('harvest', TUNE.gain); }
       teaches();
       const busy = !!things.working || !!names.talks || player.still || player.inAir || work.state.swings;
       help.update(dt, ctx.tour.drives ? null : day.goal(), { busy, quiet: director.quiet && !director.expecting });
@@ -184,7 +188,7 @@ export async function createDay(ctx, { root, tex, flocks, millet, blocks }) {
       touch.update(dt);
       if (!meal.on && !cook.on) listen(dt);
     },
-    leave() { names.hide(); touch.leave(); unloadModel('cauldron'); people.leave(); cart.leave(); meal.leave(); },
+    leave() { sound.fadeOut('harvest', .5); names.hide(); touch.leave(); unloadModel('cauldron'); people.leave(); cart.leave(); meal.leave(); },
   };
   return day;
 }
