@@ -9,7 +9,7 @@ const POINTS = {
   ashram: ['sweep', 'cow', 'yoke', 'cook', 'second', 'flour', 'third', 'blind', 'night1', 'night2', 'night3', 'dawn', 'water', 'leaves'],
   village: [],
 };
-const DEEDS = ['parrotFed', 'elephantClean', 'monkeyKind', 'askedPond', 'thankedTree', 'spokeInRhyme', 'coalGiven'];
+const DEEDS = ['parrotFed', 'elephantClean', 'monkeyKind', 'askedPond', 'thankedTree', 'spokeInRhyme', 'coalGiven', 'metBalu', 'metGopal', 'metTara', 'metBhima', 'metHari', 'metKamala', 'metSavitri', 'namesLearned'];
 export const NUMBERS = { SCENES, POINTS, DEEDS }; // a test checks that everything in story.js is in here
 
 const VERSION = 1, SIGNS = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'; // no I, L, O or U: they are too easy to misread

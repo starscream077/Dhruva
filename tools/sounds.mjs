@@ -86,6 +86,7 @@ const CLIPS = {
   rhyme: { level: -24, after: 1.5 },
   chew: { level: -23 },
   hens: { level: -27 },
+  salt: { level: -29 },
 };
 // Thunder is put together from two real recordings of the National Park Service (public domain): one strike that rolls for half a minute, and a long far storm.
 // Two of each kind, which are heard in turn (TWICE in src/audio.js).

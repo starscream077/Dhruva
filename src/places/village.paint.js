@@ -6,6 +6,7 @@ import { rng, lerp } from '../world.js';
 import { LIB } from '../shaders.js';
 import { SKYLIGHT } from '../engine/leaves.js';
 import { GUST } from '../engine/millet.js';
+import { BARE } from './village.wall.js';
 
 const WIDE = 1280, HIGH = 512, METRE = 218; // dots
 const DOOR = [-.95, .43, 1.72], WINDOW = [1.35, .27, 1.02, 1.52];
@@ -65,13 +66,14 @@ export function makePaintings(engine) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(index);
     const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      name: 'painted walls', transparent: true, depthWrite: false, toneMapped: false, uniforms: { ...engine.U, map: { value: map } }, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      name: 'painted walls', transparent: true, depthWrite: false, toneMapped: false, uniforms: { ...engine.U, map: { value: map }, uBare: { value: new THREE.Vector4(BARE.at[0], BARE.at[2], ...BARE.way) }, uBareTo: { value: new THREE.Vector3(BARE.half, BARE.at[1] + BARE.from, BARE.at[1] + BARE.to) } }, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
       vertexShader: 'varying vec3 vW, vN; varying vec2 vU; void main() { vW = position; vN = normal; vU = uv; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }',
-      fragmentShader: `varying vec3 vW, vN; varying vec2 vU; uniform sampler2D map;
+      fragmentShader: `varying vec3 vW, vN; varying vec2 vU; uniform sampler2D map; uniform vec4 uBare; uniform vec3 uBareTo;
         #include <common>
         #include <packing>
         ${LIB} ${SKYLIGHT}
-        void main() { float a = texture2D(map, vU).a; a *= .55 + .45 * smoothstep(.30, .55, nz(vW.xz * .8 + vW.y * 1.3).r); if (a < .02) discard; float po; vec4 b = bakeAt(vW.xz + vN.xz * 1.5, po); vec3 D = vec3(.94, .90, .80) * RECIPROCAL_PI;
+        void main() { float a = texture2D(map, vU).a; a *= .55 + .45 * smoothstep(.30, .55, nz(vW.xz * .8 + vW.y * 1.3).r); vec2 off = vW.xz - uBare.xy; if (dot(off, off) < 1.4) a *= 1. - smoothstep(.05, -.04, abs(dot(off, uBare.zw)) - uBareTo.x) * smoothstep(-.04, .05, vW.y - uBareTo.y) * smoothstep(.05, -.04, vW.y - uBareTo.z); // one piece of one wall was left free
+          if (a < .02) discard; float po; vec4 b = bakeAt(vW.xz + vN.xz * 1.5, po); vec3 D = vec3(.94, .90, .80) * RECIPROCAL_PI;
           gl_FragColor = vec4(D * (uSkyC * skylight(vN) * pow(b.x, .72) * .85 + uSunC * (sunSoft(vW, vN) * max(0., dot(vN, uSunD)) + b.y * 1.6) + LAMPC * uLit.x * b.w * 1.6), a * .94); }`,
     }));
     mesh.renderOrder = 3; mesh.frustumCulled = false;

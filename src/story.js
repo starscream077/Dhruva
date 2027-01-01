@@ -113,7 +113,7 @@ export function finished(chapter) {
 export function rests() { if (!trial && !acted && now.reached.length) written(); }
 
 // Hidden deeds (GAMEPLAY.md, section 5). Saved quietly. Nothing on screen may ever mention them.
-export const DEEDS = ['parrotFed', 'elephantClean', 'monkeyKind', 'askedPond', 'thankedTree', 'spokeInRhyme', 'coalGiven'];
+export const DEEDS = ['parrotFed', 'elephantClean', 'monkeyKind', 'askedPond', 'thankedTree', 'spokeInRhyme', 'coalGiven', 'metBalu', 'metGopal', 'metTara', 'metBhima', 'metHari', 'metKamala', 'metSavitri', 'namesLearned'];
 export const deeds = () => acted ?? now.deeds;
 export function doDeed(name) {
   if (!DEEDS.includes(name)) throw new Error('unknown deed ' + name);
@@ -124,6 +124,8 @@ export function doDeed(name) {
 export const hasDone = name => !!deeds()[name];
 
 const SPEAKERS = { N: 'Storyteller', D: 'Dhruva', P: 'Parrot', K: 'King', Y: 'Yaksha', S: 'Soldier', G: 'Sage', DK: 'Demon King', SG: 'Sage', ND: 'Nandan', GS: 'Grumpy sage', CH: 'Small demon', GP: 'Gopal', TR: 'Tara', BH: 'Bhima', BL: 'Balu', HR: 'Hari', KM: 'Kamala', SV: 'Savitri', OW: 'Old woman' };
+// Whoever has not told him his name yet has none in the subtitles either: the deed that changes it, and what stands there until then
+const STRANGERS = { GP: ['metGopal', 'Headman'], TR: ['metTara', 'Potter'], BH: ['metBhima', 'Thin man'], BL: ['metBalu', 'Boy'], HR: ['metHari', 'Cartman'], KM: ['metKamala', 'Weaver'], SV: ['metSavitri', 'Woman at the well'] };
 
 // say('s1a') shows the subtitle and plays the voice, if it has been recorded. Gives back how long the line takes, in seconds.
 // `as` is the name of another recording of the same line, for example 's1a_frog'; the usual one is played if that is missing.
@@ -132,7 +134,8 @@ export function createSay({ sound, hud }) {
     const line = LINES[id];
     if (!line) throw new Error('no line ' + id);
     const seconds = line.voice ?? 1.4 + line.text.length * .06; // without a voice, long enough to read
-    hud.subtitle(SPEAKERS[line.who], line.text, seconds + .5);
+    const [met, stranger] = STRANGERS[line.who] ?? [];
+    hud.subtitle(met && !hasDone(met) ? stranger : SPEAKERS[line.who], line.text, seconds + .5);
     if (line.voice) sound.speak(sound.has('voice/' + as) ? as : id);
     return seconds;
   };

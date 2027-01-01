@@ -50,6 +50,7 @@ export async function createMeal(ctx, { root, tex, people, director }) {
 
   let on = false, time = 0, s;
   const fresh = () => ({ part: 'eats', clock: 0 });
+  const others = people.names.filter(name => !(name in PLACES)); // they are not there yet
   const everybody = run => { for (const name in PLACES) run(people[name], name); };
   function show(yes) {
     on = yes;
@@ -69,6 +70,7 @@ export async function createMeal(ctx, { root, tex, people, director }) {
       person.watch(false);
       person.down = name === 'old_woman' ? .10 : 0;
     });
+    for (const name of others) { people.holds(name, true); people[name].vanish(); }
     EATS.forEach((name, i) => eaters[name].begin([.1, .9, .35, 1.3][i]));
     const [x, z] = around(0, SEAT), y = ground(x, z), [tx, tz] = around(3.62, .8);
     player.stand(x, z, y, Math.atan2(x - tx, z - tz), -.09);

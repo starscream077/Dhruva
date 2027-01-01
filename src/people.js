@@ -11,6 +11,7 @@ import { loadModel } from './models.js';
 import { belong } from './lit.js';
 import { natural } from './natural.js';
 import { createHand } from './pointing.js';
+import { createArms, frame } from './arms.js';
 import { clamp, smooth } from './world.js';
 
 const turnTo = (from, to, most) => { const d = Math.atan2(Math.sin(to - from), Math.cos(to - from)); return from + clamp(d, -most, most); };
@@ -24,8 +25,12 @@ const NECK = .92, LIFT = .40;                       // how far he turns his head
 const MOST = 1.22;                                   // 70 degrees from straight ahead: no head goes further, whatever a movement does as well
 const NOD = 1.35;                                    // seconds for two nods
 
+// what belongs to which cloth, told by its colour alone: skin has little blue and much less green than red
+const CLOTH = { white: 'smoothstep(.58, .68, dyed.g / max(dyed.r, 1e-4)) * smoothstep(1.10, 1., dyed.g / max(dyed.r, 1e-4))', green: 'smoothstep(.95, 1.12, dyed.g / max(dyed.r, 1e-4)) * smoothstep(.004, .012, dyed.g)', hair: 'smoothstep(.034, .016, dot(dyed, vec3(.34)))' };
+const glsl = x => Number(x).toFixed(4);
+
 // The same body with about a quarter of the triangles, for somebody far away: corners that lie within a few centimetres of each other become one. Only the list of triangles is new.
-const COARSE = .034; // metres
+const COARSE = .034, COARSER = [0, COARSE, .075]; // metres
 export function farShape(geometry, tall, coarse = COARSE) { // coarse: metres
   const known = geometry.userData.far ??= {};
   if (known[coarse]) return known[coarse]; // one file, several children
@@ -75,8 +80,11 @@ function freeTrunk(mesh, tall, [[top, wide], [low, wider]]) {
 // trunk: [[y, x], [y, x]] in metres on the model at rest: the line between body and hanging arm, from the armpit down. Cloth inside it no longer follows his arms. For wide sleeveless shirts
 // stride: below 1 he takes shorter steps, for old people; `feet` is then slower too (for-claude/look/pace.mjs measures it)
 // raise: { stand, walk, work, sit } metres by which he is lifted while he does it, so that feet, knees or cloth lie on the ground (for-claude/look/on-ground.mjs); a movement that is not named takes the one of `stand`
+// arms: true for somebody whose arms are also led by code (src/arms.js): he can fold his hands, reach up to a wall, and eat
+// dye: other cloth and hair on the same model, so that one model can be two people: [{ of: 'white' | 'green' | 'hair', like: how bright it is now, to: [[from, up to, [r, g, b]], ...] }], heights in metres on the model at rest
+//      (for-claude/look/cloth-colours.mjs shows what colours a model has; skin is never touched)
 // tall: his height in metres.   lids: { at: [[x, y, z], [x, y, z]], wide, high, skin } his eyes in metres on the model at rest, so that he can blink; without it he does not
-export async function createPerson(engine, { name, tall = 1.7, feet = {}, lids = null, hand: how = null, bright = .82, cloth = null, moss = false, trunk = null, stride = 1, raise = null }) {
+export async function createPerson(engine, { name, tall = 1.7, feet = {}, lids = null, hand: how = null, bright = .82, cloth = null, moss = false, trunk = null, stride = 1, raise = null, arms: led = false, dye = null }) {
   const { U } = engine, model = await loadModel(name), { object, mixer } = model, clips = natural(object, model.clips, { stride }), group = new THREE.Group(), seat = belong(object, U, { radius: .48 });
   const bones = {}, uLids = { value: 0 }, uMoss = { value: 0 }, uEyes = { value: [new THREE.Vector3(), new THREE.Vector3()] }, uSize = { value: new THREE.Vector3() }, uSkin = { value: new THREE.Color(...(lids?.skin ?? [.235, .118, .066])) };
   object.traverse(o => {
@@ -97,10 +105,16 @@ export async function createPerson(engine, { name, tall = 1.7, feet = {}, lids =
       o.geometry.setAttribute('loose', new THREE.BufferAttribute(loose, 1));
     }
     if (trunk && o.isSkinnedMesh) freeTrunk(o, tall, trunk);
+    let dyes = '';
+    if (dye) { // heights become the numbers the skin is stored in
+      o.geometry.computeBoundingBox();
+      const { min, max } = o.geometry.boundingBox, k = (max.y - min.y) / tall, at = y => glsl(min.y + y * k);
+      dyes = `{ vec3 dyed = diffuseColor.rgb; float bright = dot(dyed, vec3(.3, .6, .1));${dye.map(({ of, like, to }) => `{ float is = ${CLOTH[of]}; ${to.map(([from, upTo, [red, green, blue]]) => `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${glsl(red)}, ${glsl(green)}, ${glsl(blue)}) * (bright / ${glsl(like)}), is * step(${at(from)}, vP.y) * step(vP.y, ${at(upTo)}));`).join(' ')} }`).join('')} }`;
+    }
     const m = o.material, before = m.onBeforeCompile;
     m.metalness = 0;
     m.color.multiply(new THREE.Color(1.10 * bright, .97 * bright, .86 * bright)); // the forest throws green light on everybody
-    m.customProgramCacheKey = () => 'belong-person' + (cloth ? '-cloth' : '') + (moss ? '-moss' : '');
+    m.customProgramCacheKey = () => 'belong-person' + (cloth ? '-cloth' : '') + (moss ? '-moss' : '') + dyes;
     m.onBeforeCompile = s => {
       before(s);
       Object.assign(s.uniforms, { uLids, uEyes, uSize, uSkin, uMoss });
@@ -117,6 +131,7 @@ export async function createPerson(engine, { name, tall = 1.7, feet = {}, lids =
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vP; uniform float uLids; uniform vec3 uEyes[2], uSize, uSkin; float inEye = 0.;')
         .replace('#include <map_fragment>', `#include <map_fragment>
+          ${dyes}
           if (uSize.x > 0.) for (int i = 0; i < 2; i++) { vec2 d = (vP.xy - uEyes[i].xy) / uSize.xy; if (abs(d.x) < 1. && abs(vP.z - uEyes[i].z) < uSize.z) { inEye = 1. - smoothstep(.8, 1.1, length(d)); float iris = smoothstep(.46, .32, length(d * uSize.xy) / uSize.x); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.030, .016, .009), iris * step(abs(d.y), .85)); // the model maker leaves the eyes pale
               float edge = sqrt(1. - d.x * d.x); if (abs(d.y) < edge && uLids > 0. && d.y > edge * (1. - 2. * uLids)) diffuseColor.rgb = uSkin * (.7 + .3 * smoothstep(-1., 1., d.y)) * mix(.22, 1., smoothstep(.0, .35, d.y - edge * (1. - 2. * uLids))); } }`) // with a dark line of lashes at its edge
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(max(roughnessFactor, .55), .75, inEye);') // no mirrors in his face
@@ -124,15 +139,15 @@ export async function createPerson(engine, { name, tall = 1.7, feet = {}, lids =
     };
   });
   const shapes = [];
-  object.traverse(o => { if (o.isSkinnedMesh) shapes.push({ mesh: o, near: o.geometry }); });
-  const hand = how && createHand(object, bones, how, tall);
+  object.traverse(o => { if (o.isSkinnedMesh) shapes.push({ mesh: o, near: o.geometry, far: [] }); });
+  const hand = how && createHand(object, bones, how, tall), arms = led ? createArms(object, bones, shapes[0].mesh) : null;
   group.add(object, seat.shade);
   group.visible = false;
   for (const n of ONCE) if (clips[n]) { const a = mixer.clipAction(clips[n]); a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; }
 
   const at = new THREE.Vector3(), path = [], v = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), parent = new THREE.Quaternion(), own = new THREE.Quaternion();
   // How far his head is twisted on his neck: measured around the neck itself, so that it is also right when he bends down
-  const { head: skull, neck: throat } = bones, chest = (throat ?? skull)?.parent, turned = [throat, skull, ...(hand?.chain ?? [])].filter(Boolean).map(bone => ({ bone, was: bone.quaternion.clone() }));
+  const { head: skull, neck: throat } = bones, chest = (throat ?? skull)?.parent, turned = [throat, skull, ...(hand?.chain ?? []), ...(arms?.chain ?? [])].filter(Boolean).map(bone => ({ bone, was: bone.quaternion.clone() }));
   group.updateMatrixWorld(true);
   const restOf = b => b ? b.getWorldQuaternion(new THREE.Quaternion()).invert() : null, headRest = restOf(skull), chestRest = restOf(chest), way = new THREE.Quaternion();
   const twist = () => {
@@ -142,7 +157,8 @@ export async function createPerson(engine, { name, tall = 1.7, feet = {}, lids =
     const a = 2 * Math.atan2(way.y, way.w);
     return Math.atan2(Math.sin(a), Math.cos(a));
   };
-  let low = false, moving = null, fresh = false, turning = false, turn = 0, speed = 0, pace = 1, playing = null, doing = 'stand', done = null, facing = null, look = 0, lift = 0, nodding = -1, talking = 0, shut = 0, nextBlink = 2, watch = true, time = Math.random() * 9, shows = null, raised = null, bow = 0;
+  let low = false, moving = null, fresh = false, turning = false, turn = 0, speed = 0, pace = 1, playing = null, doing = 'stand', done = null, facing = null, look = 0, lift = 0, nodding = -1, talking = 0, shut = 0, nextBlink = 2, watch = true, time = Math.random() * 9, shows = null, raised = null, bow = 0, folded = 0, folds = 0, wall = null, stretch = 0;
+  const target = new THREE.Vector3(), wrist = new THREE.Vector3(), along = new THREE.Vector3(), palm = new THREE.Vector3(), pole = new THREE.Vector3(), hold = new THREE.Quaternion(), f = new THREE.Vector3(), l = new THREE.Vector3(), middle = new THREE.Vector3();
   // low: he is on the ground.   moving: { name, left } while he gets down or up; nothing else happens then
   function play(clip, fade = .35, rate = 1, from = 0) {
     const a = mixer.clipAction(clips[clip] ?? clips.stand);
@@ -157,9 +173,34 @@ export async function createPerson(engine, { name, tall = 1.7, feet = {}, lids =
   }
   function getDown() { play('sinks', .4, .76); moving = { name: 'sinks', left: clips.sinks.duration / .76 }; }
   function getUp() { play('rises', .6, .78); moving = { name: 'rises', left: clips.rises.duration / .78 }; }
+  // what code does with his arms: folded hands, or one that reaches up
+  function leads(dt) {
+    folded = Math.max(0, folded - dt);
+    folds += ((folded > 0 ? 1 : 0) - folds) * (1 - Math.exp(-dt * 5));
+    stretch += ((wall ? 1 : 0) - stretch) * (1 - Math.exp(-dt * 3.2));
+    if (folds < .004 && stretch < .004) return;
+    const size = tall / 1.7;
+    f.set(Math.sin(turn), 0, Math.cos(turn));
+    l.set(f.z, 0, -f.x); // his left
+    object.updateMatrixWorld(true);
+    arms.turned(turn);
+    if (folds >= .004) {
+      middle.setFromMatrixPosition(bones.leftarm.matrixWorld).lerp(v.setFromMatrixPosition(bones.rightarm.matrixWorld), .5);
+      for (const [name, sign] of [['left', 1], ['right', -1]]) { // both palms meet in front of his chest, fingers up
+        along.set(0, .93, 0).addScaledVector(f, .30).addScaledVector(l, -sign * .07).normalize();
+        wrist.copy(middle).addScaledVector(f, .215 * size).addScaledVector(l, sign * .016 * size).addScaledVector(pole.set(0, 1, 0), -.165 * size);
+        arms.reach(name, wrist, frame(along, palm.copy(l).multiplyScalar(-sign), hold), pole.copy(l).multiplyScalar(sign * .8).add(v.set(0, -.62, 0)).addScaledVector(f, -.1), smooth(0, 1, folds));
+      }
+    }
+    if (stretch >= .004) {
+      along.copy(target).sub(v.setFromMatrixPosition(bones.rightarm.matrixWorld)).normalize();
+      wrist.copy(target).addScaledVector(along, -.15 * size);
+      arms.reach('right', wrist, frame(along, palm.set(0, -1, 0).addScaledVector(l, .6), hold), pole.copy(l).multiplyScalar(-.8).add(v.set(0, -.6, 0)), smooth(0, 1, stretch));
+    }
+  }
   const settle = fade => play(doing, fade, RATE[doing] ?? 1, doing === 'work' ? BENT : 0);
   const person = {
-    group, object, at, bones, clips, hand,
+    group, object, at, bones, clips, hand, arms,
     laughs: 0,                     // 0 to 1: his shoulders and his head shake, and he cannot stop
     sleeps: false,                 // his eyes stay shut
     down: 0,                       // radians: how far his head is bent, over his food for example
@@ -169,15 +210,21 @@ export async function createPerson(engine, { name, tall = 1.7, feet = {}, lids =
     get busy() { return path.length > 0 || talking > 0; },
     get doing() { return path.length ? 'walk' : doing; },
     get up() { return !low && !moving; },
-    simple(yes) { for (const shape of shapes) shape.mesh.geometry = yes ? shape.far ??= farShape(shape.near, tall) : shape.near; }, // from about 14 metres on nobody sees the difference
-    leave() { for (const { near: fine, far } of shapes) { fine.dispose(); far?.dispose(); } }, // engine.clear only knows the shape he has on
+    // 0 or false: as he is; 1 or true: from about 14 metres on nobody sees the difference; 2: from about 22
+    simple(how) { const k = +how; for (const shape of shapes) shape.mesh.geometry = k ? shape.far[k] ??= farShape(shape.near, tall, COARSER[k]) : shape.near; },
+    leave() { for (const { near: fine, far } of shapes) { fine.dispose(); far.forEach(shape => shape.dispose()); } }, // engine.clear only knows the shape he has on
     stops() { path.length = 0; done = null; }, // he stays where he is
-    appear(x, y, z, way = 0) { at.set(x, y, z); turn = way; path.length = 0; speed = talking = 0; facing = done = null; group.visible = true; mixer.stopAllAction(); playing = null; doing = 'stand'; low = turning = false; moving = null; fresh = true; play('stand', 0); mixer.update(Math.random() * 2); shows = raised = null; hand?.drop(); },
+    appear(x, y, z, way = 0) { at.set(x, y, z); turn = way; path.length = 0; speed = talking = 0; facing = done = null; group.visible = true; mixer.stopAllAction(); playing = null; doing = 'stand'; low = turning = false; moving = null; fresh = true; play('stand', 0); mixer.update(Math.random() * 2); shows = raised = wall = null; folded = folds = stretch = 0; hand?.drop(); },
     vanish() { group.visible = false; path.length = 0; done = null; },
     // walks along these [x, z] points; `then` runs at the last one. how: 'walk' or 'carry'
     walk(points, then, { fast = 1.15, how = 'walk' } = {}) { path.push(...points); done = then ?? null; pace = fast; person.how = how; facing = null; },
     // what he does while he stays where he is: any movement by its name. `then` runs when one that ends has ended
     does(what, then) { doing = what; if (fresh && LOW.includes(what)) { low = true; mixer.stopAllAction(); playing = null; settle(0); } if (then) { const a = clips[what]; person.after = { left: a ? a.duration : 1, then }; } else person.after = null; },
+    // folds his hands in front of his chest for so many seconds, and bows his head a little
+    greets(seconds = 2.2) { folded = seconds; },
+    // his right hand goes to this point of the world, and stays until reaches() is called without one
+    reaches(x, y, z) { if (x === undefined) wall = null; else wall = target.set(x, y, z); },
+    get reached() { return stretch; }, // 1: his hand is there
     // speaks for so many seconds, with his hands too, and then goes on with what he did
     talk(seconds) { talking = seconds; },
     // shows somebody a spot of the world: his arm goes out, he looks there, and then back at whom he shows it
@@ -248,7 +295,7 @@ export async function createPerson(engine, { name, tall = 1.7, feet = {}, lids =
         const wantedLift = there === null && sees && Math.abs(yaw) < 2.0 && !bends ? clamp(Math.atan2(eye.y - v.y - .06, Math.max(.6, near)), -LIFT, LIFT) : 0;
         look += (wantedLook * (bends ? .5 : 1) - look) * (1 - Math.exp(-dt * (shows ? 3.6 : 2.6)));
         lift += (wantedLift - lift) * (1 - Math.exp(-dt * 2.6));
-        bow += (person.down - bow) * (1 - Math.exp(-dt * 4));
+        bow += (person.down + .17 * folds - bow) * (1 - Math.exp(-dt * 4));
         let bend = bow - lift;
         if (nodding >= 0) { nodding += dt; bend += .16 * Math.sin(Math.min(1, nodding / NOD) * Math.PI * 2 - Math.PI / 2 + Math.PI / 2) ** 2; if (nodding > NOD) nodding = -1; }
         if (person.laughs > .01) { const k = person.laughs, fit = .55 + .45 * Math.sin(time * 1.1); bend += k * (-.16 + .30 * Math.max(0, Math.sin(time * .9)) + .055 * fit * Math.sin(time * 23)); if (chest) { chest.rotation.x += k * .035 * fit * Math.sin(time * 23 + 1); chest.updateMatrixWorld(true); } }
@@ -275,6 +322,7 @@ export async function createPerson(engine, { name, tall = 1.7, feet = {}, lids =
       }
       if (shows) { if ((shows.left -= dt) > 0) hand?.point(shows.x, shows.y, shows.z); else { shows = null; hand?.rest(); } }
       hand?.update(dt, turn);
+      if (arms) leads(dt);
       if ((nextBlink -= dt) < 0) { nextBlink = 1.6 + Math.random() * 3.8; shut = .17; }
       shut = Math.max(0, shut - dt);
       uLids.value = lids && person.sleeps ? 1 : lids && shut > 0 ? Math.sin(shut / .17 * Math.PI) : 0;

@@ -6,7 +6,8 @@ import { pathToFileURL } from 'node:url';
 
 const STORY = 'docs/STORY.md', CHAPTERS = readdirSync('docs/chapters').sort().map(file => 'docs/chapters/' + file), // of these only what has been recorded goes into the game
    BUILT = 2, // lines of later chapters go into src/lines.later.js, which the game does not load
-   SPARE = ['0a08', '0a12', '3c08', '3c09', '3c10', '3c11'], // spare lines that a finished chapter uses, and what is spoken in a scene that is being built
+   SPARE = ['0a08', '0a12'], // spare lines that a finished chapter uses
+   NOW = /^3[bc]\d/, // spoken in a scene that is being built, and can be tried with a test link
    VOICE = 'public/voice/', SPOKEN = 'tools/spoken.json';
 
 // { s0a: { who: 'N', text: 'In Anandarajya, ...' }, ... } in the order of the story
@@ -43,7 +44,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     }
     return `  ${/^\d/.test(id) ? `'${id}'` : id}: { who: '${who}', text: ${quote(text)}${voice ? `, voice: ${voice}` : ''} },`;
   };
-  const wanted = Object.entries(script).filter(([id]) => id.startsWith('s') || existsSync(`${VOICE}${id}.mp3`)), later = ([id]) => /^\d/.test(id) && !(+id[0] >= 1 && +id[0] <= BUILT) && !SPARE.includes(id);
+  const wanted = Object.entries(script).filter(([id]) => id.startsWith('s') || existsSync(`${VOICE}${id}.mp3`)), later = ([id]) => /^\d/.test(id) && !(+id[0] >= 1 && +id[0] <= BUILT) && !SPARE.includes(id) && !NOW.test(id);
   const rows = wanted.filter(line => !later(line)).map(row), laterRows = wanted.filter(later).map(row);
   writeFileSync('src/lines.later.js', `// Made by "npm run lines". Nothing loads this file yet, so nobody downloads it, and nobody downloads the recordings that belong to it.
 export const LATER = {

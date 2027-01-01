@@ -10,8 +10,12 @@ import { gustAt, makeSheaf } from '../engine/millet.js';
 import { createPeople, PEOPLE_MODELS } from './village.people.js';
 import { createCart, CART_MODELS } from './village.cart.js';
 import { createMeal, MEAL_MODELS, MEAL_SOUNDS } from './village.meal.js';
+import { createNames, NAME_SOUNDS, WHO } from './village.names.js';
+import { createMorning, MORNING_SOUNDS } from './village.morning.js';
+import { createPainter, createStarWall } from './village.wall.js';
+import { doDeed } from '../story.js';
 
-export const DAY_SOUNDS = ['rustle', 'lay', 'broom', 'stick', 'gust', 'wind', 'koel', 'bulbul', 'robin', 'flute_ashram', ...MEAL_SOUNDS];
+export const DAY_SOUNDS = ['rustle', 'lay', 'broom', 'stick', 'gust', 'wind', 'koel', 'bulbul', 'robin', 'flute_ashram', 'voice/3c04', ...MORNING_SOUNDS, ...NAME_SOUNDS, ...MEAL_SOUNDS];
 export const DAY_MODELS = [WORKING_HAND, ...PEOPLE_MODELS, ...CART_MODELS, ...MEAL_MODELS];
 
 export async function createDay(ctx, { root, tex, flocks, millet, blocks }) {
@@ -27,15 +31,32 @@ export async function createDay(ctx, { root, tex, flocks, millet, blocks }) {
   blocks.push([...W.GRAIN, .55], [...W.CLEAN, .50]);
   const people = await createPeople(ctx, { root, blocks }), cart = await createCart(ctx, { root, blocks }), meal = await createMeal(ctx, { root, tex, people, director });
 
+  const names = createNames(ctx, { people, director, touch, free: () => !morning.on && !meal.on, full: () => !!work.state.held }), morning = createMorning(ctx, { people, director, names }), wall = createStarWall(engine);
+  const painter = createPainter({ people, wall, names: Object.keys(WHO), knows: names.knows, free: () => !morning.on && !meal.on && !names.talks });
+  names.onLearned(name => painter.wants(name));
+  root.add(wall.mesh);
+
   let s;
-  const fresh = () => ({ began: -1, hinted: new Set(), nextCall: 6, blew: false, step: 'way' });
+  const fresh = () => ({ taught: false, began: -1, hinted: new Set(), nextCall: 6, blew: false, step: 'way' });
   const once = (id, text, seconds = 6) => { if (s.hinted.has(id)) return; s.hinted.add(id); hud.hint(text, seconds); };
   work.done = what => {
     if (what === 'filled') later(.7, () => once('throw', phone ? 'Hold, swing up, and let go when the wind comes' : 'Hold E, look up quickly, and let go when the wind comes', 8));
     if (what === 'thrown' && work.state.throws === 2 && !work.state.good) hud.hint('Watch the field: the tall plants bend before the wind reaches you', 8);
     if (what === 'clean') once('pour', 'It is clean', 4);
   };
-  function arrange() { s = fresh(); director.restart(); meal.hide(); touch.hide(); work.begin(); people.begin(); cart.begin(); player.burden = false; }
+  function arrange() { s = fresh(); director.restart(); meal.hide(); touch.hide(); work.begin(); people.begin(); cart.begin(); morning.skip(); names.begin(); painter.begin(); player.burden = false; }
+  // The old woman shows him how it is done, when he comes to the heap for the first time
+  function teaches() {
+    const { old_woman: she } = people;
+    if (s.taught || !names.knows('village_child') || morning.on || names.talks || !director.quiet || Math.hypot(player.x - W.GRAIN[0], player.z - W.GRAIN[1]) > 3.0 || Math.hypot(player.x - she.at.x, player.z - she.at.z) > 6) return;
+    s.taught = true;
+    people.holds('old_woman', true);
+    she.does('stand');
+    she.face(player.x, player.z);
+    const long = director.sayNow('3c04');
+    she.talk(long);
+    later(long + 2.5, () => { if (names.talks !== 'old_woman') people.holds('old_woman', false); });
+  }
   const calls = { yaw: 0, pitch: 0, pull: 0 }, was = { x: 0, z: 0, way: 0 };
   function listen(dt) {
     const g = gust(player.x, player.z), d = Math.abs(player.x - W.riverX(player.z));
@@ -55,13 +76,21 @@ export async function createDay(ctx, { root, tex, flocks, millet, blocks }) {
   arrange();
   meal.ended = () => ctx.wipe(() => { arrange(); s.began = 0; const [x, z] = W.WINNOWS; player.stand(x, z, W.floorAt(x, z), Math.atan2(x + 5, z - 11), 0); }); // until the evening is built around it
   const day = {
-    work, director, touch, gust, millet, people, cart, meal, get state() { return s; },
+    work, director, touch, gust, millet, people, cart, meal, names, morning, wall, painter, get state() { return s; },
     get dusk() { return meal.on ? 1 : 0; },
     flicker: t => meal.flicker(t),
-    begin(at) { arrange(); s.began = 0; if (at === 'meal') meal.begin(); },
+    begin(at) {
+      arrange();
+      s.began = 0;
+      // test links into the middle of the day: the morning is over, and by the evening four of them have told him their names
+      if (at) names.learn('village_child');
+      if (at === 'meal') { for (const name of ['headman', 'village_woman', 'wrestler']) names.learn(name); meal.begin(); }
+      if (!at && !names.knows('village_child')) morning.begin();
+      painter.begin();
+    },
     reset: arrange,
-    command() { player.bow(); },
-    goal: () => meal.on ? null : work.goal,
+    command() { if (!meal.on && !morning.press() && !names.press()) player.bow(); },
+    goal: () => meal.on || morning.on ? null : work.goal,
     guide() { return work.watches ? Object.assign(calls, { yaw: player.yaw, pitch: -.02, pull: 2.4 }) : null; },
     tale: null,
     where: () => '',
@@ -87,10 +116,15 @@ export async function createDay(ctx, { root, tex, flocks, millet, blocks }) {
       people.update(dt, eye);
       cart.update(dt, eye);
       meal.update(dt);
+      morning.update(dt);
+      names.update(dt, !morning.on && !meal.on);
+      if (morning.on) { const now = morning.part === 'greet'; hud.setVoice(now ? 'Greet' : 'Bow'); hud.openVoice(now); }
+      painter.update(dt);
+      teaches();
       touch.update(dt);
       if (!meal.on) listen(dt);
     },
-    leave() { touch.leave(); people.leave(); cart.leave(); meal.leave(); },
+    leave() { names.hide(); touch.leave(); people.leave(); cart.leave(); meal.leave(); },
   };
   return day;
 }

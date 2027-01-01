@@ -39,7 +39,7 @@ export async function createCart({ engine }, { root, blocks }) {
 
   const bullock = createCow(engine, model, { bright: .56, tint: [1.04, 1, .96] });
   root.add(bullock.group);
-  for (const [metres, r] of [[.42, .50], [-.45, .50]]) blocks.push([...ahead(BULLOCK, metres), r]);
+  for (const [metres, r] of [[.60, .44], [.08, .52], [-.48, .52]]) blocks.push([...ahead(BULLOCK, metres), r]);
 
   const shapes = [];
   for (const [object, tall] of [[cart, 1.7], [bullock.object, 1.5]]) object.traverse(o => { if (o.isMesh) { o.castShadow = true; shapes.push({ mesh: o, near: o.geometry, far: [], tall }); } });

@@ -23,7 +23,8 @@ export function createHud({ settings, phone }) {
   const aimDot = $('aim'), heardBox = $('heard');
   const cueBox = $('cue');
   let aimed = -1, cued = '';
-  const hintBox = $('hint'), subtitleBox = $('subtitle');
+  const hintBox = $('hint'), subtitleBox = $('subtitle'), nameBox = $('name');
+  let named = '';
   const askBox = $('ask'), askText = askBox.querySelector('p'), askAnswers = askBox.querySelector('div');
   const speaker = subtitleBox.querySelector('b'), line = subtitleBox.querySelector('span');
   let shown = null, shownDone = -1, shownWord = '', pulses = false, voiceTimer = 0, voiceNext = null, lesson = null;
@@ -146,6 +147,13 @@ export function createHud({ settings, phone }) {
       line.textContent = page.text;
       pageLeft = page.seconds;
     },
+    // The name of somebody, over his head: x and y as the camera sees them, from -1 to 1. Called in every picture; '' takes it away
+    name(text, x = 0, y = 0, much = 1) {
+      if (!text) { if (named) { named = ''; nameBox.style.opacity = 0; } return; }
+      if (text !== named) nameBox.textContent = named = text;
+      nameBox.style.opacity = (much * .92).toFixed(2);
+      nameBox.style.transform = `translate(${((x * .5 + .5) * innerWidth).toFixed(1)}px, ${((.5 - y * .5) * innerHeight).toFixed(1)}px) translate(-50%, -100%)`;
+    },
     hideSubtitle() { pages = []; pageLeft = 0; subtitleBox.classList.remove('show'); },
 
     // Called every frame except while paused, so words wait together with the voices.
@@ -194,7 +202,7 @@ export function createHud({ settings, phone }) {
     // a short buzz for a useful press
     buzz(ms = 12) { if (phone) navigator.vibrate?.(ms); },
 
-    clear() { lesson = null; hud.cue(''); hud.hideHint(); hud.hideSubtitle(); hud.setAction(null); hud.openVoice(false); hud.onlyAction(false); hud.aim(-1); hud.endAsking(); },
+    clear() { lesson = null; hud.cue(''); hud.hideHint(); hud.hideSubtitle(); hud.setAction(null); hud.openVoice(false); hud.onlyAction(false); hud.aim(-1); hud.endAsking(); hud.name(''); },
   };
   function answer(i) {
     const then = choose;
