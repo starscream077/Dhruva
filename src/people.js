@@ -80,6 +80,7 @@ function freeTrunk(mesh, tall, [[top, wide], [low, wider]]) {
 // moss: true for somebody who can be covered with it (person.moss from 1 to 0); then he looks like a root as long as he sits still
 // trunk: [[y, x], [y, x]] in metres on the model at rest: the line between body and hanging arm, from the armpit down. Cloth inside it no longer follows his arms. For wide sleeveless shirts
 // stride: below 1 he takes shorter steps, for old people; `feet` is then slower too (for-claude/look/pace.mjs measures it)
+// loose: { much, palms } how loosely his arms hang (src/natural.js); only for somebody on whom the usual looks wrong
 // raise: { stand, walk, work, sit } metres by which he is lifted while he does it, so that feet, knees or cloth lie on the ground (for-claude/look/on-ground.mjs); a movement that is not named takes the one of `stand`
 // arms: true for somebody whose arms are also led by code (src/arms.js): he can fold his hands, reach up to a wall, and eat
 // dye: other cloth and hair on the same model, so that one model can be two people: [{ of: 'white' | 'green' | 'hair', like: how bright it is now, to: [[from, up to, [r, g, b]], ...] }], heights in metres on the model at rest
@@ -87,8 +88,8 @@ function freeTrunk(mesh, tall, [[top, wide], [low, wider]]) {
 // turban: { from, middle: [y, z], round: [wide, high, deep] } in metres on the model at rest: person.bare = 1 takes it off (it is a part of the head, so it shrinks to the hair underneath)
 //      (for-claude/look/cloth-colours.mjs shows what colours a model has; skin is never touched)
 // tall: his height in metres.   lids: { at: [[x, y, z], [x, y, z]], wide, high, skin } his eyes in metres on the model at rest, so that he can blink; without it he does not
-export async function createPerson(engine, { name, tall = 1.7, feet = {}, lids = null, hand: how = null, bright = .82, cloth = null, moss = false, trunk = null, stride = 1, raise = null, arms: led = false, dye = null, brow = false, turban = null }) {
-  const { U } = engine, model = await loadModel(name), { object, mixer } = model, clips = natural(object, model.clips, { stride, relaxed: led }), group = new THREE.Group(), seat = belong(object, U, { radius: .48 });
+export async function createPerson(engine, { name, tall = 1.7, feet = {}, lids = null, hand: how = null, bright = .82, cloth = null, moss = false, trunk = null, stride = 1, raise = null, arms: led = false, dye = null, brow = false, turban = null, loose = {} }) {
+  const { U } = engine, model = await loadModel(name), { object, mixer } = model, clips = natural(object, model.clips, { stride, loose }), group = new THREE.Group(), seat = belong(object, U, { radius: .48 });
   const bones = {}, uLids = { value: 0 }, uBrow = { value: 0 }, uBare = { value: 0 }, uMoss = { value: 0 }, uEyes = { value: [new THREE.Vector3(), new THREE.Vector3()] }, uSize = { value: new THREE.Vector3() }, uSkin = { value: new THREE.Color(...(lids?.skin ?? [.235, .118, .066])) };
   object.traverse(o => {
     if (o.isBone) bones[o.name.replace(/^.*[:|]/, '').toLowerCase()] = o;

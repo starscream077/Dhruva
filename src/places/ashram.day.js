@@ -32,7 +32,7 @@ export const DAY_SOUNDS = [...new Set(['broom', 'rustle', 'stick', 'koel', 'robi
 const PARROT = { parrot_sit: { turn: .65, foot: [-.045, .162, .050], size: 1.2, bright: 1, metal: 0 }, parrot_fly: { turn: -Math.PI / 2, foot: [.02, .10, 0], size: 1.2, bright: 1, metal: 0 } };
 export const DAY_MODELS = [WORKING_HAND, 'disciple', 'sage_lead', ...Object.keys(PARROT), ...WORK_MODELS, ...FRIEND_MODELS, ...CURSE_MODELS, ...NIGHT_MODELS, 'bow_hand', 'draw_hand'];
 export const SAGE = {
-  name: 'sage_lead', tall: 1.75, feet: { walk: 1.165 }, bright: .86, cloth: [{ low: .26, high: 1.05, from: -.27, to: .27 }],
+  name: 'sage_lead', tall: 1.75, feet: { walk: 1.165 }, bright: .86, loose: { much: .62, palms: .62 }, cloth: [{ low: .26, high: 1.05, from: -.27, to: .27 }],
   hand: {
     wrist: [-.427, .920, .078], along: [-.399, -.804, .441], out: [.266, .359, .895],
     fingers: [[[.104, -.033, .003], [.176, -.033, .024]], [[.104, -.009, -.004], [.200, -.003, .006]], [[.104, .018, -.010], [.200, .026, -.013]], [[.104, .041, -.016], [.178, .057, -.016]]],
@@ -40,7 +40,7 @@ export const SAGE = {
   },
   lids: { at: [[-.030, 1.541, .135], [.034, 1.541, .135]], wide: .0175, high: .0075 },
 };
-export const NANDAN = { name: 'disciple', tall: 1.7, feet: { walk: 1.24, carry: .17 }, cloth: [{ low: .31, high: .95, from: -.27, to: .27 }, { low: .88, high: 1.40, from: .02, to: .20 }], lids: { at: [[-.034, 1.5735, .083], [.031, 1.5735, .083]], wide: .0185, high: .0085 } };
+export const NANDAN = { name: 'disciple', tall: 1.7, feet: { walk: 1.24, carry: .17 }, loose: { much: .62, palms: .50 }, cloth: [{ low: .31, high: .95, from: -.27, to: .27 }, { low: .88, high: 1.40, from: .02, to: .20 }], lids: { at: [[-.034, 1.5735, .083], [.031, 1.5735, .083]], wide: .0185, high: .0085 } };
 const WORKS = [[5.75, 1.15], [-8.7, 5.0], [7.3, 7.1]]; // where he has something to do: the kitchen, the cow's corner, a seat by the way in
 const AHEAD = 1.58;                       // metres in front of his feet, where the broom touches the ground
 const WIDE = .82, NEAR = -.32, FAR = .36; // how far the broom can be led to the sides, back and forward
