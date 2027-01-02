@@ -2,7 +2,8 @@
 // For eating (src/eating.js), for folded hands, and for somebody who reaches up to a wall.
 //
 //   const arms = createArms(person.object, bones, skin);      while the model is at rest, before anybody moves
-//   arms.turned(way);   arms.reach('right', wrist, hold, pole, k);   hold = arms.frame(along, palm, new THREE.Quaternion())   k: 0 the movement, 1 the code
+//   arms.turned(way);   arms.eases('right', wrist, fingers, pole, most): turns the fingers until the wrist bends no further than `most` radians
+//   arms.reach('right', wrist, hold, pole, k);   hold = arms.frame(along, palm, new THREE.Quaternion())   k: 0 the movement, 1 the code
 import * as THREE from 'three';
 
 const v = new THREE.Vector3(), q = new THREE.Quaternion(), m = new THREE.Matrix4(), parent = new THREE.Quaternion(), side = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), n = new THREE.Vector3();
@@ -32,21 +33,33 @@ export function createArms(object, bones, skin) {
   const chain = ['left', 'right'].flatMap(name => [arms[name].upper, arms[name].fore, arms[name].hand]);
   const way = new THREE.Quaternion(), S = new THREE.Vector3(), line = new THREE.Vector3(), elbow = new THREE.Vector3(), b = new THREE.Vector3(), bend = new THREE.Vector3(), now = [0, 1, 2].map(() => new THREE.Quaternion()), want = [0, 1, 2].map(() => new THREE.Quaternion()), twist = new THREE.Quaternion(), neutral = new THREE.Quaternion(), none = new THREE.Quaternion();
   const set = (bone, quat) => { bone.parent.getWorldQuaternion(parent); bone.quaternion.copy(parent.invert()).multiply(quat); bone.updateMatrixWorld(true); };
+  function solve(arm, W, pole) { // elbow: where it goes; line: from his shoulder to the wrist. Gives back how long that is, and how much of it his arm can do
+    const { one, two } = arm;
+    S.setFromMatrixPosition(arm.upper.matrixWorld);
+    line.subVectors(W, S);
+    const whole = line.length(), far = Math.min(whole, (one + two) * .985);
+    line.normalize();
+    bend.copy(pole).addScaledVector(line, -pole.dot(line)).normalize();
+    const t = (one * one + far * far - two * two) / (2 * far);
+    elbow.copy(S).addScaledVector(line, t).addScaledVector(bend, Math.sqrt(Math.max(0, one * one - t * t)));
+    return [whole, far];
+  }
   return {
     chain, arms, frame,
+    eases(name, W, F, pole, most) {
+      solve(arms[name], W, pole);
+      b.subVectors(W, elbow).normalize();
+      const off = F.angleTo(b);
+      if (off > most) F.applyQuaternion(q.setFromAxisAngle(v.crossVectors(F, b).normalize(), off - most));
+      return F;
+    },
     turned(angle) { way.setFromAxisAngle(up, angle); }, // where his body looks: call it once before reach()
     // how far the wrist is from where it should be, in metres: 0 unless his arm is too short
     reach(name, W, hold, pole, k = 1) {
-      const arm = arms[name], bonesOf = [arm.upper, arm.fore, arm.hand], { one, two } = arm;
+      const arm = arms[name], bonesOf = [arm.upper, arm.fore, arm.hand];
       if (k <= 0) return 0;
       bonesOf.forEach((bone, i) => bone.getWorldQuaternion(now[i]));
-      S.setFromMatrixPosition(arm.upper.matrixWorld);
-      line.subVectors(W, S);
-      const whole = line.length(), far = Math.min(whole, (one + two) * .985);
-      line.normalize();
-      bend.copy(pole).addScaledVector(line, -pole.dot(line)).normalize();
-      const t = (one * one + far * far - two * two) / (2 * far);
-      elbow.copy(S).addScaledVector(line, t).addScaledVector(bend, Math.sqrt(Math.max(0, one * one - t * t)));
+      const [whole, far] = solve(arm, W, pole);
       align(want[0].copy(way).multiply(arm.q[0]), arm.ways[0], b.subVectors(elbow, S).normalize());
       b.copy(S).addScaledVector(line, far).sub(elbow).normalize();
       align(want[1].copy(way).multiply(arm.q[1]), arm.ways[1], b);

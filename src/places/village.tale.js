@@ -86,6 +86,7 @@ export function createTale({ state, player, people, morning, names, work, cook, 
     if (s.harvested) return near(W.COURT) > 7 && !t.washing ? look('washing') : { id: 'goes to the fire', thing: begins, waits: !quiet() };
     if (!t.floor) return look('floor');
     const { state: w, use } = work;
+    if (use.take.ready() && (w.load > 0 || !t.round)) return { id: 'takes the basket', thing: use.take };
     if (w.load > 0) return w.chaff > .10 ? { id: 'throws', at: W.WINNOWS, near: .6, thing: use.toss, face: INTO, does: throws } : { id: 'pours', thing: use.pour };
     if (w.clean >= 1 && t.round === undefined && quiet()) return { id: 'round?', face: [2, 1.3, -8], choice: ['Go round and greet people', 'Go on with the harvest'], chosen(i) { t.round = i === 0; } };
     if (t.round) {
@@ -94,6 +95,6 @@ export function createTale({ state, player, people, morning, names, work, cook, 
       if (!t.well) return look('well');
       if (!t.wall && wall.shown.filter(x => x === 1).length > 2) return look('wall', [[wall.way[0][0] + .5, wall.way[0][1] + .55], wall.spot(3), 5]);
     }
-    return { id: 'fills the basket', thing: use.fill, waits: !quiet() };
+    return use.take.ready() ? { id: 'takes the basket', thing: use.take } : { id: 'fills the basket', thing: use.fill, waits: !quiet() };
   };
 }

@@ -264,8 +264,10 @@ export async function createRiders(ctx, { root, tex, people, director, touch, to
     if (s.sack === 'has') { s.sack = 'lies'; load.put(x, W.groundH(x, z), z, .5, 0, 0, .92); sound.play('lay', .7); doDeed('grainGiven'); s.gave = true; if (s.skin !== 'has' || !s.full) return; }
     if (s.skin === 'has' && s.full) { s.skin = 'gives'; skin.put(x - .36, W.groundH(x - .36, z + .12) + .15, z + .12, .4, .32, 0); sound.play('lay', .35); }
   }
-  const shade = things.add({ at: [TREE[0], W.floorAt(...TREE) + .3, TREE[1]], size: .8, mark: [TREE[0], W.floorAt(...TREE) + 1.0, TREE[1]], low: true, word: 'Lie down', icon: 'hand', ready: () => s.part === 'quiet' && s.skin !== 'lies' && s.skin !== 'looks' && s.sack !== 'has', use() { sleeps(); } });
+  const shade = things.add({ at: [TREE[0], W.floorAt(...TREE) + .3, TREE[1]], size: .8, mark: [TREE[0], W.floorAt(...TREE) + 1.0, TREE[1]], low: true, word: 'Lie down', icon: 'hand', ready: () => s.part === 'quiet' && s.skin !== 'lies' && s.skin !== 'looks', use() { sleeps(); } });
+  const back = things.add({ at: [...grain.at], size: .7, mark: null, low: true, word: 'Put it back', icon: 'hand', ready: () => s.part === 'quiet' && s.sack === 'has' && near(sackAt[0], sackAt[1]) < 3, use() { s.sack = null; load.hide(); const q = sacks.find(q => q.taken); if (q) { q.taken = false; const i = sacks.indexOf(q), [x, z] = SACKS[i]; q.put(x, ground(x, z), z, i * 1.7, 0, 0, .9 + .05 * (i % 3)); } sound.play('lay', .5); } });
   function sleeps() {
+    if (s.sack === 'has') { s.sack = 'rests'; const bx = player.x + Math.cos(player.yaw) * .7, bz = player.z - Math.sin(player.yaw) * .7; load.put(bx, W.floorAt(bx, bz), bz, player.yaw, 0, 0, .92); sound.play('lay', .5); } // he lays it down beside him
     go('lies');
     const { x, z } = player, y = eye.y, yaw = player.yaw, pitch = player.pitch, turn = Math.atan2(Math.sin(FEET + Math.PI - yaw), Math.cos(FEET + Math.PI - yaw)), low = W.floorAt(...BED) + 1.62 - LOW;
     ctx.film(t => { const k = smooth(0, 2.4, t); camera.position.set(x + (BED[0] - x) * k, y + (low - y) * smooth(.2, 2.4, t), z + (BED[1] - z) * k); camera.rotation.set(pitch + (.42 - pitch) * k, yaw + turn * k, .10 * k, 'YXZ'); ctx.pipeline.look.fade.value = 1 - smooth(3.2, 5.0, t); return t > 5.2; });

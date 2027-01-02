@@ -88,7 +88,7 @@ function freeTrunk(mesh, tall, [[top, wide], [low, wider]]) {
 //      (for-claude/look/cloth-colours.mjs shows what colours a model has; skin is never touched)
 // tall: his height in metres.   lids: { at: [[x, y, z], [x, y, z]], wide, high, skin } his eyes in metres on the model at rest, so that he can blink; without it he does not
 export async function createPerson(engine, { name, tall = 1.7, feet = {}, lids = null, hand: how = null, bright = .82, cloth = null, moss = false, trunk = null, stride = 1, raise = null, arms: led = false, dye = null, brow = false, turban = null }) {
-  const { U } = engine, model = await loadModel(name), { object, mixer } = model, clips = natural(object, model.clips, { stride }), group = new THREE.Group(), seat = belong(object, U, { radius: .48 });
+  const { U } = engine, model = await loadModel(name), { object, mixer } = model, clips = natural(object, model.clips, { stride, relaxed: led }), group = new THREE.Group(), seat = belong(object, U, { radius: .48 });
   const bones = {}, uLids = { value: 0 }, uBrow = { value: 0 }, uBare = { value: 0 }, uMoss = { value: 0 }, uEyes = { value: [new THREE.Vector3(), new THREE.Vector3()] }, uSize = { value: new THREE.Vector3() }, uSkin = { value: new THREE.Color(...(lids?.skin ?? [.235, .118, .066])) };
   object.traverse(o => {
     if (o.isBone) bones[o.name.replace(/^.*[:|]/, '').toLowerCase()] = o;
@@ -171,7 +171,7 @@ export async function createPerson(engine, { name, tall = 1.7, feet = {}, lids =
     const a = 2 * Math.atan2(way.y, way.w);
     return Math.atan2(Math.sin(a), Math.cos(a));
   };
-  let low = false, moving = null, fresh = false, turning = false, turn = 0, speed = 0, pace = 1, playing = null, doing = 'stand', done = null, facing = null, look = 0, lift = 0, nodding = -1, talking = 0, shut = 0, nextBlink = 2, watch = true, time = Math.random() * 9, shows = null, raised = null, bow = 0, folded = 0, folds = 0, tips = 0, wall = null, stretch = 0, stoops = 0, gestures = null;
+  let low = false, moving = null, fresh = false, turning = false, turn = 0, speed = 0, pace = 1, playing = null, doing = 'stand', done = null, facing = null, look = 0, lift = 0, nodding = -1, talking = 0, shut = 0, nextBlink = 2, watch = true, time = Math.random() * 9, shows = null, raised = null, bow = 0, folded = 0, folds = 0, tips = 0, wall = null, stretch = 0, stoops = 0, rounds = false, gestures = null;
   const target = new THREE.Vector3(), wrist = new THREE.Vector3(), along = new THREE.Vector3(), palm = new THREE.Vector3(), pole = new THREE.Vector3(), hold = new THREE.Quaternion(), f = new THREE.Vector3(), l = new THREE.Vector3(), middle = new THREE.Vector3();
   // low: he is on the ground.   moving: { name, left } while he gets down or up; nothing else happens then
   function play(clip, fade = .35, rate = 1, from = 0) {
@@ -202,9 +202,9 @@ export async function createPerson(engine, { name, tall = 1.7, feet = {}, lids =
     if (folds >= .004) {
       middle.setFromMatrixPosition(bones.leftarm.matrixWorld).lerp(v.setFromMatrixPosition(bones.rightarm.matrixWorld), .5);
       for (const [name, sign] of [['left', 1], ['right', -1]]) { // both palms meet in front of his chest, fingers up
-        along.set(0, .93, 0).addScaledVector(f, .30).addScaledVector(l, -sign * .07).normalize();
-        wrist.copy(middle).addScaledVector(f, .215 * size).addScaledVector(l, sign * .016 * size).addScaledVector(pole.set(0, 1, 0), -.165 * size);
-        arms.reach(name, wrist, frame(along, palm.copy(l).multiplyScalar(-sign), hold), pole.copy(l).multiplyScalar(sign * .8).add(v.set(0, -.62, 0)).addScaledVector(f, -.1), smooth(0, 1, folds));
+        along.set(0, .95, 0).addScaledVector(f, .24).addScaledVector(l, -sign * .08).normalize();
+        wrist.copy(middle).addScaledVector(f, .205 * size).addScaledVector(l, sign * .018 * size).addScaledVector(pole.set(0, 1, 0), -.120 * size);
+        arms.reach(name, wrist, frame(along, palm.copy(l).multiplyScalar(-sign), hold), pole.copy(l).multiplyScalar(sign * .42).add(v.set(0, -.95, 0)).addScaledVector(f, -.1), smooth(0, 1, folds)); // his elbows hang, so that his forearms rise towards his hands
       }
     }
     if (stretch >= .004) {
@@ -246,7 +246,8 @@ export async function createPerson(engine, { name, tall = 1.7, feet = {}, lids =
     appear(x, y, z, way = 0) { at.set(x, y, z); turn = way; path.length = 0; speed = talking = 0; facing = done = null; group.visible = true; mixer.stopAllAction(); playing = null; doing = 'stand'; low = turning = false; moving = null; fresh = true; play('stand', 0); mixer.update(Math.random() * 2); shows = raised = wall = null; folded = folds = stretch = stoops = 0; person.moves = null; person.stoop = 0; if (gestures) Object.assign(person, { opens: 0, claps: 0, rubs: 0, holding: null, dances: null }); hand?.drop(); },
     vanish() { group.visible = false; path.length = 0; done = null; },
     // walks along these [x, z] points; `then` runs at the last one. how: 'walk' or 'carry'
-    walk(points, then, { fast = 1.15, how = 'walk' } = {}) { path.push(...points); done = then ?? null; pace = fast; person.how = how; facing = null; },
+    // round: true: he steps round the player instead of waiting until the way is free
+    walk(points, then, { fast = 1.15, how = 'walk', round = false } = {}) { path.push(...points); done = then ?? null; pace = fast; person.how = how; facing = null; rounds = round; },
     // what he does while he stays where he is: any movement by its name. `then` runs when one that ends has ended
     does(what, then) { doing = what; if (fresh && LOW.includes(what)) { low = true; mixer.stopAllAction(); playing = null; settle(0); } if (then) { const a = clips[what]; person.after = { left: a ? a.duration : 1, then }; } else person.after = null; },
     // folds his hands in front of his chest for so many seconds, and bows his head a little
@@ -284,11 +285,14 @@ export async function createPerson(engine, { name, tall = 1.7, feet = {}, lids =
         speed = 0;
       } else if (busy && goal) speed = 0;
       else if (goal) {
-        const gx = goal[0] - at.x, gz = goal[1] - at.z, d = Math.hypot(gx, gz), heading = Math.atan2(gx, gz), off = Math.abs(Math.atan2(Math.sin(heading - turn), Math.cos(heading - turn)));
+        const gx = goal[0] - at.x, gz = goal[1] - at.z, d = Math.hypot(gx, gz);
+        let heading = Math.atan2(gx, gz);
+        if (rounds && near < 1.5 && near < d + .4) { const to = Math.atan2(dx, dz), aside = Math.atan2(Math.sin(heading - to), Math.cos(heading - to)); if (Math.abs(aside) < 1.25) heading = to + (aside < 0 ? -1.25 : 1.25); }
+        const off = Math.abs(Math.atan2(Math.sin(heading - turn), Math.cos(heading - turn)));
         turning = off > (speed > .3 ? 1.2 : .55); // first he turns, then he goes
         turn = turnTo(turn, heading, dt * (turning ? TURNS : 2.4));
         wanted = turning ? 0 : pace;
-        if (near < 1.25 && Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - turn), Math.cos(Math.atan2(dx, dz) - turn))) < .9) wanted = 0; // somebody stands in his way: he waits
+        if (!rounds && near < 1.25 && Math.abs(Math.atan2(Math.sin(Math.atan2(dx, dz) - turn), Math.cos(Math.atan2(dx, dz) - turn))) < .9) wanted = 0; // somebody stands in his way: he waits
         if (d < (path.length > 1 ? .35 : .12)) { path.shift(); if (!path.length) { const then = done; done = null; then?.(); } }
       } else if (!busy && (facing || talking > 0)) {
         const [fx, fz] = facing ?? [eye.x, eye.z];

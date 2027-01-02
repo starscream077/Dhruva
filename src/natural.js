@@ -10,6 +10,8 @@ import { sitting } from './sitting.js';
 
 const TWIST = [.62, .46];         // how far forearm and hand turn inwards, in radians
 const CLOSER = .13;               // how far the upper arms come in, in radians
+const LOOSE = { stand: 1, listen: 1, walk: .6, skip: .3, talk: .35, open: .35, scold: .3, refuse: .3 }; // `relaxed`: in which movements his shoulders hang and his elbows are a little bent, and how much
+const ELBOWS = { left: .25, right: .34 }, WRISTS = .18, SHOULDERS = { drop: .10, forward: .10 }, BEHIND = .07; // radians: both arms never hang in the same way
 const LEGS = ['hips', 'leftupleg', 'leftleg', 'leftfoot', 'lefttoebase', 'rightupleg', 'rightleg', 'rightfoot', 'righttoebase'];
 const ARMS = ['leftshoulder', 'leftarm', 'leftforearm', 'lefthand', 'rightshoulder', 'rightarm', 'rightforearm', 'righthand'], BACK = ['spine02', 'spine01', 'spine'], HEAD = ['neck', 'head'];
 // what is left of a movement, 1 is all of it. Only the way it strays from its own middle gets smaller
@@ -53,7 +55,8 @@ function cut(clip, name, [from, to]) {
 
 // gives back new clips; the ones in the file stay as they are
 // stride: how long his steps are, 1 is as they were bought
-export function natural(object, bought, { stride = 1 } = {}) {
+// relaxed: his shoulders hang, his elbows are never quite straight
+export function natural(object, bought, { stride = 1, relaxed = false } = {}) {
   let skin = null;
   object.traverse(o => { if (o.isSkinnedMesh) skin ??= o; });
   const rest = {}, clips = Object.fromEntries(Object.entries(bought).map(([name, clip]) => [name, clip.clone()]));
@@ -68,6 +71,20 @@ export function natural(object, bought, { stride = 1 } = {}) {
     [[side + 'forearm', fore, TWIST[0]], [side + 'hand', hand, TWIST[1]]].forEach(([name, r, much]) => turns.push([name, new THREE.Quaternion().setFromAxisAngle(along.clone().applyQuaternion(b.copy(r.q).invert()), sign * much), false]));
     const inwards = new THREE.Quaternion().setFromAxisAngle(v.set(0, 0, 1), -sign * CLOSER);
     turns.push([side + 'arm', shoulder.q.clone().invert().multiply(inwards).multiply(shoulder.q), true]);
+  }
+  if (relaxed) for (const [side, sign] of [['left', 1], ['right', -1]]) {
+    const { [side + 'forearm']: fore, [side + 'hand']: hand, [side + 'shoulder']: shoulder, [side + 'arm']: upper, spine } = rest;
+    if (!fore || !hand || !shoulder || !upper || !spine) continue;
+    const hinge = hand.p.clone().sub(fore.p).normalize().cross(v.set(0, 0, 1)).normalize(), own = (r, axis) => axis.clone().applyQuaternion(b.copy(r.q).invert()); // around this axis his hand comes up to the front
+    for (const [clipName, much] of Object.entries(LOOSE)) {
+      const clip = clips[clipName], turn = (bone, q, before) => { const track = clip && find(clip, bone); if (track) each(track, old => before ? old.premultiply(q) : old.multiply(q)); };
+      turn(side + 'forearm', new THREE.Quaternion().setFromAxisAngle(own(fore, hinge), ELBOWS[side] * much));
+      turn(side + 'hand', new THREE.Quaternion().setFromAxisAngle(own(hand, hinge), WRISTS * much));
+      const falls = new THREE.Quaternion().setFromAxisAngle(v.set(0, 0, 1), -sign * SHOULDERS.drop * much).multiply(new THREE.Quaternion().setFromAxisAngle(v.set(0, 1, 0), -sign * SHOULDERS.forward * much));
+      turn(side + 'shoulder', spine.q.clone().invert().multiply(falls).multiply(spine.q), true);
+      const back = new THREE.Quaternion().setFromAxisAngle(v.set(1, 0, 0), BEHIND * much).multiply(falls.invert()); // the arm itself does not go along with his shoulder
+      turn(side + 'arm', shoulder.q.clone().invert().multiply(back).multiply(shoulder.q), true);
+    }
   }
   for (const clip of Object.values(clips)) for (const [name, turn, before] of turns) { const track = find(clip, name); if (track) each(track, q => before ? q.premultiply(turn) : q.multiply(turn)); }
 

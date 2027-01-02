@@ -40,13 +40,13 @@ export async function createDay(ctx, { root, tex, flocks, millet, blocks }) {
   const sheaf = lite => [{ geometry: toGeometry(makeSheaf(lite)), material: millet.still, cast: true, order: 1 }];
   flocks.add(W.SHEAVES, ([x, z, a, lean, size], position, turn, scale) => { position.set(x, W.groundH(x, z) - .02, z); turn.set(-lean, Math.PI / 2 - a, 0, 'YXZ'); scale.setScalar(size); }, sheaf(false), sheaf(true), { simplify: 5 });
 
-  const work = await createWinnowing(ctx, { root, tex, touch, heap: W.GRAIN, clean: W.CLEAN, stands: W.WINNOWS, basket: W.makeBasket(), groundH: W.groundH, gust, wind: W.WIND });
+  const work = await createWinnowing(ctx, { root, tex, touch, heap: W.GRAIN, clean: W.CLEAN, stands: W.WINNOWS, yard: [...W.FLOOR, W.ROUND - .45], basket: W.makeBasket(), groundH: W.groundH, gust, wind: W.WIND });
   const heaps = [[...W.GRAIN, .55], [...W.CLEAN, .50]];
   blocks.push(...heaps);
   const people = await createPeople(ctx, { root, blocks }), cart = await createCart(ctx, { root, blocks }), pot = await createPot(ctx, { root, tex });
   let meal = null, cook = null, games = null;
 
-  const names = createNames(ctx, { people, director, touch, free: () => !morning.on && !meal.on && !cook.on && !games.talks, full: () => !!work.state.held || games.carries }), morning = createMorning(ctx, { people, director, names }), wall = createStarWall(engine);
+  const names = createNames(ctx, { people, director, touch, free: () => !morning.on && !meal.on && !cook.on && !games.talks, full: () => !!work.state.held || games.carries, busy: name => !!games?.needs(name) }), morning = createMorning(ctx, { people, director, names }), wall = createStarWall(engine);
   const painter = createPainter({ people, wall, names: Object.keys(WHO), knows: names.knows, free: () => !morning.on && !meal.on && !cook.on && !names.talks && !games.on });
   meal = await createMeal(ctx, { root, people, director, pot, names });
   cook = createCooking(ctx, { root, people, director, touch, pot, then: () => ctx.wipe(() => { cook.hide(); eats(); }) });
@@ -80,9 +80,9 @@ export async function createDay(ctx, { root, tex, flocks, millet, blocks }) {
   };
   // ---------- from the harvest to the evening ----------
   const TO_THE_FIRE = [[1.6, 1.6], [0, -3.4], [-3.4, -7.9]], [hx, hy, hz] = pot.at;
-  const begins = things.add({ at: [hx, hy + .45, hz], size: .5, mark: [hx, hy + 1.0, hz], low: true, word: 'Cook', icon: 'pot', ready: () => s.harvested && !names.talks && !meal.on && !cook.on, use() { ctx.wipe(() => evening()); } });
+  const begins = things.add({ at: [hx, hy + .45, hz], size: .5, mark: [hx, hy + 1.0, hz], low: true, word: 'Cook', icon: 'pot', ready: () => s.harvested && !names.talks && !meal.on && !cook.on && !games.on, use() { ctx.wipe(() => evening()); } });
   blocks.push([hx, hz, .42]);
-  function evening() { ctx.safe('cook'); sound.fadeOut('harvest', 1.5); painter.begin(); names.hide(); director.restart(); cook.begin(); }
+  function evening() { ctx.safe('cook'); work.rests(); sound.fadeOut('harvest', 1.5); painter.begin(); names.hide(); director.restart(); cook.begin(); }
   function eats() {
     sound.fadeOut('harvest', .5);
     ctx.safe('meal');

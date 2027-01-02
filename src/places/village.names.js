@@ -1,7 +1,7 @@
 // Names: whom he has met, and what happens when he greets somebody. Seen from him everybody is a stranger until he asks.
 // From then on a name shows softly when he looks at somebody, and he uses it. The names are kept with the journey (`deeds` in story.js).
 //
-//   const names = createNames(ctx, { people, director, touch, free: () => nothing else is going on, full: () => he holds something });
+//   const names = createNames(ctx, { people, director, touch, free: () => nothing else is going on, full: () => he holds something, busy: name => who must not be spoken to now });
 //   names.press()   the Voice button; false if nobody is there      names.learn('headman')      names.update(dt)
 import * as THREE from 'three';
 import { doDeed, hasDone } from '../story.js';
@@ -21,10 +21,10 @@ const ASKS = ['3b12a', '3b12b', '3b12c'];          // shy the first time; after 
 const OWN = ['3c02'];                              // these he says himself
 export const NAME_SOUNDS = [...ASKS, '3c05', '3c06', ...Object.values(WHO).flatMap(w => [...w.gives ?? [], w.calls])].map(id => 'voice/' + id);
 const NEAR = 3.4, SEES = 7.5, AHEAD = Math.cos(.44), LOOKS = Math.cos(.20); // metres and radians: whom he can greet; whose name he sees
-const FOLD = -.074;                                // metres: how his own palms come together
+const FOLD = -.010;                                // metres: so far from the middle each of his own palms stays; much further below 0 his hands would go through each other
 const AGAIN = 20;                                  // seconds until he says the same name again
 
-export function createNames(ctx, { people, director, touch, free, full }) {
+export function createNames(ctx, { people, director, touch, free, full, busy = () => false }) {
   const { engine, player, hud } = ctx, { camera } = engine, { later } = director, head = new THREE.Vector3(), ahead = new THREE.Vector3(), v = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3(), all = [...Object.keys(WHO), 'old_woman'];
   const HER = { deed: 'metAnna', name: 'Anna' }, of = name => name === 'old_woman' ? HER : WHO[name], knows = name => !!of(name) && hasDone(of(name).deed);
   let talks = null, hands = 0, seen = null, glimpse = 0, said = {}, told = false, learned = null, asked = 0, wish = null, waits = 0;
@@ -34,7 +34,7 @@ export function createNames(ctx, { people, director, touch, free, full }) {
     let best = null, most = straight;
     for (const name of all) {
       const person = people[name];
-      if (!person.group.visible) continue;
+      if (!person.group.visible || busy(name)) continue;
       head.setFromMatrixPosition(person.bones.head.matrixWorld).sub(camera.position);
       const d = head.length(), k = head.dot(ahead) / d;
       if (d < far && k > most) { most = k; best = name; }
@@ -137,7 +137,7 @@ export function createNames(ctx, { people, director, touch, free, full }) {
       up.set(0, 1, 0).applyQuaternion(camera.quaternion);
       for (const [hand, side] of [[touch.right, 1], [touch.left, -1]]) {
         v.copy(camera.position).addScaledVector(ahead, .40).addScaledVector(up, -.205).addScaledVector(right, side * FOLD);
-        hand.reach(v.x, v.y, v.z, [right.x * side, right.y * side, right.z * side], [up.x + ahead.x * .22, up.y + ahead.y * .22, up.z + ahead.z * .22], .03, 1.35);
+        hand.reach(v.x, v.y, v.z, [right.x * side, right.y * side, right.z * side], [up.x + ahead.x * .22 - right.x * side * .07, up.y + ahead.y * .22 - right.y * side * .07, up.z + ahead.z * .22 - right.z * side * .07], .03, 1.35); // the fingertips lean against each other
       }
     }
   }
